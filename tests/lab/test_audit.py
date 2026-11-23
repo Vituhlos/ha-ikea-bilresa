@@ -35,7 +35,7 @@ from .service_spy import LabSafetyViolation
 from .targets import LightTarget, MediaPlayerTarget
 
 LAB = Path(__file__).parent
-SOURCES = sorted(p for p in LAB.glob("*.py") if p.name != "test_audit.py")
+SOURCES = sorted(p for p in LAB.rglob("*.py") if p.name != "test_audit.py")
 UP1 = E2490_ENDPOINTS[1]["up"]
 
 
