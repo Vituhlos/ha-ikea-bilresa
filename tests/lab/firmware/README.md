@@ -13,11 +13,13 @@ simulation of the original firmware, never from a physical device.
 | `e2490.py` | The E2490 model (scroll wheel, firmware 1.9.15): encoder sampling, direction impulses, FIFO, two direction batches with 500-tick timers and a cap of 18, group selector, centre button, indicator-driver requests. It shares no code with `e2489.py`. |
 | `oracle.py`, `oracle_e2490.py` | Load a fixture and compare a run with it (also the mutants used by the tests). `oracle_e2490.py` plays a scenario's host operations and can also turn a regular scenario into electrical inputs. |
 | `fixtures/e2489_f4.json`, `fixtures/e2490_f5.json` | The 47 (F4) and 53 (F5) functional cases of the research phases, observable fields only. The F5 file also carries the ticks of every request and indicator call from the emulation's own logs. |
+| `fixtures/e2489_set1.json`, `fixtures/e2490_set1.json` | Held-out set 1 and the confirmatory experiments (558 E2489 and 607 E2490 cases), observable fields of the emulation host's logs. Training data now (see below). |
 | `fixtures/e2490_f5_decoder.json` | The decoder state (accepted phase and the two direction counts) of 48 F5 scenarios, from the RAM write records of the logs. |
-| `extract_f4.py`, `extract_f5.py` | Copy those fields out of the research archives. They run no model. |
+| `extract_f4.py`, `extract_f5.py`, `extract_set1.py` | Copy those fields out of the research archives and the held-out lab. They run no model. |
 
 The tests are `tests/lab/test_fw_e2489_*.py`, `tests/lab/test_fw_e2490_*.py` and
-`tests/lab/test_fw_e2490_engine_contract.py` (the C-open evidence, below).
+`tests/lab/test_fw_e2490_engine_contract.py` (the C-open evidence, below) and
+`tests/lab/test_fw_set1_oracle.py` (set 1, the experiments and their mutants).
 
 ## Provenance
 
@@ -46,18 +48,18 @@ Never model these (UNKNOWN):
 * Electrical filtering, the IRQ, and what the other packet subscribers do.
 * The Matter attribute payloads of an event, `eventNumber`, transport and receive
   time. The profile emits event *requests* at the scheduler boundary only.
+* Descriptor id 1 (an internal input with limits 250/500; the study thinks it drives
+  indicator, reset or commissioning actions, not run). It stays released and is not
+  modelled.
+* A hold beyond 65535 passes (the width and overflow of the pass counter). The
+  model goes on with the same rules and marks every packet and request past that
+  pass `extrapolated=True`.
 
-Extrapolated: the model applies its rules beyond what an emulated case showed.
-Packets and requests on a single path carry `extrapolated=True`; the other items
-are limits of the evidence.
-
-* A press **held after a click** inside an open multi-press window (LongPress or
-  LongRelease with a click count above zero). The earlier click then produces no
-  Complete in this model. This path is flagged.
-* The range of the evidence: holds up to 38 passes and click counts up to 4.
-* The descriptors carry two more limits (`+0x18/+0x1A`, 100/150 for the buttons)
-  that the report leaves open. A hold beyond them may behave differently.
-* The width and overflow of the pass counter.
+The rules of the hold stages and of a hold after a click come from held-out set 1
+and the confirmatory experiments (below), no longer from an extrapolation: holds up
+to 300 passes, click counts up to 12, a hold after one or two clicks, two buttons
+held across each other. No path of the E2489 profile is flagged now except a hold
+past the pass counter.
 
 Conventions of the emulation host that the model copies (they are not facts about
 the firmware): the first scan is at tick 0, an input at a scan tick is applied
@@ -133,28 +135,21 @@ pairs); the value byte of a FIFO pair; RTOS priorities and the wake-up phase.
 Flagged in the results: the request carries `extrapolated=True` and the run names
 the rule in `profile.assumptions` when it relied on
 
-* a centre press held after a click (`press_held_after_click`);
-* a release exactly at the hold pass, a LongRelease without a LongPress, carried
-  over from the E2489 shape (`release_at_hold_boundary`);
-* a press seen in the pass that closes the window joining the clicks, carried over
-  from the E2489 shape; the rest of that gesture stays flagged
-  (`press_in_closing_pass`);
-* a centre-button request while the selector is not on group 1, because the
-  endpoint then follows the selector and F5 shows the centre only on group 1
-  (`centre_endpoint_follows_selector`);
-* the centre and the group contact both making packets in one pass, because the
-  order of the two scans is an assumption (`centre_and_group_in_one_pass`);
-* the indicator requests of a group change with two active groups unless the
-  selector ends on 3 (the log of `C-mask-101` shows that one), or with at most one
-  active group when the selector is not 1.
+* a group contact held to the hold pass after a click inside its 2-pass window
+  (`group_hold_after_click`): no emulated case, the centre's rule is applied;
+* a group change in the same pass as a centre packet
+  (`centre_and_group_in_one_pass`): set 1 shows the centre scanned before the
+  group contact, not which group such a centre request lands on;
+* a hold beyond 65535 passes (`hold_beyond_pass_counter`).
 
-A group contact used other than by one click changes nothing and is listed in
-`unmodelled`. The hold of the group contact matters only for packets that
-`unmodelled` lists and the model ignores. Shown by the data, so not flagged: the
-decoder starting with no accepted phase (the logs record the first stable sample)
-and the group-contact window of 2 passes for one click (the log of `D-group-rotary`
-has the group change at tick 120). A FIFO of exactly 256 pairs is a refusal, not a
-guess. None of the 53 stored cases uses an assumption.
+Shown by the data, so no longer flagged: a release exactly at a stage boundary, a
+press seen in the pass that closes the window, the centre on groups 2 and 3, every
+indicator pattern of a group change, a centre press held after a click, the group
+contact used other than by one click (`unmodelled` is kept for callers and stays
+empty). Also not flagged: the decoder starting with no accepted phase and the
+group-contact window of 2 passes (the log of `D-group-rotary` has the group change
+at tick 120). A FIFO of exactly 256 pairs is a refusal, not a guess. None of the 53
+stored F5 cases uses an assumption.
 
 Order at a shared tick is a policy, not a fact: a timer deadline on a tick that
 also has inputs fires after them (`input-first`, what the emulation host did) or
@@ -189,3 +184,72 @@ the engine does today (evidence); the second is a strict expected failure that
 states what is expected (the count is conserved). The firmware side is not edited to
 make either pass. Whether the engine behaviour is a defect or intended is the
 owner's decision; hardware has not shown either.
+
+## Held-out set 1 and the confirmatory study (training data)
+
+Set 1 (492 E2489 and 440 E2490 scenarios) was a blind test of the models above.
+After it was scored, a confirmatory study ran experiments on the same emulation
+(`a_e2490`, `b_e2489`, `bd_e2490`: host selector 0..4 times all eight activity
+masks, group packets, group-contact and centre gestures, hold sweeps around
+35/100/150/185/220, holds after a click, up to 12 clicks, overlapping holds).
+Set 1 and these experiments are **training data now**: the rules below were fitted
+to them, so passing them proves consistency, not prediction. A second sealed set is
+the test. Evidence kind: `firmware_emulated` (the original image in the emulation
+host), never `recorded_raw` and never hardware. The ground truth of each fixture
+case is the host's own log; `extract_set1.py` copies its observable fields and the
+hash of each log.
+
+Rules added (both devices unless named):
+
+* Hold stages: a press still held makes packet 4 at pass 35, 6 at 100, 8 at 150 and
+  10 every 35 passes after 150. Its release makes 5, 7 or 9 by the last boundary
+  reached; released exactly at a boundary it comes without that stage's packet
+  (`B1-*-k100` gives 7 with no 6). Only 7 and 9 reach Matter, as LongRelease; 6, 8
+  and 10 publish nothing. No new event type.
+* Hold after a click: a press that starts while the multi-press window is open (a
+  click count above zero) makes no stage packet however long it is held, and its
+  release is the next click (InitialPress, MultiPressOngoing(n), ShortRelease at the
+  release, then MultiPressComplete). This replaces the earlier extrapolation
+  (LongPress/LongRelease). Matter-visible.
+* Counts: the earlier limit of the evidence at 4 clicks is gone (cases up to 12).
+* E2490 endpoint: the row whose id equals the selector (1..3), else row 0 (group 1).
+  The per-row active flag is not read when publishing; requests are dropped only
+  when no group is active.
+* E2490 initial selector: an input, `E2490Profile(initial_selector=...)` or
+  `run_e2490(..., initial_selector=...)`, default 1 (what the stock host writes).
+  The experiments used 0..4; any other value is refused (`UnsupportedInputError`).
+  A plan in a fixture carries it as `initial_selector`.
+* E2490 group change: with at most one active group the selector stays (whatever it
+  is) and the indicator requests are `indicator_a` 1, 2, 0. With two or more the
+  selector moves to the next row (3 or more wraps to 1) and tries again while that
+  row is inactive; the requests are `indicator_a` for the other rows ascending and
+  `indicator_b` for the selected one.
+* E2490 group contact: packets 5, 7, 9 and 11 change the group at any click count
+  (double and triple clicks, any hold); 1/2/3/4/6/8/10 do not.
+
+Declared UNKNOWN in set 1: `G3-fifo-257`, `G3-fifo-300` and `G3-fifo-mixed-128-129`
+fill the FIFO past 256 pairs. The model refuses them (a test pins the refusal);
+their logs are kept but not claimed. Left out: `R-015` (E2489), whose host run
+timed out.
+
+Likely but not modelled (static analysis only, the study did not run it): the
+active flags follow live subscriptions to the Switch cluster or a wildcard and are
+recomputed a second after a change; the firmware's own initialisation would move
+the selector onto an active group (selector 1 with group 1 inactive is a state of
+the host); with no subscriber the wheel and centre input is discarded at source. In
+this profile the flags and the selector are inputs. Needs hardware: click then hold
+3 s / 12 s, holds up to 30 s (this also gives the tick length), an E2490 subscribed
+to endpoints 4-6 only or to none, a group-contact double click and hold.
+
+Mutants: `oracle.SET1_MUTANTS` and `oracle_e2490.SET1_MUTANTS` break one new rule
+each (a stage tier or the repeat period moved, the hold after a click as a long
+press, the group change on packet 11 only or on one click only, the selector moved
+with one active group, the row flag read when publishing, the fallback row, no retry
+on an inactive row); each must fail set 1. The F4/F5 mutants and the 47 + 53 cases
+are unchanged and still pass.
+
+### Regenerate
+
+```powershell
+python tests/lab/firmware/extract_set1.py <research>/heldout-lab
+```

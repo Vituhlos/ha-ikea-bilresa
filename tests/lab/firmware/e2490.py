@@ -27,47 +27,59 @@ Rotary chain:
   timer runs again; an equal one is completed (MultiPressComplete) and the slot
   is cleared.
 * The endpoint is chosen again at every request, from the selector, so a batch
-  can start on one endpoint and end on another: ``3 * (selector - 1) + role + 1``
-  with role 0 and 1 for the two directions and 2 for the centre button.
+  can start on one endpoint and end on another: the row whose id equals the
+  selector (ids 1..3), else row 0 (group 1), gives ``3 * (group - 1) + role + 1``
+  with role 0 and 1 for the two directions and 2 for the centre button. The
+  per-row active flag is not read when publishing: requests are dropped only when
+  no group is active.
 
 Buttons: the centre button and the group contact use a scan state machine on a
-20-tick grid with the shape of the E2489 one (window, hold, click count); the
-centre publishes with at most 3 presses. A single click of the group contact moves
-the selector to the next active group and requests the indicator drivers.
+20-tick grid with the shape of the E2489 one (window, hold, click count). A press
+still held makes stage packets: 4 at pass 35, 6 at pass 100, 8 at pass 150 and 10
+every 35 passes after that; its release makes 5, 7 or 9 by the last boundary
+reached (at exactly a boundary without that stage's packet). A press that starts
+inside an open window is never a long press: its release is the next click. The
+centre publishes with at most 3 presses; 7 and 9 publish LongRelease, 6, 8 and 10
+nothing. The group contact changes the group on packet 5, 7, 9 or 11 at any click
+count. A group change with at most one active group keeps the selector (whatever
+it is) and requests ``indicator_a`` 1, 2, 0; with two or more it moves to the next
+row (a selector of 3 or more wraps to 1), tries again while that row is
+inactive, and requests ``indicator_a`` for the other rows and ``indicator_b`` for
+the selected one. The selector at start is an input (``initial_selector``,
+default 1, the emulation used 0..4; other values are refused).
 
 Same tick, same order. When a timer deadline falls on a tick that also has inputs,
 the order is a *policy* (``input-first``, what the emulation host did, or
 ``timer-first``); an explicit order is available through the low-level operations.
+
+Evidence: research phase F5, the held-out set 1 and the confirmatory experiments
+(training data now). All of it is emulation of the original firmware.
 
 Not modelled, because the evidence does not cover it (UNKNOWN):
 
 * the length of a tick in seconds, and the relation of a mechanical detent to an
   electrical cycle or an impulse;
 * the optical meaning of an indicator request (colour, brightness, duration);
-* what a full FIFO does (this model refuses to go past its capacity);
+* what a full FIFO does (this model refuses to go past its capacity; three set-1
+  cases do so and stay refusals);
 * the value byte of a FIFO pair (only the direction decides anything);
 * priorities, preemption and the wake-up phase of the real RTOS;
-* clicks, holds and repeated clicks of the group contact other than one click
-  (they change nothing and are listed in ``unmodelled``).
+* how the active flags follow subscriptions, and how the firmware itself would set
+  the selector (the flags and the initial selector are inputs here);
+* a hold beyond 65535 passes (the width of the pass counter).
 
-Extrapolated, not observed (the request carries ``extrapolated=True``): a press of
-the centre button held after a click; the indicator requests of a group change
-with two active groups unless the selector ends on 3, or with at most one active
-group when the selector is not 1.
-
-Carried over from the E2489 shape or taken from the report text, and flagged in
-the results (``extrapolated=True`` on the requests and a name in ``assumptions``):
-a release exactly at the hold pass (a LongRelease without a LongPress), a press seen
-in the pass that closes the window joining the clicks (the rest of that gesture stays
-flagged), a centre-button request while the selector is not on group 1 (the endpoint
-follows the selector), and the centre and the group contact both making packets in
-one pass (the order of the two scans). Held after a click is flagged as above.
+Flagged in the results (``extrapolated=True`` and a name in ``assumptions``): a
+press of the group contact held to the hold pass after a click inside its window
+(``group_hold_after_click``: no emulated case, the centre rule is applied); a
+group change in the same pass as a centre packet (``centre_and_group_in_one_pass``:
+set 1 shows the centre scanned first, but not which group that centre request then
+lands on); a hold beyond 65535 passes (``hold_beyond_pass_counter``).
 
 Shown by the data, so not flagged: the decoder starting with no accepted phase (the
-logs record the first stable sample), the group-contact window of 2 passes for one
-click (the log of ``D-group-rotary`` has the group change at tick 120). The hold at
-the 35th pass of the group contact only matters for packets this model lists in
-``unmodelled`` and ignores. A FIFO of exactly 256 pairs is a refusal, not a guess.
+logs record the first stable sample), the group-contact window of 2 passes, a
+release exactly at a stage boundary, a press seen in the pass that closes the window
+joining the clicks, the centre on groups 2 and 3. A FIFO of exactly 256 pairs is a
+refusal, not a guess. ``unmodelled`` is kept for callers and stays empty.
 
 Conventions of the emulation host that the model copies: sampling starts at tick 1,
 button scans start at tick 0, an input at a tick is applied before that
@@ -107,17 +119,29 @@ IMPULSE_STEPS = 2
 SCAN_PERIOD = 20
 WINDOW_PASSES = 25
 HOLD_PASSES = 35
+STAGE_TIERS = (100, 150)
+REPEAT_PASSES = 35
+PASS_COUNTER_MAX = 65535  # holds past this are UNKNOWN (counter width/overflow)
 CENTER_MAX = 3
 TYPE_CAP = 3
 GROUP_WINDOW_PASSES = 2
 FIFO_CAPACITY = 256  # 512 bytes, two per pair
 INDICATOR_ARG = 6
 ROLE_CENTER = 2
+# Descriptor ids of the two button scans in the emulation's packets.
+DESCRIPTOR_CENTER, DESCRIPTOR_GROUP = 2, 0
+# Initial selector bytes the emulation was run with; others are refused.
+SELECTOR_RANGE = range(5)
 
 # (A, B) as A * 2 + B -> phase code of the original transition table.
 PHASE = {3: 1, 1: 2, 0: 3, 2: 4}
 
 PACKET_PRESS, PACKET_LONG, PACKET_LONG_RELEASE, PACKET_COMPLETE = 0, 4, 5, 11
+STAGE_PACKETS = (PACKET_LONG, 6, 8)
+RELEASE_PACKETS = (PACKET_LONG_RELEASE, 7, 9)
+PACKET_REPEAT = 10
+# Group-contact packets that change the group, whatever their count.
+GROUP_CHANGE_PACKETS = (*RELEASE_PACKETS, PACKET_COMPLETE)
 
 TieOrder = Literal["input-first", "timer-first"]
 
@@ -145,6 +169,22 @@ class E2490Rules:
     diagonal_keeps_phase: bool = True
     # Timer deadline on a tick that also has inputs.
     tie_order: TieOrder = "input-first"
+    # Hold stages after the LongPress (both button scans) and their repeat period.
+    stage_tiers: tuple[int, int] = STAGE_TIERS
+    repeat_passes: int = REPEAT_PASSES
+    # A press that starts inside an open window is a click, never a long press.
+    hold_after_click_is_click: bool = True
+    # Group-contact packets that change the group (any click count).
+    group_change_packets: tuple[int, ...] = GROUP_CHANGE_PACKETS
+    group_change_any_count: bool = True
+    # A group change skips an inactive row and tries the next one.
+    retry_inactive_rows: bool = True
+    # With at most one active group a group change keeps the selector.
+    keep_selector_single_group: bool = True
+    # Requests are dropped only when no group is active (the row flag is not read).
+    drop_only_when_none_active: bool = True
+    # The group a selector without a matching row publishes on (row 0).
+    fallback_selector: int = 1
 
 
 DEFAULT_RULES = E2490Rules()
@@ -158,10 +198,23 @@ class _ButtonScan:
     relied on one stays marked until the line is idle again.
     """
 
-    __slots__ = ("count", "hold", "passes", "reasons", "state", "tainted", "window")
+    __slots__ = (
+        "count",
+        "hold_after_click_reason",
+        "passes",
+        "reasons",
+        "rules",
+        "state",
+        "tainted",
+        "window",
+    )
 
-    def __init__(self, window: int, hold: int) -> None:
-        self.window, self.hold = window, hold
+    def __init__(
+        self, rules: E2490Rules, window: int, hold_after_click_reason: str | None
+    ) -> None:
+        self.rules, self.window = rules, window
+        # Named when this line's hold-after-click path has no emulated case.
+        self.hold_after_click_reason = hold_after_click_reason
         self.state = self.passes = self.count = 0
         self.reasons: set[str] = set()
         self.tainted = False
@@ -175,7 +228,17 @@ class _ButtonScan:
                 self.tainted = False
         return packets
 
+    def _click(self) -> list[tuple[int, int, bool]]:
+        self.count += 1
+        self.state, self.passes = 2, 0
+        return [(min(self.count, TYPE_CAP), self.count, False)]
+
+    def _taint(self, reason: str) -> None:
+        self.reasons.add(reason)
+        self.tainted = True
+
     def _step(self, pressed: bool) -> list[tuple[int, int, bool]]:
+        rules = self.rules
         if self.state == 0:
             if pressed:
                 self.state, self.passes, self.count = 1, 0, 0
@@ -183,40 +246,54 @@ class _ButtonScan:
             return []
         self.passes += 1
         if self.state == 1:
+            if self.passes > PASS_COUNTER_MAX:
+                self._taint("hold_beyond_pass_counter")
+            if self.count > 0:
+                if self.hold_after_click_reason and self.passes == rules.hold_passes:
+                    self._taint(self.hold_after_click_reason)
+                if rules.hold_after_click_is_click:
+                    return [] if pressed else self._click()
             if pressed:
-                if self.passes == self.hold:
-                    if self.count > 0:
-                        self.reasons.add("press_held_after_click")
-                    return [(PACKET_LONG, 0, self.count > 0)]
-                return []
-            if self.passes >= self.hold:
+                stage = _stage_packet(self.passes, rules)
+                return [] if stage is None else [(stage, 0, False)]
+            release = _release_packet(self.passes, rules)
+            if release is not None:
                 self.state = 0
-                if self.count > 0:
-                    self.reasons.add("press_held_after_click")
-                if self.passes == self.hold:
-                    # no emulated case releases exactly here: carried over from E2489
-                    self.reasons.add("release_at_hold_boundary")
-                return [
-                    (
-                        PACKET_LONG_RELEASE,
-                        0,
-                        self.count > 0 or self.passes == self.hold,
-                    )
-                ]
-            self.count += 1
-            self.state, self.passes = 2, 0
-            return [(min(self.count, TYPE_CAP), self.count, False)]
-        if pressed:  # a press seen in the deciding pass joins the clicks
-            if self.passes > self.window:
-                # carried over from E2489: no emulated E2490 case shows it
-                self.reasons.add("press_in_closing_pass")
-                self.tainted = True
+                return [(release, 0, False)]
+            return self._click()
+        if pressed:  # a press seen in the deciding pass joins the clicks (set 1)
             self.state, self.passes = 1, 0
             return []
         if self.passes > self.window:
             self.state = 0
             return [(PACKET_COMPLETE, self.count, False)]
         return []
+
+
+def _boundaries(rules: E2490Rules) -> tuple[int, int, int]:
+    return (rules.hold_passes, *rules.stage_tiers)
+
+
+def _stage_packet(passes: int, rules: E2490Rules) -> int | None:
+    """The stage packet a line still pressed makes at this pass, if any."""
+    boundaries = _boundaries(rules)
+    if passes in boundaries:
+        return STAGE_PACKETS[boundaries.index(passes)]
+    last = boundaries[-1]
+    if passes > last and (passes - last) % rules.repeat_passes == 0:
+        return PACKET_REPEAT
+    return None
+
+
+def _release_packet(passes: int, rules: E2490Rules) -> int | None:
+    """The packet a release at this pass makes, or None for a click. At exactly a
+    boundary the release comes without that stage's packet."""
+    for boundary, packet in reversed(
+        list(zip(_boundaries(rules), RELEASE_PACKETS, strict=True))
+    ):
+        if passes >= boundary:
+            return packet
+    return None
 
 
 def _button_requests(
@@ -237,8 +314,10 @@ def _button_requests(
         ]
     if packet_type == PACKET_LONG:
         return [("LongPress", None)]
-    if packet_type == PACKET_LONG_RELEASE:
+    if packet_type in RELEASE_PACKETS:
         return [("LongRelease", None)]
+    if packet_type in (6, 8, PACKET_REPEAT):
+        return []
     return [("MultiPressComplete", count if count <= max_presses else 0)]
 
 
@@ -259,11 +338,15 @@ class E2490Profile:
     identity: FirmwareProfile = E2490_PROFILE
     active_groups: tuple[bool, bool, bool] = (True, True, True)
     rules: E2490Rules = DEFAULT_RULES
+    # The selector byte at start (the emulation host wrote 1 unless told otherwise).
+    initial_selector: int = 1
     impulses: list[tuple[int, int]] = field(default_factory=list)
     queue_ticks: list[int] = field(default_factory=list)
     selectors: list[int] = field(default_factory=list)
     intents: list[FirmwareEventIntent] = field(default_factory=list)
     driver_requests: list[DriverRequest] = field(default_factory=list)
+    # Internal button packets ``(tick, descriptor id, type, count)``.
+    button_packets: list[tuple[int, int, int, int]] = field(default_factory=list)
     unmodelled: list[str] = field(default_factory=list)
     assumptions: list[str] = field(default_factory=list)
     slots_at_last_drain: list[list[int]] = field(default_factory=list)
@@ -294,6 +377,15 @@ class E2490Profile:
             isinstance(g, bool) for g in self.active_groups
         ):
             raise InvalidInputError("active_groups is three booleans")
+        if type(self.initial_selector) is not int:
+            raise InvalidInputError(
+                f"initial_selector is an integer, not {self.initial_selector!r}"
+            )
+        if self.initial_selector not in SELECTOR_RANGE:
+            raise UnsupportedInputError(
+                f"initial selector {self.initial_selector} is outside the emulated "
+                f"range {SELECTOR_RANGE.start}..{SELECTOR_RANGE.stop - 1}"
+            )
         rules = self.rules
         self._level = {"ab": 3, "center": 1, "group": 1}
         self._raw = self._accepted = None
@@ -303,9 +395,12 @@ class E2490Profile:
         self._due = [None, None]
         self._opened_on = [1, 1]
         self._work = []
-        self._selector = 1
-        self._center = _ButtonScan(rules.window_passes, rules.hold_passes)
-        self._group = _ButtonScan(rules.group_window_passes, rules.hold_passes)
+        self._selector = self.initial_selector
+        self._center = _ButtonScan(rules, rules.window_passes, None)
+        # no emulated case holds the group contact after a click inside its window
+        self._group = _ButtonScan(
+            rules, rules.group_window_passes, "group_hold_after_click"
+        )
         self._edges = []
         self._done_through = -1
         self._tick = 0
@@ -492,28 +587,35 @@ class E2490Profile:
             for reason in sorted(scan.reasons):
                 self._note(reason)
             scan.reasons.clear()
-        same_pass = bool(centre) and bool(group)
-        if same_pass:  # the order of the two scans inside one pass is an assumption
+        for descriptor, packets in (
+            (DESCRIPTOR_CENTER, centre),
+            (DESCRIPTOR_GROUP, group),
+        ):
+            self.button_packets.extend(
+                (tick, descriptor, kind, count) for kind, count, _ in packets
+            )
+        # Set 1 shows the centre scanned before the group contact, but never a group
+        # change in the same pass as a centre packet: which group that centre
+        # request lands on is an assumption.
+        changes = [guess for kind, count, guess in group if self._changes(kind, count)]
+        same_pass = bool(centre) and bool(changes)
+        if same_pass:
             self._note("centre_and_group_in_one_pass")
         for packet_type, count, guess in centre:
-            off_group_1 = self._selector != 1  # F5 shows the centre only on group 1
-            if off_group_1:
-                self._note("centre_endpoint_follows_selector")
             self._emit(
                 ROLE_CENTER,
                 _button_requests(packet_type, count, self.rules.center_max),
-                extrapolated=guess or same_pass or off_group_1,
+                extrapolated=guess or same_pass,
             )
-        for packet_type, count, _ in group:
-            if packet_type == PACKET_COMPLETE and count == 1:
-                self._change_group(assumed=same_pass)
-            elif packet_type == PACKET_COMPLETE or packet_type in (
-                PACKET_LONG,
-                PACKET_LONG_RELEASE,
-            ):
-                self.unmodelled.append(
-                    f"tick {tick}: group packet {packet_type}, count {count}"
-                )
+        for guess in changes:
+            self._change_group(assumed=same_pass or guess)
+
+    def _changes(self, packet_type: int, count: int) -> bool:
+        """Does this group-contact packet change the group?"""
+        rules = self.rules
+        if packet_type == PACKET_COMPLETE and not rules.group_change_any_count:
+            return count == 1  # the mutant: a single click only
+        return packet_type in rules.group_change_packets
 
     def _note(self, reason: str) -> None:
         if reason not in self.assumptions:
@@ -550,10 +652,16 @@ class E2490Profile:
     # -- internals ----------------------------------------------------------------
 
     def _endpoint(self, role: int) -> int | None:
+        rules = self.rules
         selector = self._selector
-        if role != ROLE_CENTER and not self.rules.resolve_endpoint_when_publishing:
+        if role != ROLE_CENTER and not rules.resolve_endpoint_when_publishing:
             selector = self._opened_on[role]  # the mutant: pinned when the batch opened
-        if not self.active_groups[selector - 1]:
+        if selector not in (1, 2, 3):  # no row has this id: row 0
+            selector = rules.fallback_selector
+        if rules.drop_only_when_none_active:
+            if not any(self.active_groups):
+                return None
+        elif not self.active_groups[selector - 1]:  # the mutant: the row flag
             return None
         return 3 * (selector - 1) + role + 1
 
@@ -586,24 +694,25 @@ class E2490Profile:
         return self._op_seq - 1
 
     def _change_group(self, assumed: bool = False) -> None:
-        for step in range(1, 4):
-            candidate = (self._selector - 1 + step) % 3 + 1
-            if self.active_groups[candidate - 1]:
-                self._selector = candidate
-                break
-        self.selectors.append(self._selector)
         active = sum(self.active_groups)
-        selected = self._selector - 1
-        if active <= 1:
-            requests = [("indicator_a", (selected + step) % 3) for step in (1, 2, 3)]
+        if active <= 1 and self.rules.keep_selector_single_group:
+            # the selector stays, whatever it is, and the pattern is fixed
+            requests = [("indicator_a", index) for index in (1, 2, 0)]
         else:
+            # next row, wrapping past 3 to 1, tried again while the row is inactive
+            candidate = self._selector
+            for _ in range(3):
+                candidate = candidate + 1 if candidate < 3 else 1
+                if self.active_groups[candidate - 1]:
+                    self._selector = candidate
+                    break
+                if not self.rules.retry_inactive_rows:  # the mutant
+                    self._selector = candidate
+                    break
+            selected = self._selector - 1
             requests = [("indicator_a", i) for i in range(3) if i != selected]
             requests.append(("indicator_b", selected))
-        guess = assumed or not (
-            active == 3
-            or (active == 2 and self._selector == 3)
-            or (active <= 1 and self._selector == 1)
-        )
+        self.selectors.append(self._selector)
         for kind, index in requests:
             self.driver_requests.append(
                 DriverRequest(
@@ -613,7 +722,7 @@ class E2490Profile:
                     kind=kind,
                     index=index,
                     arg=INDICATOR_ARG,
-                    extrapolated=guess,
+                    extrapolated=assumed,
                 )
             )
 
@@ -625,9 +734,15 @@ def run_e2490(
     identity: FirmwareProfile = E2490_PROFILE,
     active_groups: tuple[bool, bool, bool] = (True, True, True),
     rules: E2490Rules = DEFAULT_RULES,
+    initial_selector: int = 1,
 ) -> E2490Profile:
     """Run a whole input list on a fresh instance and return it."""
-    profile = E2490Profile(identity=identity, active_groups=active_groups, rules=rules)
+    profile = E2490Profile(
+        identity=identity,
+        active_groups=active_groups,
+        rules=rules,
+        initial_selector=initial_selector,
+    )
     for item in inputs:
         profile.apply(item)  # validates the tick before it is compared
         if item.tick > through_tick:

@@ -296,16 +296,23 @@ def test_two_active_groups_ending_on_group_3_are_the_observed_order() -> None:
     assert not any(r.extrapolated for r in profile.driver_requests)
 
 
-def test_a_group_change_ending_on_group_2_with_two_active_is_extrapolated() -> None:
+def test_a_group_change_ending_on_group_2_with_two_active_groups() -> None:
+    """Experiment A3 (mask 110): the pattern follows the selector, not flagged."""
     click = [button(1, "group", True), button(21, "group", False)]
     profile = run(click, 300, active_groups=(True, True, False))
     assert profile.selectors == [2]
-    assert profile.driver_requests and all(
-        r.extrapolated for r in profile.driver_requests
-    )
+    assert [(r.kind, r.index) for r in profile.driver_requests] == [
+        ("indicator_a", 0),
+        ("indicator_a", 2),
+        ("indicator_b", 1),
+    ]
+    assert not any(r.extrapolated for r in profile.driver_requests)
 
 
-def test_a_group_contact_other_than_one_click_changes_nothing_and_is_listed() -> None:
+def test_a_group_double_click_changes_the_group_once() -> None:
+    """Experiment A5: packet 11 changes the group at any click count. Press seen at
+    20, released at 40 (click), pressed again at 60, released at 100 (count 2), the
+    window of 2 passes closes at 160."""
     double = [
         button(1, "group", True),
         button(21, "group", False),
@@ -313,26 +320,53 @@ def test_a_group_contact_other_than_one_click_changes_nothing_and_is_listed() ->
         button(81, "group", False),
     ]
     profile = run(double, 600)
-    assert profile.selectors == [] and profile.driver_requests == []
-    assert profile.unmodelled and "count 2" in profile.unmodelled[0]
+    assert profile.selectors == [2]
+    assert {r.fw_tick for r in profile.driver_requests} == {160}
+    assert profile.unmodelled == [] and profile.assumptions == []
 
 
-def test_a_centre_press_held_after_a_click_is_marked_as_extrapolated() -> None:
+def test_a_group_hold_changes_the_group_at_its_release() -> None:
+    """Experiment A5: the release packets 5/7/9 change the group; 4/6/8/10 do not."""
+    hold = [button(1, "group", True), button(2041, "group", False)]  # A5 hold101
+    profile = run(hold, 2500)
+    assert profile.selectors == [2]
+    assert {r.fw_tick for r in profile.driver_requests} == {2060}
+    assert [p[2] for p in profile.button_packets] == [0, 4, 6, 7]
+
+
+def test_a_centre_press_held_after_a_click_is_the_next_click() -> None:
+    """Experiment B5: no long press inside an open window; the release is click 2."""
     inputs = [
         button(1, "center", True),
         button(61, "center", False),
         button(141, "center", True),
         button(1001, "center", False),
     ]
-    profile = run(inputs, 1100)
+    profile = run(inputs, 1600)
     assert events(profile) == [
         (20, 3, I, None),
         (80, 3, S, None),
-        (860, 3, L, None),
-        (1020, 3, R, None),
+        (1020, 3, I, None),
+        (1020, 3, O, 2),
+        (1020, 3, S, None),
+        (1540, 3, C, 2),
     ]
-    assert [i.extrapolated for i in profile.intents] == [False, False, True, True]
-    assert profile.assumptions == ["press_held_after_click"]
+    assert not any(i.extrapolated for i in profile.intents)
+    assert profile.assumptions == []
+
+
+def test_a_group_contact_held_after_a_click_is_flagged() -> None:
+    """ASSUMPTION: no emulated case; the centre rule is applied to the contact."""
+    inputs = [
+        button(1, "group", True),
+        button(21, "group", False),
+        button(61, "group", True),  # seen at 60, inside the window of 2 passes
+        button(1001, "group", False),
+    ]
+    profile = run(inputs, 1300)
+    assert profile.assumptions == ["group_hold_after_click"]
+    assert profile.selectors == [2]
+    assert all(r.extrapolated for r in profile.driver_requests)
 
 
 # -- generated sequences: an independent decoder and invariants --------------------
@@ -697,17 +731,17 @@ def test_queued_timer_work_runs_in_the_order_it_was_queued() -> None:
     assert [(i.endpoint, i.event_name) for i in profile.intents[-1:]] == [(1, C)]
 
 
-def test_a_centre_release_at_the_35th_pass_is_flagged_as_carried_over() -> None:
-    """EXTRAPOLATION: carried over from the E2489 shape, no F5 case shows it."""
+def test_a_centre_release_at_the_35th_pass_is_a_long_release() -> None:
+    """Set 1 (G6-hold-35): a LongRelease without a LongPress, not flagged."""
     inputs = [button(1, "center", True), button(719, "center", False)]
     profile = run(inputs, 800)
     assert events(profile) == [(20, 3, I, None), (720, 3, R, None)]
-    assert [i.extrapolated for i in profile.intents] == [False, True]
-    assert profile.assumptions == ["release_at_hold_boundary"]
+    assert not any(i.extrapolated for i in profile.intents)
+    assert profile.assumptions == []
 
 
-def test_a_press_in_the_closing_pass_marks_the_rest_of_the_gesture() -> None:
-    """EXTRAPOLATION: carried over from E2489; the final Complete is flagged too."""
+def test_a_press_in_the_closing_pass_joins_the_clicks() -> None:
+    """Set 1 (G6-gap-*): the press seen in the pass that would close the window."""
     inputs = [
         button(1, "center", True),
         button(61, "center", False),
@@ -723,16 +757,12 @@ def test_a_press_in_the_closing_pass_marks_the_rest_of_the_gesture() -> None:
         (660, 3, S, None),
         (1180, 3, C, 2),
     ]
-    assert [i.extrapolated for i in profile.intents] == [False] * 2 + [True] * 4
-    assert profile.assumptions == ["press_in_closing_pass"]
-    # the next gesture is clean again
-    later = [*inputs, button(1401, "center", True), button(1461, "center", False)]
-    flags = [i.extrapolated for i in run(later, 2200).intents]
-    assert flags == [False] * 2 + [True] * 4 + [False] * 3
+    assert not any(i.extrapolated for i in profile.intents)
+    assert profile.assumptions == []
 
 
-def test_a_centre_request_off_group_1_is_flagged() -> None:
-    """EXTRAPOLATION: F5 shows the centre button only while group 1 is selected."""
+def test_a_centre_request_follows_the_selector() -> None:
+    """Set 1 (G6-centre-selector2/3): the centre publishes on the selected group."""
     inputs = [
         button(21, "group", True),
         button(41, "group", False),
@@ -746,12 +776,13 @@ def test_a_centre_request_off_group_1_is_flagged() -> None:
         (6, S),
         (6, C),
     ]
-    assert all(i.extrapolated for i in profile.intents)
-    assert profile.assumptions == ["centre_endpoint_follows_selector"]
+    assert not any(i.extrapolated for i in profile.intents)
+    assert profile.assumptions == []
 
 
-def test_the_centre_and_the_group_contact_in_one_pass_are_flagged() -> None:
-    """EXTRAPOLATION: the order of the two scans inside one pass is an assumption."""
+def test_the_centre_and_the_group_contact_in_one_pass_are_not_flagged() -> None:
+    """Set 1 (G6-centre-and-group-same-pass): centre scanned first; no group
+    change shares a pass with a centre packet here."""
     both = [
         button(1, "center", True),
         button(1, "group", True),
@@ -759,21 +790,32 @@ def test_the_centre_and_the_group_contact_in_one_pass_are_flagged() -> None:
         button(61, "group", False),
     ]
     profile = run(both, 800)
-    flags = {(i.fw_tick, i.event_name): i.extrapolated for i in profile.intents}
-    assert flags[(20, I)] and flags[(80, S)]  # both lines made packets in those passes
-    # By tick 600 the group contact has moved the selector to group 2: the centre's
-    # Complete lands on EP6 and is flagged for that reason, not for the shared pass.
+    assert profile.button_packets[:2] == [(20, 2, 0, 0), (20, 0, 0, 0)]
     completes = [i for i in profile.intents if i.event_name == C]
     assert [(i.fw_tick, i.endpoint, i.extrapolated) for i in completes] == [
-        (600, 6, True)
+        (600, 6, False)
     ]
-    assert profile.assumptions == [
-        "centre_and_group_in_one_pass",
-        "centre_endpoint_follows_selector",
-    ]
-    # the group change itself (tick 140) happened in a pass of its own
+    assert profile.assumptions == []
     assert profile.driver_requests
     assert not any(r.extrapolated for r in profile.driver_requests)
+
+
+def test_a_group_change_in_the_pass_of_a_centre_packet_is_flagged() -> None:
+    """ASSUMPTION: which group a centre request made in the pass of a group change
+    lands on. The group click closes its window at 100, the centre press is seen
+    at 100 too."""
+    inputs = [
+        button(1, "group", True),
+        button(21, "group", False),
+        button(81, "center", True),
+        button(141, "center", False),
+    ]
+    profile = run(inputs, 800)
+    assert {r.fw_tick for r in profile.driver_requests} == {100}
+    first = profile.intents[0]
+    assert (first.fw_tick, first.event_name, first.extrapolated) == (100, I, True)
+    assert all(r.extrapolated for r in profile.driver_requests)
+    assert profile.assumptions == ["centre_and_group_in_one_pass"]
 
 
 def test_a_clean_run_uses_no_assumption() -> None:
@@ -785,16 +827,55 @@ def test_a_clean_run_uses_no_assumption() -> None:
     )
 
 
-def test_a_group_change_with_one_active_group_that_is_not_group_1_is_extrapolated():
-    click = [button(1, "group", True), button(21, "group", False)]
-    profile = run(click, 300, active_groups=(False, True, False))
-    assert profile.selectors == [2]
+def test_a_group_change_with_one_active_group_keeps_the_selector() -> None:
+    """Experiments A3/G5: with at most one active group the selector stays and the
+    pattern is 1, 2, 0; the centre then publishes on group 1 although it is
+    inactive (the row flag is not read when publishing)."""
+    inputs = [
+        button(1, "group", True),
+        button(21, "group", False),
+        button(141, "center", True),
+        button(201, "center", False),
+    ]
+    profile = run(inputs, 800, active_groups=(False, True, False))
+    assert profile.selectors == [1]
     assert [(r.kind, r.index) for r in profile.driver_requests] == [
+        ("indicator_a", 1),
         ("indicator_a", 2),
         ("indicator_a", 0),
-        ("indicator_a", 1),
     ]
-    assert all(r.extrapolated for r in profile.driver_requests)
+    assert not any(r.extrapolated for r in profile.driver_requests)
+    assert {i.endpoint for i in profile.intents} == {3}
+
+
+@pytest.mark.parametrize(
+    ("initial", "groups", "after"),
+    [
+        (0, (True, True, True), 1),
+        (4, (True, True, True), 1),
+        (3, (True, True, True), 1),
+        (0, (False, True, True), 2),
+        (1, (True, False, True), 3),
+        (4, (False, False, True), 4),
+    ],
+)
+def test_the_initial_selector_is_an_input(initial, groups, after) -> None:
+    """Experiment A3: a selector of 3 or more wraps to 1, an inactive row is skipped,
+    a selector without a row publishes on group 1."""
+    profile = run([], 10, active_groups=groups, initial_selector=initial)
+    profile.inject_group_packet(10)
+    assert profile.selectors == [after]
+    rotation = run(cycles(3, 1), 1100, active_groups=groups, initial_selector=initial)
+    group = initial if initial in (1, 2, 3) else 1
+    assert {i.endpoint for i in rotation.intents} == {3 * (group - 1) + 2}
+
+
+@pytest.mark.parametrize("bad", [-1, 5, 255])
+def test_an_initial_selector_outside_the_emulated_range_is_refused(bad) -> None:
+    with pytest.raises(UnsupportedInputError):
+        E2490Profile(initial_selector=bad)
+    with pytest.raises(InvalidInputError):
+        E2490Profile(initial_selector=True)
 
 
 # -- independence and the fixture ------------------------------------------------------

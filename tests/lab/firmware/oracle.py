@@ -10,6 +10,7 @@ from .contracts import FirmwareInput
 from .e2489 import DEFAULT_RULES, E2489Profile, ScanRules, run_e2489
 
 FIXTURE = Path(__file__).parent / "fixtures" / "e2489_f4.json"
+SET1_FIXTURE = Path(__file__).parent / "fixtures" / "e2489_set1.json"
 
 
 def load_fixture() -> dict[str, Any]:
@@ -44,10 +45,17 @@ def run_case(case: dict[str, Any], rules: ScanRules = DEFAULT_RULES) -> E2489Pro
     )
 
 
-def failing_cases(rules: ScanRules = DEFAULT_RULES) -> list[str]:
+def load_set1() -> dict[str, Any]:
+    """Held-out set 1 and the confirmatory experiments (training data now)."""
+    return json.loads(SET1_FIXTURE.read_text(encoding="utf-8"))
+
+
+def failing_cases(
+    rules: ScanRules = DEFAULT_RULES, fixture: Path = FIXTURE
+) -> list[str]:
     """Ids of the stored cases the profile does not reproduce under ``rules``."""
     failing = []
-    for case in load_fixture()["cases"]:
+    for case in json.loads(fixture.read_text(encoding="utf-8"))["cases"]:
         profile = run_case(case, rules)
         expected_events = [tuple(event) for event in case["events"]]
         if observed(profile) != expected_events or packets(profile) != case["internal"]:
@@ -71,3 +79,27 @@ MUTANTS = {
     "no-long-release-at-the-boundary": ScanRules(long_release_at_boundary=False),
     "count-not-reset": ScanRules(reset_count_on_new_press=False),
 }
+
+# The rules found with held-out set 1 and the experiments; each mutant must fail
+# the set-1 fixture (the F4 cases never reach these paths).
+SET1_MUTANTS = {
+    "hold-after-click-is-a-long-press": ScanRules(hold_after_click_is_click=False),
+    "tier-1-at-99": ScanRules(stage_tiers=(99, 150)),
+    "tier-1-at-101": ScanRules(stage_tiers=(101, 150)),
+    "tier-2-at-149": ScanRules(stage_tiers=(100, 149)),
+    "tier-2-at-151": ScanRules(stage_tiers=(100, 151)),
+    "repeat-34": ScanRules(repeat_passes=34),
+    "repeat-36": ScanRules(repeat_passes=36),
+}
+
+
+def set1_fails(rules: ScanRules) -> bool:
+    """True as soon as one set-1 case is not reproduced."""
+    for case in load_set1()["cases"]:
+        profile = run_case(case, rules)
+        if (
+            observed(profile) != [tuple(e) for e in case["events"]]
+            or packets(profile) != case["internal"]
+        ):
+            return True
+    return False

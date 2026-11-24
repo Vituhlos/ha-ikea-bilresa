@@ -34,16 +34,19 @@ def run_plan(
     rules: E2490Rules = DEFAULT_RULES,
     tie_order: TieOrder = "input-first",
     on_sample: Callable[[int, E2490Profile], None] | None = None,
+    host_selectors: list[int] | None = None,
 ) -> E2490Profile:
     """Play a scenario's operations through the low-level interface.
 
     The scenario fixes the order of everything it lists. A timer deadline it does
     not list fires by the tie policy: before the operations of its tick
-    (``timer-first``) or after them (``input-first``).
+    (``timer-first``) or after them (``input-first``). ``host_selectors`` collects
+    the selector after each host group packet, as the emulation host logged it.
     """
     profile = E2490Profile(
         active_groups=tuple(bool(flag) for flag in case["active_groups"]),  # type: ignore[arg-type]
         rules=replace(rules, tie_order=tie_order),
+        initial_selector=case.get("initial_selector", 1),
     )
 
     def fire(limit: float, inclusive: bool) -> None:
@@ -72,6 +75,8 @@ def run_plan(
                 profile.work(at)
             elif name == "group_packet":
                 profile.inject_group_packet(at)
+                if host_selectors is not None:
+                    host_selectors.append(profile.selectors[-1])
             elif name == "buttons":
                 profile.scan_buttons(at, bool(args[0]), bool(args[1]))
             else:
@@ -328,3 +333,74 @@ def electrical_failures(
         if profile is not None and electrical_mismatches(case, profile):
             failed.append(case["case_id"])
     return failed
+
+
+# -- held-out set 1 and the confirmatory experiments (training data now) -----------
+
+SET1_FIXTURE = Path(__file__).parent / "fixtures" / "e2490_set1.json"
+
+
+def load_set1() -> dict[str, Any]:
+    return json.loads(SET1_FIXTURE.read_text(encoding="utf-8"))
+
+
+def set1_mismatches(
+    case: dict[str, Any], rules: E2490Rules = DEFAULT_RULES
+) -> dict[str, Any]:
+    """Every logged observable of a set-1 case the run does not reproduce."""
+    host: list[int] = []
+    profile = run_plan(case, rules, host_selectors=host)
+    got = {
+        "events": [
+            [i.fw_tick, i.endpoint, i.event_name, i.count] for i in profile.intents
+        ],
+        "indicator": [
+            [r.fw_tick, r.kind, r.index, r.arg] for r in profile.driver_requests
+        ],
+        "button_packets": [list(p) for p in profile.button_packets],
+        "host_selectors": host,
+    }
+    logged = case["logged"]
+    return {
+        key: [logged[key], value] for key, value in got.items() if logged[key] != value
+    }
+
+
+def set1_failing_cases(
+    rules: E2490Rules = DEFAULT_RULES, *, first_only: bool = False
+) -> list[str]:
+    """Set-1 cases not reproduced; a refusal counts as one. The cases in the
+    declared UNKNOWN region (``SET1_UNKNOWN``) are left out."""
+    failed = []
+    for case in load_set1()["cases"]:
+        if case["case_id"] in SET1_UNKNOWN:
+            continue
+        try:
+            bad = set1_mismatches(case, rules)
+        except FirmwareProfileError:
+            bad = {"refused": True}
+        if bad:
+            failed.append(case["case_id"])
+            if first_only:
+                break
+    return failed
+
+
+# More than 256 pairs in the FIFO: what a full FIFO does is UNKNOWN and the model
+# refuses (the logs show behaviour the model does not claim).
+SET1_UNKNOWN = frozenset({"G3-fifo-257", "G3-fifo-300", "G3-fifo-mixed-128-129"})
+
+# The rules found with held-out set 1 and the experiments; each mutant must fail
+# the set-1 fixture.
+SET1_MUTANTS = {
+    "hold-after-click-is-a-long-press": E2490Rules(hold_after_click_is_click=False),
+    "tier-1-at-101": E2490Rules(stage_tiers=(101, 150)),
+    "tier-2-at-151": E2490Rules(stage_tiers=(100, 151)),
+    "repeat-36": E2490Rules(repeat_passes=36),
+    "group-changes-on-complete-only": E2490Rules(group_change_packets=(11,)),
+    "group-changes-on-one-click-only": E2490Rules(group_change_any_count=False),
+    "single-group-moves-the-selector": E2490Rules(keep_selector_single_group=False),
+    "inactive-row-drops-requests": E2490Rules(drop_only_when_none_active=False),
+    "no-row-falls-back-to-group-3": E2490Rules(fallback_selector=3),
+    "no-retry-on-an-inactive-row": E2490Rules(retry_inactive_rows=False),
+}

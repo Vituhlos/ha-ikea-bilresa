@@ -10,11 +10,17 @@ Model, per button line (one scan descriptor each):
   tick ``t`` is applied before the scan of tick ``t``. A pulse that starts and
   ends between two scans is never seen.
 * Idle (0): a pressed line starts the press (state 1, pass counter 0): packet 0.
-* Down (1): every later scan counts a pass. A line still pressed when the counter
-  is ``HOLD_PASSES`` gives packet 4 (LongPress). A released line with the counter
-  at or past ``HOLD_PASSES`` gives packet 5 (LongRelease); at exactly the boundary
-  this happens without a LongPress before it. Released earlier: the click count
-  grows, the window opens (state 2, counter 0) and packet 1/2/3 is made.
+* Down (1): every later scan counts a pass. A line still pressed makes a stage
+  packet at fixed passes: 4 (LongPress) at ``HOLD_PASSES``, 6 at the first tier
+  (100), 8 at the second tier (150) and 10 every ``REPEAT_PASSES`` (35) after it.
+  A released line with the counter at or past ``HOLD_PASSES`` ends the hold with
+  packet 5, at or past the first tier with 7, at or past the second with 9; at
+  exactly a boundary this happens without the stage packet before it. Released
+  earlier: the click count grows, the window opens (state 2, counter 0) and
+  packet 1/2/3 is made.
+* A press that starts inside an open window (a click count above zero) is never
+  a long press: it makes no stage packet however long it is held, and its
+  release counts as the next click.
 * Window (2): every scan counts a pass. A pressed line wins, even in the pass that
   would close the window, and joins the clicks. A released line with the counter
   past ``WINDOW_PASSES`` closes the window: packet 11 with the click count.
@@ -23,25 +29,22 @@ Model, per button line (one scan descriptor each):
 
 Publishing turns a packet into Switch requests. The E2489 reports at most
 ``MULTI_PRESS_MAX`` presses: packets 2/3 above it publish nothing and packet 11
-above it publishes ``MultiPressComplete`` with count 0.
+above it publishes ``MultiPressComplete`` with count 0. Packets 7 and 9 publish
+LongRelease like 5; packets 6, 8 and 10 publish nothing.
 
 Both lines share one clock and are scanned in the order EP2, EP1 (the order of
 the descriptor list in the emulation).
 
+Evidence: research phase F4, the held-out set 1 and the confirmatory experiments
+(holds up to 300 passes, click counts up to 12, a hold after one or two clicks).
+All of it is emulation of the original firmware, not hardware.
+
 Not modelled, because the evidence does not cover it (UNKNOWN): the length of a
 tick in seconds, the first scan phase after the timer was stopped and restarted,
-electrical filtering and the IRQ, and the bodies of the other packet subscribers.
-
-Extrapolated, not observed (the packets and requests carry ``extrapolated=True``
-where a single path is concerned):
-
-* a press *held after a click* inside an open window (LongPress/LongRelease with a
-  click count above zero): the emulation never held a press after a first click;
-* the range of the evidence: holds up to 38 passes and click counts up to 4; the
-  same rules are applied beyond that;
-* the descriptors carry two further limits (+0x18/+0x1A, 100/150 for the buttons)
-  whose meaning the report leaves open; a hold beyond them may behave differently;
-* the width and overflow of the pass counter.
+electrical filtering and the IRQ, the bodies of the other packet subscribers,
+descriptor id 1 (an internal input with other limits, never pressed in the
+emulation), and a hold beyond ``PASS_COUNTER_MAX`` passes (the width and overflow
+of the pass counter): packets past it carry ``extrapolated=True``.
 
 Conventions of the emulation host that the model copies (they are not facts about
 the firmware): the first scan is at tick 0, an input at a scan tick is applied
@@ -69,6 +72,9 @@ from .contracts import (
 SCAN_PERIOD = 20
 WINDOW_PASSES = 25
 HOLD_PASSES = 35
+STAGE_TIERS = (100, 150)
+REPEAT_PASSES = 35
+PASS_COUNTER_MAX = 65535  # holds past this are UNKNOWN (counter width/overflow)
 TYPE_CAP = 3
 MULTI_PRESS_MAX = 2
 
@@ -77,6 +83,10 @@ PACKET_SHORT = 1
 PACKET_LONG = 4
 PACKET_LONG_RELEASE = 5
 PACKET_COMPLETE = 11
+# stage packet -> the release packet once that stage was reached
+STAGE_PACKETS = (PACKET_LONG, 6, 8)
+RELEASE_PACKETS = (PACKET_LONG_RELEASE, 7, 9)
+PACKET_REPEAT = 10
 
 # Endpoint -> descriptor id of the scan automaton (id 1 is an internal input that
 # stays released in the emulation and is not modelled).
@@ -107,6 +117,11 @@ class ScanRules:
     long_release_at_boundary: bool = True
     # A press from idle starts the click count again at zero.
     reset_count_on_new_press: bool = True
+    # Further hold stages after the LongPress, and their repeat period.
+    stage_tiers: tuple[int, int] = STAGE_TIERS
+    repeat_passes: int = REPEAT_PASSES
+    # A press that starts inside an open window is a click, never a long press.
+    hold_after_click_is_click: bool = True
 
 
 DEFAULT_RULES = ScanRules()
@@ -132,6 +147,11 @@ class _ButtonScan:
         self.passes = 0
         self.count = 0
 
+    def _click(self, guess: bool) -> list[tuple[int, int, bool]]:
+        self.count += 1
+        self.state, self.passes = 2, 0
+        return [(min(self.count, self.rules.type_cap), self.count, guess)]
+
     def scan(self, pressed: bool) -> list[tuple[int, int, bool]]:
         """One periodic pass; return the packets ``(type, count, extrapolated)``."""
         if self.state == 0:
@@ -144,21 +164,20 @@ class _ButtonScan:
         self.passes += 1
         rules = self.rules
         if self.state == 1:
+            beyond = self.passes > PASS_COUNTER_MAX
+            if self.count > 0 and rules.hold_after_click_is_click:
+                if pressed:
+                    return []
+                return self._click(beyond)
+            guess = self.count > 0 or beyond
             if pressed:
-                if self.passes == rules.hold_passes:
-                    return [(PACKET_LONG, 0, self.count > 0)]
-                return []
-            boundary = (
-                rules.hold_passes
-                if rules.long_release_at_boundary
-                else (rules.hold_passes + 1)
-            )
-            if self.passes >= boundary:
+                stage = _stage_packet(self.passes, rules)
+                return [] if stage is None else [(stage, 0, guess)]
+            release = _release_packet(self.passes, rules)
+            if release is not None:
                 self.state = 0
-                return [(PACKET_LONG_RELEASE, 0, self.count > 0)]
-            self.count += 1
-            self.state, self.passes = 2, 0
-            return [(min(self.count, rules.type_cap), self.count, False)]
+                return [(release, 0, guess)]
+            return self._click(beyond)
         closing = self.passes > rules.window_passes  # state 2
         if pressed and not (closing and not rules.press_wins_closing_pass):
             self.state, self.passes = 1, 0
@@ -167,6 +186,33 @@ class _ButtonScan:
             self.state = 0
             return [(PACKET_COMPLETE, self.count, False)]
         return []
+
+
+def _boundaries(rules: ScanRules) -> tuple[int, int, int]:
+    return (rules.hold_passes, *rules.stage_tiers)
+
+
+def _stage_packet(passes: int, rules: ScanRules) -> int | None:
+    """The stage packet a line still pressed makes at this pass, if any."""
+    boundaries = _boundaries(rules)
+    if passes in boundaries:
+        return STAGE_PACKETS[boundaries.index(passes)]
+    last = boundaries[-1]
+    if passes > last and (passes - last) % rules.repeat_passes == 0:
+        return PACKET_REPEAT
+    return None
+
+
+def _release_packet(passes: int, rules: ScanRules) -> int | None:
+    """The packet a release at this pass makes, or None for a click."""
+    # At exactly a boundary the release comes without that stage's packet.
+    shift = 0 if rules.long_release_at_boundary else 1
+    for boundary, packet in reversed(
+        list(zip(_boundaries(rules), RELEASE_PACKETS, strict=True))
+    ):
+        if passes >= boundary + shift:
+            return packet
+    return None
 
 
 def _publish(
@@ -187,8 +233,10 @@ def _publish(
         ]
     if packet_type == PACKET_LONG:
         return [("LongPress", None)]
-    if packet_type == PACKET_LONG_RELEASE:
+    if packet_type in RELEASE_PACKETS:
         return [("LongRelease", None)]
+    if packet_type in (6, 8, PACKET_REPEAT):
+        return []
     if packet_type == PACKET_COMPLETE:
         return [("MultiPressComplete", count if count <= max_presses else 0)]
     raise ValueError(f"unknown internal packet type {packet_type}")  # pragma: no cover

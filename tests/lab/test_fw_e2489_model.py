@@ -421,17 +421,58 @@ def test_no_emulated_case_touches_an_extrapolated_path() -> None:
         assert not any(p.extrapolated for p in profile.internal_packets)
 
 
-def test_a_press_held_after_a_click_is_marked_as_extrapolated() -> None:
-    """Pinned semantics of an unobserved path: the first click's Complete is lost."""
+def test_a_press_held_after_a_click_is_the_next_click() -> None:
+    """Experiment B2: no stage packet while the window's count is above zero; the
+    release counts as the second click. Worked out by hand from that rule."""
     edges = [[1, 1, 1], [61, 1, 0], [141, 1, 1], [1001, 1, 0]]
-    profile = run_e2489(inputs_from_edges(edges), 1100)
+    profile = run_e2489(inputs_from_edges(edges), 1600)
     assert observed(profile) == [
         (20, 1, I, None),
         (80, 1, S, None),
-        (860, 1, L, None),
-        (1020, 1, R, None),
+        (1020, 1, I, None),
+        (1020, 1, "MultiPressOngoing", 2),
+        (1020, 1, S, None),
+        (1540, 1, "MultiPressComplete", 2),
     ]
-    assert [i.extrapolated for i in profile.intents] == [False, False, True, True]
+    assert packets(profile) == [
+        [20, 0, 0, 0],
+        [80, 0, 1, 1],
+        [1020, 0, 2, 2],
+        [1540, 0, 11, 2],
+    ]
+    assert not any(i.extrapolated for i in profile.intents)
+
+
+def test_hold_stages_and_their_releases() -> None:
+    """Experiment B1, worked out by hand: 4/6/8 at passes 35/100/150, 10 every 35
+    passes after that; only the releases 5/7/9 reach Matter (as LongRelease)."""
+    edges = [[1, 2, 1], [20 * 221 + 1, 2, 0]]  # released at pass 221
+    profile = run_e2489(inputs_from_edges(edges), 5000)
+    assert packets(profile) == [
+        [20, 2, 0, 0],
+        [720, 2, 4, 0],
+        [2020, 2, 6, 0],
+        [3020, 2, 8, 0],
+        [3720, 2, 10, 0],
+        [4420, 2, 10, 0],
+        [4440, 2, 9, 0],
+    ]
+    assert observed(profile) == [
+        (20, 2, I, None),
+        (720, 2, L, None),
+        (4440, 2, R, None),
+    ]
+    # at exactly a tier the release comes without that stage's packet
+    edges = [[1, 1, 1], [20 * 100 + 1, 1, 0]]
+    assert packets(run_e2489(inputs_from_edges(edges), 2100))[-1] == [2020, 0, 7, 0]
+
+
+def test_a_hold_beyond_the_pass_counter_is_flagged() -> None:
+    """UNKNOWN: the counter's width and overflow; past 65535 passes it is a guess."""
+    end = 20 * 65540
+    profile = run_e2489(inputs_from_edges([[1, 1, 1], [end - 19, 1, 0]]), end)
+    assert profile.intents[-1].event_name == R and profile.intents[-1].extrapolated
+    assert not profile.intents[0].extrapolated
 
 
 # -- the fixture is pinned: a change of data and model together cannot pass -----------
