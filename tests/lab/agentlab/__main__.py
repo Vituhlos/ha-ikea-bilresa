@@ -1,0 +1,114 @@
+"""Command line: ``python -m tests.lab.agentlab describe | run <recording.json>``.
+
+Exit codes: 0 every expectation held, 1 an expectation was violated, 2 the recording
+is invalid, 3 a safety guard fired, 4 an internal error. The report is JSON.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+from pathlib import Path
+import sys
+from typing import Any
+
+from tests.lab.service_spy import LabSafetyViolation
+
+from .capabilities import CAPABILITIES
+from .identity import code_identity, device_identities
+from .invariants import DEFAULT_INVARIANTS, INVARIANTS
+from .recording import (
+    DEFAULT_SECONDS_PER_TICK,
+    FAULT_KINDS,
+    SCHEMA,
+    TICK_SWEEP,
+    TIE_ORDERS,
+    Assumptions,
+    InvalidRecording,
+)
+from .report import SCHEMA as REPORT_SCHEMA
+from .session import run
+
+EXIT = {"held": 0, "violated": 1, "invalid": 2, "safety": 3, "internal": 4}
+
+
+def describe() -> dict[str, Any]:
+    return {
+        "recording_schema": SCHEMA,
+        "report_schema": REPORT_SCHEMA,
+        "hardware_claim": "none: every run is a simulation of the firmware models",
+        "code": code_identity(),
+        "devices": device_identities(),
+        "assumptions": {
+            "seconds_per_tick": {
+                "default": DEFAULT_SECONDS_PER_TICK,
+                "sweep": list(TICK_SWEEP),
+            },
+            "tie_order": list(TIE_ORDERS),
+            "fault_kinds": sorted(FAULT_KINDS),
+        },
+        "invariants": [
+            {"name": i.name, "description": i.description, "white_box": i.white_box}
+            for i in INVARIANTS.values()
+        ],
+        "default_invariants": list(DEFAULT_INVARIANTS),
+        "capabilities": CAPABILITIES,
+        "exit_codes": EXIT,
+    }
+
+
+def _emit(text: str, out: str | None) -> None:
+    if out:
+        Path(out).write_text(text + "\n", encoding="utf-8")
+    else:
+        sys.stdout.write(text + "\n")
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="python -m tests.lab.agentlab")
+    commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser(
+        "describe", help="what the lab can do and under which assumptions"
+    )
+    runner = commands.add_parser("run", help="replay a recording and print its report")
+    runner.add_argument("recording")
+    runner.add_argument("--out", help="write the report here instead of stdout")
+    runner.add_argument("--tick", help="seconds per tick as a fraction, e.g. 1/1024")
+    runner.add_argument("--tie", choices=TIE_ORDERS)
+    args = parser.parse_args(argv)
+
+    if args.command == "describe":
+        _emit(json.dumps(describe(), indent=1), None)
+        return 0
+    try:
+        recording = json.loads(Path(args.recording).read_text(encoding="utf-8"))
+        assumptions = None
+        if args.tick or args.tie:
+            data = dict(recording.get("assumptions", {}))
+            data.update(
+                {
+                    k: v
+                    for k, v in (
+                        ("seconds_per_tick", args.tick),
+                        ("tie_order", args.tie),
+                    )
+                    if v
+                }
+            )
+            assumptions = Assumptions.from_dict(data)
+        report = run(recording, assumptions=assumptions)
+    except (InvalidRecording, OSError, json.JSONDecodeError) as err:
+        sys.stderr.write(json.dumps({"error": "invalid", "detail": str(err)}) + "\n")
+        return EXIT["invalid"]
+    except LabSafetyViolation as err:
+        sys.stderr.write(json.dumps({"error": "safety", "detail": str(err)}) + "\n")
+        return EXIT["safety"]
+    except Exception as err:  # noqa: BLE001
+        sys.stderr.write(json.dumps({"error": "internal", "detail": repr(err)}) + "\n")
+        return EXIT["internal"]
+    _emit(report.to_json(), args.out)
+    return EXIT[report.verdict]
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

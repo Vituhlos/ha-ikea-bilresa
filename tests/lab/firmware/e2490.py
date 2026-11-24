@@ -533,6 +533,10 @@ class E2490Profile:
             and self._slots == [[0, 0], [0, 0]]
         )
 
+    def buttons_idle(self) -> bool:
+        """Neither the centre button nor the group contact is in a gesture."""
+        return self._center.state == 0 and self._group.state == 0
+
     def next_timer(self) -> tuple[int, int] | None:
         """The earliest running batch timer as ``(tick, direction)``, if any."""
         running = sorted((t, d) for d, t in enumerate(self._due) if t is not None)
