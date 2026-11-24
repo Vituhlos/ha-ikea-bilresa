@@ -1,4 +1,4 @@
-# Offline firmware profiles (LAB-02a)
+# Offline firmware profiles (LAB-02a E2489, LAB-02b E2490)
 
 Status: **offline prototype, test-only.** Nothing here is imported by the
 integration, and nothing here is hardware validation. Every event comes from a
@@ -8,13 +8,15 @@ simulation of the original firmware, never from a physical device.
 
 | File | Purpose |
 |---|---|
-| `contracts.py` | Shared data contracts and refusals (profile identity, input, internal packet, event intent). Free of any E2489 rule, so an E2490 profile can reuse it. |
+| `contracts.py` | Shared data contracts and refusals (profile identity, input, internal packet, event intent, driver request). Free of any rule of one device. |
 | `e2489.py` | The E2489 scan state machine (two buttons, firmware 1.9.15). Electrical levels and integer ticks in, internal packets and Switch event requests out. |
-| `oracle.py` | Loads the fixture and compares a run with it (also the mutants used by the tests). |
-| `fixtures/e2489_f4.json` | The 47 functional cases of research phase F4, observable fields only. |
-| `extract_f4.py` | Copies those fields out of the research archive. It runs no model. |
+| `e2490.py` | The E2490 model (scroll wheel, firmware 1.9.15): encoder sampling, direction impulses, FIFO, two direction batches with 500-tick timers and a cap of 18, group selector, centre button, indicator-driver requests. It shares no code with `e2489.py`. |
+| `oracle.py`, `oracle_e2490.py` | Load a fixture and compare a run with it (also the mutants used by the tests). `oracle_e2490.py` plays a scenario's host operations and can also turn a regular scenario into electrical inputs. |
+| `fixtures/e2489_f4.json`, `fixtures/e2490_f5.json` | The 47 (F4) and 53 (F5) functional cases of the research phases, observable fields only. The F5 file also carries the ticks of every request and indicator call from the emulation's own logs. |
+| `fixtures/e2490_f5_decoder.json` | The decoder state (accepted phase and the two direction counts) of 48 F5 scenarios, from the RAM write records of the logs. |
+| `extract_f4.py`, `extract_f5.py` | Copy those fields out of the research archives. They run no model. |
 
-The tests are `tests/lab/test_fw_e2489_oracle.py` and `tests/lab/test_fw_e2489_model.py`.
+The tests are `tests/lab/test_fw_e2489_*.py` and `tests/lab/test_fw_e2490_*.py`.
 
 ## Provenance
 
@@ -93,3 +95,85 @@ Version 1 captures (`capture_version` 1, read by `tests/replay.py`) are untouche
 ```powershell
 python tests/lab/firmware/extract_f4.py <research>/Faze-4/BILRESA-firmware-faze-4-podklady/vectors.json
 ```
+
+## E2490 (LAB-02b)
+
+* Identity: IKEA E2490, firmware 1.9.15, SoftwareVersion 17367055, VID `0x117C`,
+  PID `0x8000`, Matter image SHA-256
+  `2f7171fd83b90858e1149a074c25485fd8ed7d354473c1a92310c6cfdb0c65ba`.
+* Source: research phase F5, archive `BILRESA-firmware-faze-5-podklady.zip`
+  (SHA-256 `46b866fb…1e8`), files `scenarios.json` (`d6537d9b…0c1`),
+  `expectations.json` (`bc25bdde…12a`) and `logs/<case>.json` (the hash of each log
+  is in the fixture). The case id is the id used in that archive.
+* The two indicator-driver calls are named `indicator_a` and `indicator_b`; the
+  archive names them after code addresses of the binary. Their optical meaning
+  (colour, brightness, duration) is UNKNOWN: the profile only reports the calls.
+* The scenarios are lists of host operations (`ab`, `sample`, `read_queue`,
+  `expire`, `work`, `buttons`, `group_packet`). The profile has a low-level
+  interface that plays them in the given order, and a normal one (`apply`,
+  `advance_to`) that samples every tick itself. Thirty of the 53 scenarios are
+  regular enough to be replayed as electrical inputs and a clock alone; the tests
+  do both.
+
+What decides what:
+
+* The stored expectations (events, directions, selectors, indicator order) and the
+  ticks of every request and indicator call in the logs decide the 53 cases.
+* The decoder rules (a counted step clears the other direction's count; a diagonal
+  step leaves the accepted phase where it was) are shown by the RAM writes of the
+  logs, not by the expectations: several rule sets give the same events. The
+  decoder fixture carries them, and a rule broken on its own is caught only there.
+
+Unknown, not modelled: the tick length in seconds; the relation of a mechanical
+detent to an electrical cycle (one cycle gives two impulses, that is all); the
+optics of the indicator; what a full FIFO does (the profile refuses past 256
+pairs); the value byte of a FIFO pair; RTOS priorities and the wake-up phase.
+
+Flagged in the results: the request carries `extrapolated=True` and the run names
+the rule in `profile.assumptions` when it relied on
+
+* a centre press held after a click (`press_held_after_click`);
+* a release exactly at the hold pass, a LongRelease without a LongPress, carried
+  over from the E2489 shape (`release_at_hold_boundary`);
+* a press seen in the pass that closes the window joining the clicks, carried over
+  from the E2489 shape; the rest of that gesture stays flagged
+  (`press_in_closing_pass`);
+* a centre-button request while the selector is not on group 1, because the
+  endpoint then follows the selector and F5 shows the centre only on group 1
+  (`centre_endpoint_follows_selector`);
+* the centre and the group contact both making packets in one pass, because the
+  order of the two scans is an assumption (`centre_and_group_in_one_pass`);
+* the indicator requests of a group change with two active groups unless the
+  selector ends on 3 (the log of `C-mask-101` shows that one), or with at most one
+  active group when the selector is not 1.
+
+A group contact used other than by one click changes nothing and is listed in
+`unmodelled`. The hold of the group contact matters only for packets that
+`unmodelled` lists and the model ignores. Shown by the data, so not flagged: the
+decoder starting with no accepted phase (the logs record the first stable sample)
+and the group-contact window of 2 passes for one click (the log of `D-group-rotary`
+has the group change at tick 120). A FIFO of exactly 256 pairs is a refusal, not a
+guess. None of the 53 stored cases uses an assumption.
+
+Order at a shared tick is a policy, not a fact: a timer deadline on a tick that
+also has inputs fires after them (`input-first`, what the emulation host did) or
+before (`timer-first`); a scenario can fix the order itself.
+
+### Capture v2 (LAB-01)
+
+The table above holds for both fixtures. For the E2490 the gaps that LAB-01 has to
+decide are in addition: `active_groups` (the runtime flags of the three groups), the
+host operations (the input layer is a list of firmware host steps, not only
+electrical edges), edges at quarter ticks (`Fraction` in the contract, a JSON float
+in the file), and the indicator calls, which have no Matter counterpart.
+
+### Regenerate
+
+```powershell
+python tests/lab/firmware/extract_f4.py <research>/Faze-4/BILRESA-firmware-faze-4-podklady/vectors.json
+python tests/lab/firmware/extract_f5.py <research>/Faze-5/BILRESA-firmware-faze-5-podklady/scenarios.json <research>/Faze-5/BILRESA-firmware-faze-5-podklady/expectations.json <research>/Faze-5/BILRESA-firmware-faze-5-podklady/logs
+```
+
+`fixtures/e2490_f5_decoder.json` was derived once from the RAM write records of the
+logs. The script is not kept: it names RAM addresses of the original binary. The
+file records the hash of every log it came from.

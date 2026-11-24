@@ -7,6 +7,7 @@ the length of a tick in seconds is UNKNOWN and must never be defaulted here.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from fractions import Fraction
 from typing import Literal
 
 # Matter Switch cluster event ids, written out from the specification so that a
@@ -70,11 +71,14 @@ class FirmwareInput:
 
     ``level`` is the electrical level of a button line: ``0`` is pressed and
     ``1`` is released, as the original GPIO read shows. ``source`` names the line
-    (``"ep1"`` / ``"ep2"`` for the E2489).
+    (``"ep1"`` / ``"ep2"`` for the E2489, ``"center"`` / ``"group"`` for the E2490).
+    The two encoder lines of the E2490 are one input, ``source="ab"``, whose level
+    is the pair ``(A, B)`` as the integer ``A * 2 + B`` (``3`` is both high). Only
+    an electrical edge may fall between two integer ticks, hence ``Fraction``.
     """
 
     kind: InputKind
-    tick: int
+    tick: int | Fraction
     source: str
     level: int | None = None
 
@@ -110,4 +114,22 @@ class FirmwareEventIntent:
     count: int | None = None
     evidence_kind: str = EVIDENCE_KIND
     # True when the request comes from a path no emulated case exercised.
+    extrapolated: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class DriverRequest:
+    """A request the firmware makes to an indicator driver.
+
+    Only the request is evidenced: its optical meaning, colour, brightness and
+    duration are UNKNOWN, so ``kind`` is a neutral name and ``arg`` an opaque value.
+    """
+
+    profile: FirmwareProfile
+    fw_tick: int
+    op_seq: int
+    kind: str
+    index: int
+    arg: int
+    evidence_kind: str = EVIDENCE_KIND
     extrapolated: bool = False
