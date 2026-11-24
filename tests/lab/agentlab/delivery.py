@@ -29,7 +29,10 @@ class Planned:
 
 
 class Delivery:
-    """Turns firmware requests into timed deliveries under the run's assumptions."""
+    """Turns firmware requests into timed deliveries under the run's assumptions.
+
+    An ``outage`` fault loses every delivery whose tick lies in ``from``..``to``: the
+    link was down, so nothing was queued for later."""
 
     def __init__(self, assumptions: Assumptions) -> None:
         self._latency = assumptions.latency_ticks
@@ -40,12 +43,16 @@ class Delivery:
         message = device.message(intent)
         plans = [Planned(intent.fw_tick + self._latency, message, device.name, [])]
         for index, fault in enumerate(self._faults):
-            if not _matches(fault, device, intent):
+            if fault["kind"] == "outage" or not _matches(fault, device, intent):
                 continue
             self._matched[index] += 1
             if self._matched[index] != fault.get("nth", 1):
                 continue
             plans = _apply(fault, plans)
+        # last: a delayed event can still fall into the outage
+        for fault in self._faults:
+            if fault["kind"] == "outage":
+                plans = [p for p in plans if not fault["from"] <= p.tick <= fault["to"]]
         return plans
 
 

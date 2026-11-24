@@ -82,3 +82,44 @@ SUSPECTED_CHANNEL_SWITCH_ACCOUNTING = _expected_failure(
     " and direction (or the owner decides the current behaviour is intended and"
     " rewrites the contract)"
 )
+
+# The four below come from the Agent Lab experiment pack (tests/lab/agentlab). Each
+# failed under every tick length and tie order tried, and the outage and the duplicate
+# are faults of the lab's DELIVERY MODEL: no physical device has been seen to do either.
+SUSPECTED_STALE_CREDIT_AFTER_OUTAGE = _expected_failure(
+    "SUSPECTED DEFECT (model fault; hardware not tested)"
+    " | Agent Lab experiment reconnect_lost_events: the reports that end a gesture are"
+    " lost in a link outage | engine.py keeps the eager InitialPress credit of the"
+    " endpoint across the outage and the reconnect (coordinator.py resets the engine"
+    " only for a new node): the next clean gesture of 3 gives 2 notches"
+    " | remove when the engine drops its open-gesture state on a disconnect, or the"
+    " owner decides a lost report is out of scope"
+)
+
+SUSPECTED_DUPLICATE_INITIAL_COUNTED_TWICE = _expected_failure(
+    "SUSPECTED DEFECT (model fault; hardware not tested)"
+    " | Agent Lab experiment duplicate_initial_press: one InitialPress is delivered"
+    " twice with the same event_number | engine.py adds a notch per InitialPress and"
+    " never looks at event_number: a one-notch gesture gives 2 notches"
+    " | remove when a repeated event_number is ignored, or a raw capture shows the"
+    " transport never repeats an event"
+)
+
+SUSPECTED_DUPLICATE_COMPLETE_RUNS_TWICE = _expected_failure(
+    "SUSPECTED DEFECT (model fault; hardware not tested)"
+    " | Agent Lab experiment duplicate_complete_click: the same MultiPressComplete is"
+    " delivered twice with the same event_number | the coordinator has no"
+    " de-duplication, so a click toggles the light twice"
+    " | remove when a repeated event_number is ignored, or a raw capture shows the"
+    " transport never repeats an event"
+)
+
+SUSPECTED_FAST_SINGLE_SWALLOWED_AFTER_OVERFLOW = _expected_failure(
+    "SUSPECTED DEFECT (reproduced in the lab; hardware not tested)"
+    " | Agent Lab experiment fast_single_after_overflow: three presses (past"
+    " MultiPressMax, Complete(0)) and a deliberate single press about one second later,"
+    " fast button response | binding.py clears _fast_press_started only on a press"
+    " action, which Complete(0) never produces; the following single is dropped as"
+    " already_dispatched until the 2 s timeout | remove when Complete(0) also ends the"
+    " fast gesture, or the owner decides the 2 s window is intended"
+)

@@ -29,7 +29,7 @@ TIE_ORDERS = ("input-first", "timer-first")
 DEVICE_OPS = {"ab", "button"}
 WORLD_OPS = {"transport"}
 TRANSPORT_KINDS = {"connected", "disconnected", "nodes", "shutdown"}
-FAULT_KINDS = {"duplicate", "drop", "delay"}
+FAULT_KINDS = {"duplicate", "drop", "delay", "outage"}
 MODELS = {"E2489", "E2490"}
 E2489_LINES = {"ep1", "ep2"}
 E2490_LINES = {"center", "group"}
@@ -64,6 +64,17 @@ class Assumptions:
         for fault in self.faults:
             if fault.get("kind") not in FAULT_KINDS:
                 raise InvalidRecording(f"unknown fault {fault!r}")
+            if fault["kind"] == "outage":
+                begin, end = fault.get("from"), fault.get("to")
+                if (
+                    type(begin) is not int
+                    or type(end) is not int
+                    or not 0 <= begin <= end
+                ):
+                    raise InvalidRecording(
+                        f"an outage needs integer from <= to: {fault!r}"
+                    )
+                continue
             nth = fault.get("nth", 1)
             if type(nth) is not int or nth < 1:
                 raise InvalidRecording(

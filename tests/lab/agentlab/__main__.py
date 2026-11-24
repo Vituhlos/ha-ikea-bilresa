@@ -1,4 +1,4 @@
-"""Command line: ``python -m tests.lab.agentlab describe | run | sweep <recording>``.
+"""Command line: ``python -m tests.lab.agentlab describe | run | sweep | experiment``.
 
 Exit codes: 0 every expectation held, 1 an expectation was violated, 2 the recording
 is invalid, 3 a safety guard fired, 4 an internal error. The report is JSON.
@@ -15,6 +15,7 @@ from typing import Any
 from tests.lab.service_spy import LabSafetyViolation
 
 from .capabilities import CAPABILITIES
+from .experiments import EXPERIMENTS, run_experiment
 from .identity import code_identity, device_identities
 from .invariants import DEFAULT_INVARIANTS, INVARIANTS
 from .recording import (
@@ -71,6 +72,39 @@ def _emit(text: str, out: str | None) -> None:
         sys.stdout.write(text + "\n")
 
 
+def _experiment(args: argparse.Namespace) -> int:
+    """``experiment list`` or ``run <id|all>``; exit 0 if every prediction came true."""
+    if args.action == "list":
+        listing = [
+            {
+                "id": e.id,
+                "title": e.title,
+                "question": e.question,
+                "prediction": e.prediction,
+                "needs_hardware": e.needs_hardware,
+            }
+            for e in EXPERIMENTS.values()
+        ]
+        _emit(json.dumps(listing, indent=1), args.out)
+        return 0
+    chosen = list(EXPERIMENTS) if args.target == "all" else [args.target]
+    if args.target is None or any(name not in EXPERIMENTS for name in chosen):
+        _fail("invalid", f"unknown experiment {args.target!r}; try `experiment list`")
+        return EXIT["invalid"]
+    try:
+        results = [run_experiment(EXPERIMENTS[name]) for name in chosen]
+    except LabSafetyViolation as err:
+        _fail("safety", str(err))
+        return EXIT["safety"]
+    except Exception as err:  # noqa: BLE001
+        _fail("internal", repr(err))
+        return EXIT["internal"]
+    _emit(json.dumps(results, indent=1, default=str), args.out)
+    return EXIT[
+        "held" if all(r["all_predictions_met"] for r in results) else "violated"
+    ]
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m tests.lab.agentlab")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -87,11 +121,17 @@ def main(argv: list[str] | None = None) -> int:
     )
     swept.add_argument("recording")
     swept.add_argument("--out", help="write the sweep here instead of stdout")
+    lab = commands.add_parser("experiment", help="list or run the experiment pack")
+    lab.add_argument("action", choices=("list", "run"))
+    lab.add_argument("target", nargs="?", help="an experiment id, or 'all'")
+    lab.add_argument("--out", help="write the result here instead of stdout")
     args = parser.parse_args(argv)
 
     if args.command == "describe":
         _emit(json.dumps(describe(), indent=1), None)
         return 0
+    if args.command == "experiment":
+        return _experiment(args)
     try:
         recording = json.loads(Path(args.recording).read_text(encoding="utf-8"))
         if args.command == "sweep":
