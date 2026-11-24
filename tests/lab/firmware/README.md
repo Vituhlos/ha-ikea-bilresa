@@ -16,7 +16,8 @@ simulation of the original firmware, never from a physical device.
 | `fixtures/e2490_f5_decoder.json` | The decoder state (accepted phase and the two direction counts) of 48 F5 scenarios, from the RAM write records of the logs. |
 | `extract_f4.py`, `extract_f5.py` | Copy those fields out of the research archives. They run no model. |
 
-The tests are `tests/lab/test_fw_e2489_*.py` and `tests/lab/test_fw_e2490_*.py`.
+The tests are `tests/lab/test_fw_e2489_*.py`, `tests/lab/test_fw_e2490_*.py` and
+`tests/lab/test_fw_e2490_engine_contract.py` (the C-open evidence, below).
 
 ## Provenance
 
@@ -177,3 +178,14 @@ python tests/lab/firmware/extract_f5.py <research>/Faze-5/BILRESA-firmware-faze-
 `fixtures/e2490_f5_decoder.json` was derived once from the RAM write records of the
 logs. The script is not kept: it names RAM addresses of the original binary. The
 file records the hash of every log it came from.
+
+### C-open
+
+`test_fw_e2490_engine_contract.py` records a mismatch between the firmware's
+accounting and the production `GestureEngine`: with the group changed while a batch
+is open, 2 impulses become 3 notches and a stale credit stays on the first
+endpoint, which takes a notch from the next gesture there. The first test pins what
+the engine does today (evidence); the second is a strict expected failure that
+states what is expected (the count is conserved). The firmware side is not edited to
+make either pass. Whether the engine behaviour is a defect or intended is the
+owner's decision; hardware has not shown either.
