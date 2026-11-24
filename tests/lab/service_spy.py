@@ -14,6 +14,7 @@ import copy
 from typing import TYPE_CHECKING, Any
 
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import issue_registry as ir
 
 if TYPE_CHECKING:
     from .fake_clock import FakeClock
@@ -252,3 +253,43 @@ def blocked_registry_access(safety: SafetyLog) -> Any:
         raise LabSafetyViolation("the lab never reads the real registries")
 
     return blocked
+
+
+class FakeIssues:
+    """Replaces ``homeassistant.helpers.issue_registry`` inside the coordinator.
+
+    The coordinator raises a repair issue when the Matter connection stays down and
+    clears it on reconnect. The lab keeps those in memory, so a reconnect can be
+    exercised without a registry and without touching a real one.
+    """
+
+    IssueSeverity = ir.IssueSeverity
+
+    def __init__(self, safety: SafetyLog) -> None:
+        self._safety = safety
+        self.open: dict[str, dict[str, Any]] = {}
+        self.log: list[tuple[str, str]] = []
+
+    def async_create_issue(
+        self, _hass: Any, domain: str, issue_id: str, **fields: Any
+    ) -> None:
+        self.open[issue_id] = {"domain": domain, **fields}
+        self.log.append(("create", issue_id))
+
+    def async_delete_issue(self, _hass: Any, _domain: str, issue_id: str) -> None:
+        self.open.pop(issue_id, None)
+        self.log.append(("delete", issue_id))
+
+
+class FakeDeviceLinks:
+    """Stands in for the device-registry link manager.
+
+    ASSUMPTION of the lab: every node is linked to a device, with a stable id, so
+    that the public event carries a ``device_id`` as it does on a real install.
+    """
+
+    def device_id(self, node_id: int) -> str:
+        return f"lab-device-{node_id}"
+
+    def forget(self, _node_id: int) -> None:
+        return None
