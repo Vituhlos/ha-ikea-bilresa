@@ -20,6 +20,7 @@ from typing import Any
 
 import pytest
 
+from tests.lab.fake_clock import START
 from tests.lab.harness import LabHarness
 from tests.lab.service_spy import LabSafetyViolation
 from tests.lab.targets import (
@@ -43,6 +44,7 @@ from .invariants import (
 )
 from .recording import (
     DEVICE_OPS,
+    MAX_TICK,
     SCHEMA,
     Assumptions,
     InvalidRecording,
@@ -101,6 +103,8 @@ class DeviceHandle:
 
         Two encoder steps make one impulse. A level has to be sampled twice to count,
         so ``step`` is at least 2. The first edge should not come before tick 3.
+
+        ``direction`` 1 is "down" (dims a light), 0 is "up".
         """
         if self.model != "E2490" or direction not in (0, 1) or impulses < 1 or step < 2:
             raise InvalidRecording(
@@ -174,6 +178,7 @@ class LabSession:
         self._patch: pytest.MonkeyPatch | None = None
         self._lab: LabHarness | None = None
         self._closed = False
+        self._link_down = False
 
     # -- setup ---------------------------------------------------------------
 
@@ -224,6 +229,10 @@ class LabSession:
         self._require_setup()
         if kind not in TARGETS:
             raise InvalidRecording(f"unknown target kind {kind!r}")
+        try:
+            TARGETS[kind](entity_id, **kwargs)  # a dry run: reject a bad field now
+        except (TypeError, ValueError) as err:
+            raise InvalidRecording(f"bad target {entity_id!r}: {err}") from err
         self._targets.append({"type": kind, "entity_id": entity_id, **kwargs})
 
     def add_binding(self, config: dict[str, Any]) -> None:
@@ -233,17 +242,48 @@ class LabSession:
     def start(self) -> None:
         if self._lab is not None:
             return
-        self._guards = ProcessGuards()
-        self._guards.__enter__()
-        self._patch = pytest.MonkeyPatch()
-        self._lab = LabHarness(self._patch)
-        for target in self._targets:
-            fields = {k: v for k, v in target.items() if k not in ("type", "entity_id")}
-            self._lab.add_target(TARGETS[target["type"]](target["entity_id"], **fields))
-        self._lab.load(*(d.node for d in self.devices.values()))
-        self._lab.setup_bindings(*self._bindings)
+        try:
+            self._guards = ProcessGuards()
+            self._guards.__enter__()
+            self._patch = pytest.MonkeyPatch()
+            self._lab = LabHarness(self._patch)
+            for target in self._targets:
+                fields = {
+                    k: v for k, v in target.items() if k not in ("type", "entity_id")
+                }
+                self._lab.add_target(
+                    TARGETS[target["type"]](target["entity_id"], **fields)
+                )
+            for binding in self._bindings:
+                entity = binding.get("target")
+                if isinstance(entity, str) and not self._lab.registry.owns(entity):
+                    raise InvalidRecording(
+                        f"a binding aims at an unknown entity {entity!r}"
+                    )
+            self._lab.load(*(d.node for d in self.devices.values()))
+            self._lab.setup_bindings(*self._bindings)
+        except BaseException as err:
+            self._abort()
+            if isinstance(
+                err, InvalidRecording | LabSafetyViolation | KeyboardInterrupt
+            ):
+                raise
+            raise InvalidRecording(f"the setup was refused: {err!r}") from err
         self._cur = 0
         self._log("setup", data={"devices": [s["name"] for s in self._specs]})
+
+    def _abort(self) -> None:
+        """Undo a half-finished start: no patch and no guard may stay behind."""
+        self._closed = True
+        if self._lab is not None:
+            with contextlib.suppress(BaseException):
+                self._lab.close()
+        if self._patch is not None:
+            self._patch.undo()
+        if self._guards is not None:
+            with contextlib.suppress(BaseException):
+                self._guards.__exit__(None, None, None)
+        self._lab = None
 
     # -- operations ----------------------------------------------------------
 
@@ -256,7 +296,7 @@ class LabSession:
         return self._tick + 1
 
     def queue_op(self, op: dict[str, Any]) -> None:
-        if type(op.get("at")) is not int or op["at"] < self.next_tick:
+        if type(op.get("at")) is not int or not self.next_tick <= op["at"] <= MAX_TICK:
             raise InvalidRecording(
                 f"an op cannot be in the past (now {self._tick}): {op!r}"
             )
@@ -289,6 +329,9 @@ class LabSession:
                 heads.append(self._queue[0][0])
             if self._deliveries:
                 heads.append(self._deliveries[0][0])
+            due = self.lab.scheduler.next_due()  # the production side's own timers
+            if due is not None:
+                heads.append(math.ceil((due - START) / float(self.assumptions.tau())))
             tick = max(tick, min(heads))
         return tick
 
@@ -296,6 +339,8 @@ class LabSession:
         self.start()
         if target < self._tick:
             raise InvalidRecording(f"cannot go back to tick {target} from {self._tick}")
+        if target > MAX_TICK:
+            raise BudgetExceeded(f"tick {target} is beyond the limit of {MAX_TICK}")
         while self._tick < target:
             self._process(self._next_tick(target))
 
@@ -310,15 +355,13 @@ class LabSession:
         tail = math.ceil(tail_seconds / float(self.assumptions.tau()))
         while True:
             while self._queue or not self._quiescent():
-                if self._queue:
-                    self.advance_to(self._queue[0][0])
-                else:
-                    self.advance_to(self._tick + 1)
-                if self._tick - begin > max_ticks:
+                step = self._queue[0][0] if self._queue else self._tick + 1
+                if step - begin > max_ticks:
                     raise BudgetExceeded(f"not settled after {max_ticks} ticks")
-            self.advance_to(self._tick + tail)
-            if self._tick - begin > max_ticks:
+                self.advance_to(step)
+            if self._tick + tail - begin > max_ticks:
                 raise BudgetExceeded(f"not settled after {max_ticks} ticks")
+            self.advance_to(self._tick + tail)
             if self._quiescent() and not self._queue:
                 break
 
@@ -370,11 +413,17 @@ class LabSession:
             }[kind]
             coordinator._on_event(event, None)
             self.lab.settle()
+        if kind in ("disconnected", "shutdown"):
+            self._link_down = True
+        elif kind == "connected":
+            self._link_down = False
         self._log("transport", data={"kind": kind})
         self._collect()
 
     def _deliver(self, plan: Planned) -> None:
         message = plan.message
+        if self._link_down:  # the link is down: the event is lost, not queued
+            plan.notes.append("lost: link down")
         self._log(
             "delivery",
             plan.device,
@@ -385,6 +434,8 @@ class LabSession:
                 "notes": plan.notes,
             },
         )
+        if self._link_down:
+            return
         self.lab.emit(message)
         self._collect()
 
@@ -446,6 +497,7 @@ class LabSession:
     def recording(self) -> dict[str, Any]:
         """The run so far as a replayable recording (absolute ticks)."""
         queued = [item[2] for item in sorted(self._queue, key=lambda i: (i[0], i[1]))]
+        # a session that never ran has no tick yet: its horizon is its last op
         return {
             "schema": SCHEMA,
             "id": self.id,
@@ -456,6 +508,8 @@ class LabSession:
             "targets": copy.deepcopy(self._targets),
             "bindings": copy.deepcopy(self._bindings),
             "ops": copy.deepcopy([*self._applied, *queued]),
+            # where the run stopped: a replay goes exactly this far, not further
+            "end_tick": max([self._tick, *(item["at"] for item in queued)]),
         }
 
     def report(
@@ -481,8 +535,20 @@ class LabSession:
             expectations.append(
                 {"name": name, "kind": "check", "white_box": False, **check(self)}
             )
+        settled = self._quiescent() and not self._queue
         summary = {
+            "settled": settled,
             "ticks": self._tick,
+            "impulses": {
+                n: len(d.profile.impulses)
+                for n, d in self.devices.items()
+                if hasattr(d.profile, "impulses")
+            },
+            "dropped_impulses": {
+                n: d.profile.dropped_impulses
+                for n, d in self.devices.items()
+                if hasattr(d.profile, "dropped_impulses")
+            },
             "seconds": round(float(self.assumptions.tau() * max(self._tick, 0)), 6),
             "firmware_completed": firmware_completed(self),
             "production_notches": production_notches(self),
@@ -501,9 +567,9 @@ class LabSession:
             {
                 "schema": REPORT_SCHEMA,
                 "id": self.id,
-                "verdict": "held"
-                if all(e["held"] for e in expectations)
-                else "violated",
+                "verdict": "unsettled"
+                if not settled
+                else ("held" if all(e["held"] for e in expectations) else "violated"),
                 "hardware_claim": "none",
                 "code": code_identity(),
                 "devices": {
@@ -512,10 +578,7 @@ class LabSession:
                 "assumptions": self.assumptions.as_dict(),
                 "assumptions_used": {n: d.assumptions for n, d in self.devices.items()},
                 "guards": self._guards.describe() if self._guards else {},
-                "capabilities": {
-                    "blocked_on_purpose": CAPABILITIES["blocked_on_purpose"],
-                    "never_reached": CAPABILITIES["never_reached"],
-                },
+                "capabilities": CAPABILITIES,
                 "recording_sha256": sha256_of(
                     {k: v for k, v in recording.items() if k != "code"}
                 ),
@@ -620,7 +683,10 @@ def run(
 ) -> Report:
     """Replay a recording from the start and return its report."""
     with LabSession.from_recording(recording, assumptions) as session:
-        session.settle(tail_seconds)
+        if "end_tick" in recording:  # exactly as far as the recorded run went
+            session.advance_to(recording["end_tick"])
+        else:  # a hand-written recording: run it out
+            session.settle(tail_seconds)
         report = session.report(invariants, checks)
         report.data["code_changed_since_recording"] = session.code_changed
         return report

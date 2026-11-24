@@ -31,6 +31,19 @@ WORLD_OPS = {"transport"}
 TRANSPORT_KINDS = {"connected", "disconnected", "nodes", "shutdown"}
 FAULT_KINDS = {"duplicate", "drop", "delay", "outage"}
 MODELS = {"E2489", "E2490"}
+# A run is simulated tick by tick inside the firmware model, so a recording cannot
+# ask for an unbounded time: ten minutes at 1/1024 s per tick.
+MAX_TICK = 600_000
+TARGET_KINDS = {"light", "number", "climate", "media_player", "group_light"}
+EVENT_NAMES = {
+    "initial_press",
+    "long_press",
+    "short_release",
+    "long_release",
+    "multi_press_ongoing",
+    "multi_press_complete",
+}
+FAULT_KEYS = {"kind", "device", "event", "endpoint", "nth", "ticks", "from", "to"}
 E2489_LINES = {"ep1", "ep2"}
 E2490_LINES = {"center", "group"}
 
@@ -44,7 +57,7 @@ class Assumptions:
     """What a run takes for granted. Part of the recording and of every report."""
 
     seconds_per_tick: str = DEFAULT_SECONDS_PER_TICK
-    tick_basis: str = "assumed"  # "assumed" | "measured"
+    tick_basis: str = "assumed"  # only "assumed": nothing is calibrated
     tie_order: str = "input-first"
     latency_ticks: int = 0
     faults: list[dict[str, Any]] = field(default_factory=list)
@@ -55,15 +68,25 @@ class Assumptions:
     def validate(self) -> None:
         if self.tau() <= 0:
             raise InvalidRecording("seconds_per_tick must be positive")
-        if self.tick_basis not in {"assumed", "measured"}:
-            raise InvalidRecording(f"unknown tick_basis {self.tick_basis!r}")
+        if self.tick_basis != "assumed":
+            # no calibration against a device exists, so nothing may claim one
+            raise InvalidRecording("tick_basis can only be 'assumed' for now")
         if self.tie_order not in TIE_ORDERS:
             raise InvalidRecording(f"unknown tie_order {self.tie_order!r}")
         if type(self.latency_ticks) is not int or self.latency_ticks < 0:
             raise InvalidRecording("latency_ticks is a non-negative integer")
+        if not isinstance(self.faults, list):
+            raise InvalidRecording("faults is a list")
         for fault in self.faults:
-            if fault.get("kind") not in FAULT_KINDS:
+            if not isinstance(fault, dict) or fault.get("kind") not in FAULT_KINDS:
                 raise InvalidRecording(f"unknown fault {fault!r}")
+            extra = set(fault) - FAULT_KEYS
+            if extra:
+                raise InvalidRecording(f"unknown keys {sorted(extra)} in {fault!r}")
+            if "event" in fault and fault["event"] not in EVENT_NAMES:
+                raise InvalidRecording(f"unknown event in {fault!r}")
+            if "endpoint" in fault and type(fault["endpoint"]) is not int:
+                raise InvalidRecording(f"endpoint is an integer in {fault!r}")
             if fault["kind"] == "outage":
                 begin, end = fault.get("from"), fault.get("to")
                 if (
@@ -133,7 +156,22 @@ def validate(recording: dict[str, Any]) -> dict[str, Any]:
     for key in ("id", "seed", "assumptions", "devices", "ops"):
         if key not in recording:
             raise InvalidRecording(f"missing {key!r}")
-    Assumptions.from_dict(recording["assumptions"])
+    if type(recording["seed"]) is not int or not isinstance(recording["id"], str):
+        raise InvalidRecording("id is a string and seed an integer")
+    for key in ("devices", "ops", "targets", "bindings"):
+        items = recording.get(key, [])
+        if not isinstance(items, list) or not all(isinstance(i, dict) for i in items):
+            raise InvalidRecording(f"{key} is a list of objects")
+    if not isinstance(recording["assumptions"], dict):
+        raise InvalidRecording("assumptions is an object")
+    assumptions = Assumptions.from_dict(recording["assumptions"])
+    for target in recording.get("targets", []):
+        if target.get("type") not in TARGET_KINDS or not isinstance(
+            target.get("entity_id"), str
+        ):
+            raise InvalidRecording(
+                f"a target needs a known type and an entity_id: {target!r}"
+            )
     names: set[str] = set()
     nodes: set[int] = set()
     for device in recording["devices"]:
@@ -144,13 +182,28 @@ def validate(recording: dict[str, Any]) -> dict[str, Any]:
             raise InvalidRecording(f"a device needs a name and a node_id: {device!r}")
         if name in names or node in nodes:
             raise InvalidRecording(f"duplicate device name or node_id: {device!r}")
+        groups = device.get("active_groups", [True, True, True])
+        if (
+            not isinstance(groups, list)
+            or len(groups) != 3
+            or not all(type(g) is bool for g in groups)
+        ):
+            raise InvalidRecording(f"active_groups is three booleans: {device!r}")
         names.add(name)
         nodes.add(node)
+    for fault in assumptions.faults:
+        if "device" in fault and fault["device"] not in names:
+            raise InvalidRecording(f"a fault names an unknown device: {fault!r}")
+    end = recording.get("end_tick")
+    if end is not None and (type(end) is not int or not 0 <= end <= MAX_TICK):
+        raise InvalidRecording(f"end_tick is an integer in 0..{MAX_TICK}")
     previous = 0
     for op in recording["ops"]:
         at = op.get("at")
-        if type(at) is not int or at < 0:
-            raise InvalidRecording(f"an op needs an integer tick 'at' >= 0: {op!r}")
+        if type(at) is not int or not 0 <= at <= MAX_TICK:
+            raise InvalidRecording(
+                f"an op needs an integer tick 'at' in 0..{MAX_TICK}: {op!r}"
+            )
         if at < previous:
             raise InvalidRecording(f"ops must be in time order: {op!r}")
         previous = at
@@ -162,6 +215,8 @@ def validate(recording: dict[str, Any]) -> dict[str, Any]:
                 raise InvalidRecording(f"unknown transport kind: {op!r}")
         else:
             raise InvalidRecording(f"unknown op: {op!r}")
+    if end is not None and previous > end:
+        raise InvalidRecording("end_tick is before the last op")
     return recording
 
 

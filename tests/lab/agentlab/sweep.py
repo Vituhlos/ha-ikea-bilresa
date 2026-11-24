@@ -31,7 +31,9 @@ SCHEMA = "bilresa-lab-sweep/1"
 CAVEAT = (
     "Robust means: it held, or failed, under every combination tried here. The "
     "firmware profile and the delivery are models and the tick length is assumed, so "
-    "a robust finding is NOT a confirmation of a physical device."
+    "a robust finding is NOT a confirmation of a physical device. The tie order only "
+    "matters where two events fall on one tick; a run without such a coincidence "
+    "is identical under both."
 )
 
 
@@ -116,7 +118,11 @@ def sweep(
         "caveat": CAVEAT,
         "runs": runs,
         "findings": findings,
-        "verdict": "held"
-        if all(f["classification"] == "held_everywhere" for f in findings)
-        else "violated",
+        "verdict": "unsettled"
+        if any(r["verdict"] == "unsettled" for r in runs)
+        else (
+            "held"
+            if all(f["classification"] == "held_everywhere" for f in findings)
+            else "violated"
+        ),
     }

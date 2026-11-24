@@ -316,15 +316,12 @@ def test_a_group_change_in_an_open_batch_violates_notch_conservation() -> None:
 # -- the guards --
 
 
-def test_the_process_guards_are_on_outside_pytest_and_refuse_the_network(
-    monkeypatch,
-) -> None:
-    assert ProcessGuards().active is False  # under pytest the lab conftest has them
-    monkeypatch.delenv("PYTEST_CURRENT_TEST")
+def test_the_process_guards_are_always_installed_and_refuse_the_network() -> None:
     guards = ProcessGuards()
-    assert guards.active is True
-    guards.__enter__()
+    assert guards.installed is False
+    guards.__enter__()  # installed even though the lab conftest has its own guard
     try:
+        assert guards.installed is True
         with pytest.raises(LabSafetyViolation):
             socket.create_connection(("203.0.113.9", 80), timeout=0.1)
         assert guards.attempts
@@ -418,3 +415,98 @@ def test_every_request_is_delivered_at_its_own_tick() -> None:
     ]
     assert len(firmware) == len(delivered) > 12
     assert [(d, t) for d, t, _ in firmware] == [(d, t) for d, t, _ in delivered]
+
+
+# -- AL-01e: fixes from the first review --
+
+
+def test_a_replay_after_an_interactive_advance_reaches_the_same_digest() -> None:
+    with wheel_session(3) as session:
+        session.advance_to(1200)  # stop mid-way, look, carry on
+        session.settle()
+        first = session.report()
+        recording = session.recording()
+    assert recording["end_tick"] >= 1200
+    assert run(recording).digest == first.digest
+
+
+def test_an_unsettled_session_reports_unsettled_not_held() -> None:
+    with wheel_session(6) as session:
+        session.advance_to(100)  # the batch timer is still pending
+        report = session.report()
+    assert report.data["summary"]["settled"] is False
+    assert report.verdict == "unsettled"
+
+
+def test_ticks_beyond_the_limit_are_refused() -> None:
+    bad = recorded(1)
+    bad["ops"].append({"at": 10**9, "op": "ab", "device": "wheel", "level": 0})
+    with pytest.raises(InvalidRecording):
+        validate(bad)
+    with wheel_session(1) as session, pytest.raises(BudgetExceeded):
+        session.advance_to(10**9)
+
+
+@pytest.mark.parametrize(
+    "mutate",
+    [
+        lambda r: r.update(seed="1"),
+        lambda r: r.update(ops="x"),
+        lambda r: r["assumptions"].update(tick_basis="measured"),
+        lambda r: r["assumptions"].update(
+            faults=[{"kind": "drop", "device": "ghost", "event": "initial_press"}]
+        ),
+        lambda r: r["assumptions"].update(faults=[{"kind": "drop", "event": "nope"}]),
+        lambda r: r.update(end_tick=-1),
+    ],
+)
+def test_a_malformed_recording_is_invalid(mutate) -> None:
+    rec = copy.deepcopy(recorded(1))
+    mutate(rec)
+    with pytest.raises(InvalidRecording):
+        validate(rec)
+
+
+def test_a_failed_start_leaves_no_patch_or_guard_behind() -> None:
+    session = LabSession(id="bad")
+    session.add_e2490("wheel", NODE)
+    session.add_binding({**LIGHT, "target": "light.nowhere"})
+    with pytest.raises(InvalidRecording):
+        session.start()
+    assert session._lab is None
+    ok = recorded(1)  # the process is still usable
+    assert run(ok).verdict in ("held", "violated")
+
+
+def test_a_bad_target_field_is_refused_at_setup() -> None:
+    session = LabSession(id="bad")
+    with pytest.raises(InvalidRecording):
+        session.add_target("light", "light.x", nonsense=1)
+
+
+def test_events_during_a_link_outage_are_lost_not_queued() -> None:
+    session = LabSession(id="link")
+    wheel = session.add_e2490("wheel", NODE)
+    session.add_target("light", "light.lab", on=True, brightness=128)
+    session.add_binding(LIGHT)
+    session.transport("disconnected", at=1)
+    wheel.rotate(1, 2, at=3)
+    session.transport("connected", at=5000)
+    with session:
+        session.settle()
+        lost = [
+            r
+            for r in session.timeline
+            if r["layer"] == "delivery" and "lost: link down" in str(r["data"])
+        ]
+        assert lost
+        assert not any(r["layer"] == "decoded" for r in session.timeline)
+
+
+def test_the_cli_maps_budget_and_bad_output_paths(tmp_path, capsys) -> None:
+    path = tmp_path / "rec.json"
+    path.write_text(json.dumps(recorded(1)), encoding="utf-8")
+    missing = str(tmp_path / "no" / "dir" / "out.json")
+    assert cli.main(["run", str(path), "--out", missing]) == cli.EXIT["invalid"]
+    assert cli.EXIT["budget"] == 5 and cli.EXIT["unsettled"] == 6
+    capsys.readouterr()

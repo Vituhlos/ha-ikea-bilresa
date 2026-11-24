@@ -1,7 +1,8 @@
 """Command line: ``python -m tests.lab.agentlab describe | run | sweep | experiment``.
 
 Exit codes: 0 every expectation held, 1 an expectation was violated, 2 the recording
-is invalid, 3 a safety guard fired, 4 an internal error. The report is JSON.
+is invalid (a firmware model refusing the input too), 3 a safety guard fired, 4 an
+internal error, 5 the tick budget ran out, 6 the run did not settle. The report is JSON.
 """
 
 from __future__ import annotations
@@ -12,6 +13,7 @@ from pathlib import Path
 import sys
 from typing import Any
 
+from tests.lab.firmware.contracts import FirmwareProfileError
 from tests.lab.service_spy import LabSafetyViolation
 
 from .capabilities import CAPABILITIES
@@ -28,11 +30,19 @@ from .recording import (
     InvalidRecording,
 )
 from .report import SCHEMA as REPORT_SCHEMA
-from .session import run
+from .session import BudgetExceeded, run
 from .sweep import SCHEMA as SWEEP_SCHEMA
 from .sweep import sweep
 
-EXIT = {"held": 0, "violated": 1, "invalid": 2, "safety": 3, "internal": 4}
+EXIT = {
+    "held": 0,
+    "violated": 1,
+    "invalid": 2,
+    "safety": 3,
+    "internal": 4,
+    "budget": 5,
+    "unsettled": 6,
+}
 
 
 def describe() -> dict[str, Any]:
@@ -96,10 +106,17 @@ def _experiment(args: argparse.Namespace) -> int:
     except LabSafetyViolation as err:
         _fail("safety", str(err))
         return EXIT["safety"]
+    except BudgetExceeded as err:
+        _fail("budget", str(err))
+        return EXIT["budget"]
     except Exception as err:  # noqa: BLE001
         _fail("internal", repr(err))
         return EXIT["internal"]
-    _emit(json.dumps(results, indent=1, default=str), args.out)
+    try:
+        _emit(json.dumps(results, indent=1, default=str), args.out)
+    except OSError as err:
+        _fail("invalid", str(err))
+        return EXIT["invalid"]
     return EXIT[
         "held" if all(r["all_predictions_met"] for r in results) else "violated"
     ]
@@ -153,16 +170,28 @@ def main(argv: list[str] | None = None) -> int:
             )
             assumptions = Assumptions.from_dict(data)
         report = run(recording, assumptions=assumptions)
-    except (InvalidRecording, OSError, json.JSONDecodeError) as err:
+    except (
+        InvalidRecording,
+        FirmwareProfileError,
+        OSError,
+        json.JSONDecodeError,
+    ) as err:
         _fail("invalid", str(err))
         return EXIT["invalid"]
     except LabSafetyViolation as err:
         _fail("safety", str(err))
         return EXIT["safety"]
+    except BudgetExceeded as err:
+        _fail("budget", str(err))
+        return EXIT["budget"]
     except Exception as err:  # noqa: BLE001
         _fail("internal", repr(err))
         return EXIT["internal"]
-    _emit(report.to_json(), args.out)
+    try:
+        _emit(report.to_json(), args.out)
+    except OSError as err:
+        _fail("invalid", str(err))
+        return EXIT["invalid"]
     return EXIT[report.verdict]
 
 
