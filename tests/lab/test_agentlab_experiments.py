@@ -1,9 +1,10 @@
 """AL-01d: the experiment pack, its outcomes and the contracts it produced.
 
 Every experiment states what it expects before it runs. Four predictions of a defect
-came true under every tick length and tie order tried, one control held, one control
-of reversals held, and two predictions of a defect were refuted. The table below pins
-all of that, so a change in the integration or in the models shows up as a diff.
+came true under every tick length tried (the tie order changed no run), one
+control held, one control of reversals held, and two predictions of a defect were
+refuted. The table below pins all of that, so a change in the integration or in the
+models shows up as a diff.
 
 The defects are *robust against the assumptions tried*; two of them (the outage and
 the duplicate) are faults of the lab's delivery model, which no physical device has
@@ -20,7 +21,7 @@ import pytest
 
 from tests.lab.agentlab import __main__ as cli
 from tests.lab.agentlab.experiments import EXPERIMENTS, run_experiment
-from tests.lab.agentlab.recording import validate
+from tests.lab.agentlab.recording import Assumptions, validate
 from tests.lab.agentlab.session import run
 
 from .known_issues import (
@@ -149,3 +150,31 @@ def test_the_cli_lists_and_runs_experiments(capsys, tmp_path) -> None:
     assert json.loads(out.read_text(encoding="utf-8"))[0]["note"].startswith("Refuted")
     assert cli.main(["experiment", "run", "nope"]) == 2
     assert cli.main(["experiment", "run"]) == 2
+
+
+# -- gate 2: honesty about what a run covered --
+
+
+def test_a_replay_that_stops_before_the_production_timers_is_unsettled() -> None:
+    recording = EXPERIMENTS["late_own_echo"].build()
+    shorter = Assumptions.from_dict(
+        {**recording["assumptions"], "seconds_per_tick": "1/4096"}
+    )
+    report = run(recording, assumptions=shorter)
+    assert report.verdict == "unsettled"  # the echo timers had not fired yet
+
+
+def test_fast_forward_gives_the_same_digest_as_stepping(monkeypatch) -> None:
+    from tests.lab.agentlab import session as session_module
+
+    recording = EXPERIMENTS["late_own_echo"].build()
+    odd = Assumptions.from_dict(
+        {**recording["assumptions"], "seconds_per_tick": "1/950"}
+    )
+    skipped = run(recording, assumptions=odd).digest
+    monkeypatch.setattr(session_module, "QUIET_TICKS", 10**9)  # never skips
+    assert run(recording, assumptions=odd).digest == skipped
+
+
+def test_the_sweep_says_whether_the_tie_order_was_exercised() -> None:
+    assert result("reconnect_lost_events")["sweep"]["tie_order_exercised"] is False

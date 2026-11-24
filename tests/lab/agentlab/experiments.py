@@ -295,7 +295,8 @@ EXPERIMENTS: dict[str, Experiment] = {
             {"light_followed_rotation": "violated"},
             {"light_followed_rotation": _light_followed_rotation},
             needs_hardware="whether users turn and press at the same time",
-            note="Refuted. The press was decoded (tick 620) and the rotation after it "
+            note="Refuted, and the branch was probably not exercised. "
+            "The press was decoded (tick 620) and the rotation after it "
             "was applied in full. The hold-off covers only rotations that began "
             "before the press's InitialPress; a batch publishes 500 ticks after its "
             "first impulse and a press completes at least 520 ticks after its release, "
@@ -359,6 +360,8 @@ def run_experiment(experiment: Experiment) -> dict[str, Any]:
         "note": experiment.note,
         "hardware_claim": "none",
         "outcomes": table,
-        "all_predictions_met": all(row["prediction_met"] for row in table),
+        "settled": all(r["verdict"] != "unsettled" for r in result["runs"]),
+        "all_predictions_met": all(r["verdict"] != "unsettled" for r in result["runs"])
+        and all(row["prediction_met"] for row in table),
         "sweep": result,
     }

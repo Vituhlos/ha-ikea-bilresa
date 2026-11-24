@@ -103,6 +103,9 @@ def _experiment(args: argparse.Namespace) -> int:
         return EXIT["invalid"]
     try:
         results = [run_experiment(EXPERIMENTS[name]) for name in chosen]
+    except (InvalidRecording, FirmwareProfileError) as err:
+        _fail("invalid", str(err))
+        return EXIT["invalid"]
     except LabSafetyViolation as err:
         _fail("safety", str(err))
         return EXIT["safety"]

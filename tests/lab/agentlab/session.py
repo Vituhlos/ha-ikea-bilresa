@@ -316,7 +316,12 @@ class LabSession:
     # -- time ----------------------------------------------------------------
 
     def _quiescent(self) -> bool:
-        return not self._deliveries and all(d.idle for d in self.devices.values())
+        """Nothing is in flight: no delivery, no busy device, no production timer."""
+        return (
+            not self._deliveries
+            and all(d.idle for d in self.devices.values())
+            and self.lab.scheduler.next_due() is None
+        )
 
     def _next_tick(self, target: int) -> int:
         tick = self._tick + 1
@@ -331,7 +336,11 @@ class LabSession:
                 heads.append(self._deliveries[0][0])
             due = self.lab.scheduler.next_due()  # the production side's own timers
             if due is not None:
-                heads.append(math.ceil((due - START) / float(self.assumptions.tau())))
+                tau = float(self.assumptions.tau())
+                first = math.ceil((due - START) / tau)
+                while first > tick and START + tau * (first - 1) >= due:
+                    first -= 1  # float rounding must not skip past the due time
+                heads.append(first)
             tick = max(tick, min(heads))
         return tick
 
@@ -509,7 +518,7 @@ class LabSession:
             "bindings": copy.deepcopy(self._bindings),
             "ops": copy.deepcopy([*self._applied, *queued]),
             # where the run stopped: a replay goes exactly this far, not further
-            "end_tick": max([self._tick, *(item["at"] for item in queued)]),
+            "end_tick": max([self._tick, 0, *(item["at"] for item in queued)]),
         }
 
     def report(

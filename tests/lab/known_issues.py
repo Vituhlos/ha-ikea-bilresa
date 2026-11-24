@@ -84,8 +84,9 @@ SUSPECTED_CHANNEL_SWITCH_ACCOUNTING = _expected_failure(
 )
 
 # The four below come from the Agent Lab experiment pack (tests/lab/agentlab). Each
-# failed under every tick length and tie order tried, and the outage and the duplicate
-# are faults of the lab's DELIVERY MODEL: no physical device has been seen to do either.
+# failed under every tick length tried (the tie order changed no run), and the
+# outage and the duplicate are faults of the lab's DELIVERY MODEL: no physical device
+# has been seen to do either.
 SUSPECTED_STALE_CREDIT_AFTER_OUTAGE = _expected_failure(
     "SUSPECTED DEFECT (model fault; hardware not tested)"
     " | Agent Lab experiment reconnect_lost_events: the reports that end a gesture are"

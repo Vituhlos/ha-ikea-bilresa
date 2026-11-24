@@ -116,6 +116,12 @@ def sweep(
         ),
         "grid": {"seconds_per_tick": list(ticks), "tie_order": list(ties)},
         "caveat": CAVEAT,
+        # False when no tick length gave a different run under the other tie order:
+        # then the tie order tested nothing here and only the tick length varied.
+        "tie_order_exercised": any(
+            len({r["digest"] for r in runs if r["seconds_per_tick"] == t}) > 1
+            for t in ticks
+        ),
         "runs": runs,
         "findings": findings,
         "verdict": "unsettled"
