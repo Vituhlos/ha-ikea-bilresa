@@ -1,4 +1,4 @@
-"""Command line: ``python -m tests.lab.agentlab describe | run <recording.json>``.
+"""Command line: ``python -m tests.lab.agentlab describe | run | sweep <recording>``.
 
 Exit codes: 0 every expectation held, 1 an expectation was violated, 2 the recording
 is invalid, 3 a safety guard fired, 4 an internal error. The report is JSON.
@@ -28,6 +28,8 @@ from .recording import (
 )
 from .report import SCHEMA as REPORT_SCHEMA
 from .session import run
+from .sweep import SCHEMA as SWEEP_SCHEMA
+from .sweep import sweep
 
 EXIT = {"held": 0, "violated": 1, "invalid": 2, "safety": 3, "internal": 4}
 
@@ -36,6 +38,7 @@ def describe() -> dict[str, Any]:
     return {
         "recording_schema": SCHEMA,
         "report_schema": REPORT_SCHEMA,
+        "sweep_schema": SWEEP_SCHEMA,
         "hardware_claim": "none: every run is a simulation of the firmware models",
         "code": code_identity(),
         "devices": device_identities(),
@@ -57,6 +60,10 @@ def describe() -> dict[str, Any]:
     }
 
 
+def _fail(kind: str, detail: str) -> None:
+    sys.stderr.write(json.dumps({"error": kind, "detail": detail}) + "\n")
+
+
 def _emit(text: str, out: str | None) -> None:
     if out:
         Path(out).write_text(text + "\n", encoding="utf-8")
@@ -75,6 +82,11 @@ def main(argv: list[str] | None = None) -> int:
     runner.add_argument("--out", help="write the report here instead of stdout")
     runner.add_argument("--tick", help="seconds per tick as a fraction, e.g. 1/1024")
     runner.add_argument("--tie", choices=TIE_ORDERS)
+    swept = commands.add_parser(
+        "sweep", help="run under every tick length and tie order, classify each finding"
+    )
+    swept.add_argument("recording")
+    swept.add_argument("--out", help="write the sweep here instead of stdout")
     args = parser.parse_args(argv)
 
     if args.command == "describe":
@@ -82,6 +94,10 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     try:
         recording = json.loads(Path(args.recording).read_text(encoding="utf-8"))
+        if args.command == "sweep":
+            result = sweep(recording)
+            _emit(json.dumps(result, indent=1), args.out)
+            return EXIT[result["verdict"]]
         assumptions = None
         if args.tick or args.tie:
             data = dict(recording.get("assumptions", {}))
@@ -98,13 +114,13 @@ def main(argv: list[str] | None = None) -> int:
             assumptions = Assumptions.from_dict(data)
         report = run(recording, assumptions=assumptions)
     except (InvalidRecording, OSError, json.JSONDecodeError) as err:
-        sys.stderr.write(json.dumps({"error": "invalid", "detail": str(err)}) + "\n")
+        _fail("invalid", str(err))
         return EXIT["invalid"]
     except LabSafetyViolation as err:
-        sys.stderr.write(json.dumps({"error": "safety", "detail": str(err)}) + "\n")
+        _fail("safety", str(err))
         return EXIT["safety"]
     except Exception as err:  # noqa: BLE001
-        sys.stderr.write(json.dumps({"error": "internal", "detail": repr(err)}) + "\n")
+        _fail("internal", repr(err))
         return EXIT["internal"]
     _emit(report.to_json(), args.out)
     return EXIT[report.verdict]

@@ -1,0 +1,122 @@
+"""Does a finding survive the assumptions the lab had to make?
+
+The delivery model needs a tick length and the firmware model has a policy for
+events that share a tick. Neither is measured. A run is therefore repeated under
+every combination of a few plausible values, and each expectation is classified:
+
+* ``held_everywhere``: it held under every combination tried;
+* ``violated_robust``: it was violated under every combination tried;
+* ``model_dependent``: it held under some and not under others.
+
+*Robust* means robust against the combinations tried here and nothing more. It is
+not a confirmation of how a physical device behaves: the firmware profile and the
+delivery are models, the recording's own latency and faults are the same in every
+run, and only the values listed in ``grid`` were varied.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from tests.lab.agentlab.recording import (
+    TICK_SWEEP,
+    TIE_ORDERS,
+    Assumptions,
+    canonical,
+    sha256_of,
+)
+from tests.lab.agentlab.session import Check, run
+
+SCHEMA = "bilresa-lab-sweep/1"
+CAVEAT = (
+    "Robust means: it held, or failed, under every combination tried here. The "
+    "firmware profile and the delivery are models and the tick length is assumed, so "
+    "a robust finding is NOT a confirmation of a physical device."
+)
+
+
+def classify(outcomes: list[bool]) -> str:
+    """``held`` per combination -> the class of the expectation."""
+    if all(outcomes):
+        return "held_everywhere"
+    if not any(outcomes):
+        return "violated_robust"
+    return "model_dependent"
+
+
+def sweep(
+    recording: dict[str, Any],
+    *,
+    ticks: tuple[str, ...] = TICK_SWEEP,
+    ties: tuple[str, ...] = TIE_ORDERS,
+    invariants: tuple[str, ...] | None = None,
+    checks: dict[str, Check] | None = None,
+) -> dict[str, Any]:
+    """Run the recording under every (tick, tie order) and classify each expectation."""
+    base = dict(recording["assumptions"])
+    runs: list[dict[str, Any]] = []
+    outcomes: dict[str, list[dict[str, Any]]] = {}
+    for tick in ticks:
+        for tie in ties:
+            assumptions = Assumptions.from_dict(
+                {
+                    **base,
+                    "seconds_per_tick": tick,
+                    "tick_basis": "assumed",
+                    "tie_order": tie,
+                }
+            )
+            kwargs: dict[str, Any] = {"assumptions": assumptions, "checks": checks}
+            if invariants is not None:
+                kwargs["invariants"] = invariants
+            report = run(recording, **kwargs)
+            runs.append(
+                {
+                    "seconds_per_tick": tick,
+                    "tie_order": tie,
+                    "verdict": report.verdict,
+                    "digest": report.digest,
+                }
+            )
+            for item in report.expectations:
+                outcomes.setdefault(item["name"], []).append(
+                    {
+                        "seconds_per_tick": tick,
+                        "tie_order": tie,
+                        "held": item["held"],
+                        "detail": item["detail"],
+                        "white_box": item["white_box"],
+                    }
+                )
+    findings = []
+    for name, items in outcomes.items():
+        details = {canonical(i["detail"]) for i in items}
+        findings.append(
+            {
+                "name": name,
+                "classification": classify([i["held"] for i in items]),
+                "violated_under": [
+                    {k: i[k] for k in ("seconds_per_tick", "tie_order")}
+                    for i in items
+                    if not i["held"]
+                ],
+                "detail_varies": len(details) > 1,
+                "detail": items[0]["detail"] if len(details) == 1 else None,
+                "white_box": items[0]["white_box"],
+                "physical_confirmation": "none",
+            }
+        )
+    return {
+        "schema": SCHEMA,
+        "hardware_claim": "none",
+        "recording_sha256": sha256_of(
+            {k: v for k, v in recording.items() if k != "code"}
+        ),
+        "grid": {"seconds_per_tick": list(ticks), "tie_order": list(ties)},
+        "caveat": CAVEAT,
+        "runs": runs,
+        "findings": findings,
+        "verdict": "held"
+        if all(f["classification"] == "held_everywhere" for f in findings)
+        else "violated",
+    }
