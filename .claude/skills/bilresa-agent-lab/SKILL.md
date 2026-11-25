@@ -1,0 +1,89 @@
+---
+name: bilresa-agent-lab
+description: >-
+  Offline Agent Lab of the IKEA BILRESA Home Assistant integration (tests/lab).
+  Use when you need evidence of how the production integration (coordinator,
+  parser, GestureEngine, LightBinding) reacts to E2490 scroll-wheel or E2489
+  button input without hardware: reproducing a suspected notch, gesture or
+  binding defect; checking a fix or a new feature before and after; fuzzing,
+  minimizing, corpus replay, sweeps and experiments; comparing two integration
+  versions (tools/lab_diff.py); comparing the lab firmware model with the ARM
+  emulation of the original firmware; reading lab reports or deciding how to
+  word a lab result. Not for the panel, the config flow, the Matter transport, or
+  any claim about a physical device.
+---
+
+# BILRESA Agent Lab
+
+The lab drives virtual E2490/E2489 devices (firmware models fitted to an ARM
+emulation of the original firmware) through the **real** integration code in one
+Python process, with simulated time and no network, Home Assistant, Matter Server
+or device. Every result is a simulation: `hardware_claim` is `none`, always.
+
+## Start
+
+1. Repository root: `git rev-parse --show-toplevel`. Run everything from there with
+   the project's Python environment (the one `python tools/check.py` uses).
+2. Read `tests/lab/agentlab/README.md` and run
+   `python -m tests.lab.agentlab describe` (schemas, assumptions, invariants,
+   what the lab reaches and what it never reaches).
+3. Read `PROJECT_STATUS.md` for the state of the lab branches and of open findings.
+
+## Which tool answers the question
+
+- Is it about what the **integration** does with a given event stream (counting,
+  attribution, bindings, service calls, timers)? Use the **virtual lab**.
+- Is it about what the **firmware** emits for an electrical input, and is the lab
+  model's answer the thing in doubt? Use the **ARM comparison** (needs the
+  external lab named by `BILRESA_ARM_LAB`; if it is unset, say so and stop there).
+- Does the answer depend on the tick length in seconds, real delivery
+  (latency, batching, duplicates, resubscribe), RF, the Matter Server, Home
+  Assistant's event loop, what users actually do, or something marked UNKNOWN or
+  LIKELY in `tests/lab/firmware/README.md`? Only a **physical experiment** can
+  answer. Write the exact procedure and what each outcome would mean, and ask the
+  owner; `docs/HARDWARE_TEST.md` is where results are recorded.
+
+A lab result can make a hardware experiment sharper; it never replaces one.
+
+## Method
+
+1. Write the question and a falsifiable **prediction** (which expectation holds or
+   is violated, with numbers) before running anything. Never rewrite a prediction
+   after the run; record what happened next to it.
+2. Pick the cheapest workflow in [references/workflows.md](references/workflows.md):
+   experiment, recorded session, fuzz -> minimize -> corpus, sweep, version diff,
+   ARM comparison.
+3. Make every finding minimal and replayable (a recording file or a corpus entry)
+   and **sweep** it. `violated_in_grid` (named `violated_robust` until the rename
+   lands) means "violated under every tick length and tie order tried", nothing
+   more.
+4. Label each claim with its evidence class and word it by the rules in
+   [references/evidence.md](references/evidence.md). Say what the run did **not**
+   show.
+5. Hand over: commands, numbers, recordings, open questions for hardware, and the
+   handoff in `PROJECT_STATUS.md`.
+
+## Non-negotiable rules
+
+Details in [references/safety.md](references/safety.md).
+
+- Offline and fail-closed: never weaken the lab's guards, never point it at a real
+  Home Assistant, Matter Server or device, never add a network path.
+- A lab finding is a *suspected* defect or a lead, never a confirmed defect.
+  Production changes under `custom_components/` need the owner's decision.
+- No push, pull request, merge, release or GitHub comment without the owner.
+- ARM runs: only through the external lab's sandboxed orchestrator, one run at a
+  time, nothing from it copied into the repository.
+
+## Know the limits
+
+[references/limits.md](references/limits.md) lists what the lab assumes and cannot
+reach (delivery model, unknown tick length, synchronous task queue, fuzz
+generator scope, black-box invariants) and the section **Targets and modes**
+(which target kinds and binding modes a run can exercise today).
+
+## Writing checks
+
+New invariants, experiment checks and effect oracles: follow
+[references/oracles.md](references/oracles.md). Do not copy production arithmetic
+into an oracle; use tolerances, bounds and metamorphic relations.
