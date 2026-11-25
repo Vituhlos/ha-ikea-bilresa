@@ -81,3 +81,30 @@ a `hass` with four attributes, and anything else it touches is refused and recor
 a run that triggered a refusal must acknowledge it or its close fails. One session at
 a time per process; sessions one after another are independent (400 in a row give one
 digest, `test_harness_hardening.py`).
+
+## Fuzz, minimize, corpus (AL-02a)
+
+```text
+python -m tests.lab.agentlab fuzz --seeds 0:200 [--faults] [--add-to-corpus]
+python -m tests.lab.agentlab minimize recording.json --out minimal.json
+python -m tests.lab.agentlab corpus list | replay
+```
+
+* `fuzz` builds a valid recording per seed (devices, production bindings, gestures,
+  optionally lab delivery faults) and runs it against `EXTENDED_INVARIANTS`:
+  notch conservation (total and per channel), stale engine state, completion
+  conservation, hold pairing, no refused service call, no leak, all idle.
+* `minimize` shrinks a failing recording (ddmin over macro units, setup, rotations,
+  time compression); the result still violates the same expectations and replays to
+  the same digest.
+* The corpus (`corpus/`) keeps one minimized repro per signature, with the sweep
+  classification and `lab_model_needs` (which lab delivery assumptions the finding
+  depends on). A repro that only needs "events are lost while the link is down" is
+  true by the lab's construction and is not stored. `corpus replay` reports
+  `same | changed | gone`; a test pins that every stored repro still replays.
+* Compare any recording with the ORIGINAL firmware emulation: see `ARM.md`.
+
+A finding without `lab_model_needs` depends only on the firmware models (emulated
+original code) and the production code. Nothing here is a statement about physical
+devices. Known limits: the generator covers two devices and light targets only; the
+invariants are black-box counts, not proofs of mechanism.

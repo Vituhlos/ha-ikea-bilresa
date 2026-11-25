@@ -1,0 +1,87 @@
+{
+ "schema": "bilresa-lab-corpus-entry/1",
+ "hardware_claim": "none",
+ "signature": "notch_conservation+notch_conservation_by_channel-eba58451",
+ "violated": [
+  "notch_conservation",
+  "notch_conservation_by_channel"
+ ],
+ "digest": "9262bb3a7d0629cabb1857a08d5f52aed62a30c9af804d13f556508f312ae703",
+ "needs_lab_fault": true,
+ "lab_model_needs": [
+  "duplicate"
+ ],
+ "ops": 2,
+ "sweep": {
+  "tie_order_exercised": false,
+  "classification": {
+   "notch_conservation": "violated_robust",
+   "no_stale_engine_state": "held_everywhere",
+   "no_leak": "held_everywhere",
+   "all_idle": "held_everywhere"
+  }
+ },
+ "recording": {
+  "schema": "bilresa-lab-run/1",
+  "id": "fuzz-1035",
+  "seed": 1035,
+  "code": {
+   "integration_sha256": "d6470976d5c1f3bfa72c892d9c34689e4ff2503197009c4a6270f18f3fd244f6",
+   "lab_sha256": "af7078b142d51dddad7d6e2dd6eadc073e99c9462c1d52bd7cc2c1dcbcf3ea02"
+  },
+  "assumptions": {
+   "seconds_per_tick": "1/1024",
+   "tick_basis": "assumed",
+   "tie_order": "input-first",
+   "latency_ticks": 0,
+   "faults": [
+    {
+     "kind": "duplicate",
+     "event": "multi_press_complete",
+     "nth": 1
+    }
+   ]
+  },
+  "devices": [
+   {
+    "name": "wheel",
+    "model": "E2490",
+    "node_id": 14,
+    "active_groups": [
+     true,
+     true,
+     true
+    ]
+   }
+  ],
+  "targets": [],
+  "bindings": [],
+  "ops": [
+   {
+    "at": 4714,
+    "device": "wheel",
+    "op": "ab",
+    "level": 2,
+    "group": "rotate#8"
+   },
+   {
+    "at": 4717,
+    "device": "wheel",
+    "op": "ab",
+    "level": 0,
+    "group": "rotate#8"
+   }
+  ],
+  "fuzz": {
+   "seed": 1035,
+   "faults": true
+  },
+  "minimized": {
+   "target": [
+    "notch_conservation",
+    "notch_conservation_by_channel"
+   ],
+   "runs": 7
+  }
+ }
+}

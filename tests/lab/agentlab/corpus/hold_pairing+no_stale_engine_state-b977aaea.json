@@ -1,0 +1,119 @@
+{
+ "schema": "bilresa-lab-corpus-entry/1",
+ "hardware_claim": "none",
+ "signature": "hold_pairing+no_stale_engine_state-b977aaea",
+ "violated": [
+  "hold_pairing",
+  "no_stale_engine_state"
+ ],
+ "digest": "b4297d7dc594ef6c6eaab97af201997cfd8d0352f2ac169568bf05753d2bb6a5",
+ "needs_lab_fault": true,
+ "lab_model_needs": [
+  "drop",
+  "outage"
+ ],
+ "ops": 4,
+ "sweep": {
+  "tie_order_exercised": false,
+  "classification": {
+   "notch_conservation": "held_everywhere",
+   "no_stale_engine_state": "violated_robust",
+   "no_leak": "held_everywhere",
+   "all_idle": "held_everywhere"
+  }
+ },
+ "recording": {
+  "schema": "bilresa-lab-run/1",
+  "id": "fuzz-1046",
+  "seed": 1046,
+  "code": {
+   "integration_sha256": "d6470976d5c1f3bfa72c892d9c34689e4ff2503197009c4a6270f18f3fd244f6",
+   "lab_sha256": "013de6c9b38918bc79ab4e6b327370403a7c6fcfd92d12b0a827737a0a1d6f1c"
+  },
+  "assumptions": {
+   "seconds_per_tick": "1/1024",
+   "tick_basis": "assumed",
+   "tie_order": "input-first",
+   "latency_ticks": 0,
+   "faults": [
+    {
+     "kind": "outage",
+     "from": 2000,
+     "to": 2400
+    },
+    {
+     "kind": "drop",
+     "event": "multi_press_complete",
+     "nth": 1
+    }
+   ]
+  },
+  "devices": [
+   {
+    "name": "wheel",
+    "model": "E2490",
+    "node_id": 14,
+    "active_groups": [
+     true,
+     true,
+     true
+    ]
+   },
+   {
+    "name": "pair",
+    "model": "E2489",
+    "node_id": 9001,
+    "active_groups": [
+     true,
+     true,
+     true
+    ]
+   }
+  ],
+  "targets": [],
+  "bindings": [],
+  "ops": [
+   {
+    "at": 684,
+    "device": "wheel",
+    "op": "ab",
+    "level": 1,
+    "group": "rotate#11"
+   },
+   {
+    "at": 686,
+    "device": "wheel",
+    "op": "ab",
+    "level": 0,
+    "group": "rotate#11"
+   },
+   {
+    "at": 1221,
+    "device": "pair",
+    "op": "button",
+    "line": "ep2",
+    "pressed": true,
+    "group": "press#7"
+   },
+   {
+    "at": 1981,
+    "device": "pair",
+    "op": "button",
+    "line": "ep2",
+    "pressed": false,
+    "group": "press#7"
+   }
+  ],
+  "fuzz": {
+   "seed": 1046,
+   "faults": true
+  },
+  "minimized": {
+   "target": [
+    "hold_pairing",
+    "no_stale_engine_state"
+   ],
+   "runs": 23
+  }
+ }
+}

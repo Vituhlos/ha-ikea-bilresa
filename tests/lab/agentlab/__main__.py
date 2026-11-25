@@ -16,10 +16,13 @@ from typing import Any
 from tests.lab.firmware.contracts import FirmwareProfileError
 from tests.lab.service_spy import LabSafetyViolation
 
+from . import corpus as corpus_module
 from .capabilities import CAPABILITIES
 from .experiments import EXPERIMENTS, run_experiment
+from .fuzz import Options, fuzz, generate
 from .identity import code_identity, device_identities
 from .invariants import DEFAULT_INVARIANTS, INVARIANTS
+from .minimize import minimize
 from .recording import (
     DEFAULT_SECONDS_PER_TICK,
     FAULT_KINDS,
@@ -125,6 +128,77 @@ def _experiment(args: argparse.Namespace) -> int:
     ]
 
 
+def _tools(args: argparse.Namespace) -> int:
+    """fuzz / minimize / corpus: exit 0 nothing found or all stored findings same,
+    1 findings, 2 invalid input, 3 safety, 4 internal, 5 budget."""
+    try:
+        if args.command == "fuzz":
+            first, _, count = args.seeds.partition(":")
+            options = Options(faults=args.faults)
+            result = fuzz(int(first), int(count or 50), options)
+            if args.add_to_corpus:
+                result["stored"] = []
+                for name, item in result["findings"].items():
+                    entry = corpus_module.add(generate(item["seeds"][0], options))
+                    result["stored"].append(
+                        {
+                            "violated": name,
+                            "signature": entry["signature"],
+                            "ops": entry["ops"],
+                        }
+                    )
+            _emit(json.dumps(result, indent=1), args.out)
+            return EXIT["violated"] if result["findings"] else EXIT["held"]
+        if args.command == "minimize":
+            small = minimize(
+                json.loads(Path(args.recording).read_text(encoding="utf-8")),
+                budget=args.budget,
+            )
+            _emit(json.dumps(small, indent=1), args.out)
+            return EXIT["held"]
+        if args.action == "list":
+            rows = [
+                {
+                    k: e[k]
+                    for k in (
+                        "signature",
+                        "violated",
+                        "needs_lab_fault",
+                        "ops",
+                        "sweep",
+                    )
+                }
+                for e in corpus_module.load()
+            ]
+            _emit(json.dumps(rows, indent=1), None)
+            return EXIT["held"]
+        rows = corpus_module.replay()
+        _emit(json.dumps(rows, indent=1), None)
+        return (
+            EXIT["held"]
+            if all(r["state"] == "same" for r in rows)
+            else EXIT["violated"]
+        )
+    except (
+        InvalidRecording,
+        FirmwareProfileError,
+        ValueError,
+        OSError,
+        json.JSONDecodeError,
+    ) as err:
+        _fail("invalid", str(err))
+        return EXIT["invalid"]
+    except LabSafetyViolation as err:
+        _fail("safety", str(err))
+        return EXIT["safety"]
+    except BudgetExceeded as err:
+        _fail("budget", str(err))
+        return EXIT["budget"]
+    except Exception as err:  # noqa: BLE001
+        _fail("internal", repr(err))
+        return EXIT["internal"]
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m tests.lab.agentlab")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -145,6 +219,25 @@ def main(argv: list[str] | None = None) -> int:
     lab.add_argument("action", choices=("list", "run"))
     lab.add_argument("target", nargs="?", help="an experiment id, or 'all'")
     lab.add_argument("--out", help="write the result here instead of stdout")
+    fuzzer = commands.add_parser(
+        "fuzz", help="run seeded random recordings, report findings"
+    )
+    fuzzer.add_argument("--seeds", default="0:50", help="first:count, e.g. 0:200")
+    fuzzer.add_argument(
+        "--faults", action="store_true", help="include lab delivery faults"
+    )
+    fuzzer.add_argument(
+        "--add-to-corpus",
+        action="store_true",
+        help="minimize and store one repro per signature",
+    )
+    fuzzer.add_argument("--out", help="write the result here instead of stdout")
+    shrink = commands.add_parser("minimize", help="shrink a failing recording")
+    shrink.add_argument("recording")
+    shrink.add_argument("--out", help="write the minimal recording here")
+    shrink.add_argument("--budget", type=int, default=400)
+    store = commands.add_parser("corpus", help="list or replay the stored findings")
+    store.add_argument("action", choices=("list", "replay"))
     args = parser.parse_args(argv)
 
     if args.command == "describe":
@@ -152,6 +245,8 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if args.command == "experiment":
         return _experiment(args)
+    if args.command in ("fuzz", "minimize", "corpus"):
+        return _tools(args)
     try:
         recording = json.loads(Path(args.recording).read_text(encoding="utf-8"))
         if args.command == "sweep":

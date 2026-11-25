@@ -86,6 +86,109 @@ def _all_idle(session: LabSession) -> dict[str, Any]:
     return {"held": not busy, "detail": {"busy_devices": busy}}
 
 
+def _firmware_presses(session: LabSession) -> dict[str, list[int]]:
+    """Per (node, endpoint): the counts of every MultiPressComplete(n >= 1) of a button
+    (E2489 buttons, E2490 centre) the firmware requested."""
+    out: dict[str, list[int]] = {}
+    for device in session.devices.values():
+        for intent in device.profile.intents:
+            scroll = (
+                isinstance(device.profile, E2490Profile)
+                and (intent.endpoint - 1) % 3 != 2
+            )
+            if scroll or intent.event_name != "MultiPressComplete" or not intent.count:
+                continue
+            out.setdefault(f"{device.node_id}:{intent.endpoint}", []).append(
+                intent.count
+            )
+    return {k: sorted(v) for k, v in out.items()}
+
+
+def _decoded(
+    session: LabSession, kind: str, field: str | None = None
+) -> dict[str, list[int]]:
+    out: dict[str, list[int]] = {}
+    for row in session.timeline:
+        data = row["data"]
+        if row["layer"] == "decoded" and data["type"] == kind and data["endpoint_id"]:
+            if isinstance(data["channel"], int) and kind != "press":
+                pass
+            out.setdefault(f"{data['node_id']}:{data['endpoint_id']}", []).append(
+                data[field] if field else 1
+            )
+    return {k: sorted(v) for k, v in out.items()}
+
+
+def _completion_conservation(session: LabSession) -> dict[str, Any]:
+    firmware, production = (
+        _firmware_presses(session),
+        _decoded(session, "press", "presses"),
+    )
+    return {
+        "held": firmware == production,
+        "detail": {"firmware": firmware, "production": production},
+    }
+
+
+def _hold_pairing(session: LabSession) -> dict[str, Any]:
+    holds = {}
+    for device in session.devices.values():
+        for intent in device.profile.intents:
+            scroll = (
+                isinstance(device.profile, E2490Profile)
+                and (intent.endpoint - 1) % 3 != 2
+            )
+            if not scroll and intent.event_name in ("LongPress", "LongRelease"):
+                key = f"{device.node_id}:{intent.endpoint}"
+                holds.setdefault(key, {"LongPress": 0, "LongRelease": 0})[
+                    intent.event_name
+                ] += 1
+    production = {
+        "holds": {k: len(v) for k, v in _decoded(session, "hold").items()},
+        "releases": {k: len(v) for k, v in _decoded(session, "release").items()},
+    }
+    want = {
+        "holds": {k: v["LongPress"] for k, v in holds.items() if v["LongPress"]},
+        "releases": {k: v["LongRelease"] for k, v in holds.items() if v["LongRelease"]},
+    }
+    return {
+        "held": want == production,
+        "detail": {"firmware": want, "production": production},
+    }
+
+
+def _no_rejected_intent(session: LabSession) -> dict[str, Any]:
+    rejected = [
+        i["status"] for i in session.lab.spy.intents if i["status"] != "accepted"
+    ]
+    return {"held": not rejected, "detail": {"rejected": rejected}}
+
+
+def _notches_by_channel(session: LabSession) -> dict[str, Any]:
+    """Firmware notches per (node, channel, direction) from the endpoint each Complete
+    named, against what the production engine attributed to each channel."""
+    want: dict[str, int] = {}
+    for device in session.devices.values():
+        if not isinstance(device.profile, E2490Profile):
+            continue
+        for intent in device.profile.intents:
+            role = (intent.endpoint - 1) % 3
+            if (
+                intent.event_name == "MultiPressComplete"
+                and role in ROLE_NAME
+                and intent.count
+            ):
+                channel = (intent.endpoint - 1) // 3 + 1
+                key = f"{device.node_id}:{channel}:{ROLE_NAME[role]}"
+                want[key] = want.get(key, 0) + intent.count
+    got: dict[str, int] = {}
+    for action in session.lab.actions():
+        if action["type"] == "rotate":
+            key = f"{action['node_id']}:{action['channel']}:{action['direction']}"
+            got[key] = got.get(key, 0) + action["notches"]
+    return {"held": want == got, "detail": {"firmware": want, "production": got}}
+
+
 INVARIANTS: dict[str, Invariant] = {
     inv.name: inv
     for inv in (
@@ -107,11 +210,43 @@ INVARIANTS: dict[str, Invariant] = {
             _no_leak,
         ),
         Invariant("all_idle", "every virtual device ended idle", _all_idle),
+        Invariant(
+            "notch_conservation_by_channel",
+            "notches per channel and direction: what the firmware completed on each "
+            "endpoint triple equals what the integration attributed to that channel",
+            _notches_by_channel,
+        ),
+        Invariant(
+            "completion_conservation",
+            "every completed click gesture of a button (E2489, E2490 centre) that "
+            "the firmware requested reaches the integration once, with the same "
+            "press count",
+            _completion_conservation,
+        ),
+        Invariant(
+            "hold_pairing",
+            "long presses and long releases the firmware requested are decoded "
+            "one for one",
+            _hold_pairing,
+        ),
+        Invariant(
+            "no_rejected_intent",
+            "the integration made no service call that was refused (valid configs)",
+            _no_rejected_intent,
+        ),
     )
 }
+
 DEFAULT_INVARIANTS = (
     "notch_conservation",
     "no_stale_engine_state",
     "no_leak",
     "all_idle",
+)
+EXTENDED_INVARIANTS = (
+    *DEFAULT_INVARIANTS,
+    "notch_conservation_by_channel",
+    "completion_conservation",
+    "hold_pairing",
+    "no_rejected_intent",
 )
