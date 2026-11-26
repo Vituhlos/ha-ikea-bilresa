@@ -82,6 +82,8 @@ guardrails the task touches.
 - **One command for a pull request:** `python tools/pr_watch.py <number>` waits
   for the checks and the review bots and prints the checks and only the review
   comments left on the newest commit. Read nothing else from the PR.
+- **Offline lab evidence:** experiments with the integration in the Agent Lab
+  (`tests/lab`) follow `docs/AGENT_LAB.md` (the `bilresa-agent-lab` skill).
 - **Read less, not more:** `PROJECT_STATUS.md`, the changelog and the archive are
   long. Search them (`grep`) for the item at hand; read a file in ranges; do not
   re-read a file you just wrote.
