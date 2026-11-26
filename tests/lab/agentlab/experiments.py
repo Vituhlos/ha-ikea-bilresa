@@ -338,7 +338,7 @@ def run_experiment(experiment: Experiment) -> dict[str, Any]:
     result = sweep(
         experiment.build(), invariants=experiment.invariants, checks=experiment.checks
     )
-    expected_class = {"violated": "violated_robust", "held": "held_everywhere"}
+    expected_class = {"violated": "violated_in_grid", "held": "held_everywhere"}
     table = []
     for finding in result["findings"]:
         predicted = experiment.prediction.get(finding["name"], "held")

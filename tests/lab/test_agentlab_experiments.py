@@ -6,8 +6,9 @@ control held, one control of reversals held, and two predictions of a defect wer
 refuted. The table below pins all of that, so a change in the integration or in the
 models shows up as a diff.
 
-The defects are *robust against the assumptions tried*; two of them (the outage and
-the duplicate) are faults of the lab's delivery model, which no physical device has
+The defects are *violated in the grid of assumptions tried* (nothing more); two
+of them (the outage and the duplicate) are faults of the lab's delivery model,
+which no physical device has
 been seen to show. None of this is a result about hardware.
 """
 
@@ -33,10 +34,10 @@ from .known_issues import (
 
 # experiment -> (expectation, class the sweep found, prediction came true)
 TABLE = {
-    "reconnect_lost_events": ("second_gesture_exact", "violated_robust", True),
-    "duplicate_initial_press": ("notch_conservation", "violated_robust", True),
-    "duplicate_complete_click": ("one_toggle", "violated_robust", True),
-    "fast_single_after_overflow": ("both_gestures_act", "violated_robust", True),
+    "reconnect_lost_events": ("second_gesture_exact", "violated_in_grid", True),
+    "duplicate_initial_press": ("notch_conservation", "violated_in_grid", True),
+    "duplicate_complete_click": ("one_toggle", "violated_in_grid", True),
+    "fast_single_after_overflow": ("both_gestures_act", "violated_in_grid", True),
     "multi_press_single_after_overflow": (
         "only_the_single_acts",
         "held_everywhere",
@@ -90,14 +91,14 @@ def test_a_refuted_prediction_carries_a_note_and_a_defect_names_its_hardware_que
     experiment = EXPERIMENTS[name]
     _, observed, met = TABLE[name]
     assert bool(experiment.note) is (not met)
-    if observed == "violated_robust":
+    if observed == "violated_in_grid":
         assert experiment.needs_hardware
 
 
 def test_the_sweep_behind_a_finding_covers_six_assumption_combinations() -> None:
     sweep = result("reconnect_lost_events")["sweep"]
     assert len(sweep["runs"]) == 6
-    assert sweep["caveat"].startswith("Robust means")
+    assert sweep["caveat"].startswith("held_everywhere / violated_in_grid mean")
     assert {f["physical_confirmation"] for f in sweep["findings"]} == {"none"}
 
 

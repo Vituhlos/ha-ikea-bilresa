@@ -134,7 +134,7 @@ def _tools(args: argparse.Namespace) -> int:
     try:
         if args.command == "fuzz":
             first, _, count = args.seeds.partition(":")
-            options = Options(faults=args.faults)
+            options = Options(faults=args.faults, version=2 if args.v2 else 1)
             result = fuzz(int(first), int(count or 50), options)
             if args.add_to_corpus:
                 result["stored"] = []
@@ -225,6 +225,11 @@ def main(argv: list[str] | None = None) -> int:
     fuzzer.add_argument("--seeds", default="0:50", help="first:count, e.g. 0:200")
     fuzzer.add_argument(
         "--faults", action="store_true", help="include lab delivery faults"
+    )
+    fuzzer.add_argument(
+        "--v2",
+        action="store_true",
+        help="generator v2: every scroll mode and target kind (own seed namespace)",
     )
     fuzzer.add_argument(
         "--add-to-corpus",

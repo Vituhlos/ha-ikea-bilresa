@@ -1,7 +1,8 @@
 """AL-01c: a finding is classified by whether it survives the assumptions.
 
-Robust means robust against the combinations tried (tick length and tie order). It
-is never a confirmation of a physical device, and the report says so each time.
+`violated_in_grid` means violated under every combination tried (tick length and
+tie order), not robustness. It is never a confirmation of a physical device, and the
+report says so each time.
 """
 
 from __future__ import annotations
@@ -76,7 +77,7 @@ def one_complete(session: LabSession) -> dict[str, Any]:
 
 def test_the_classes_follow_the_outcomes() -> None:
     assert classify([True, True, True]) == "held_everywhere"
-    assert classify([False, False]) == "violated_robust"
+    assert classify([False, False]) == "violated_in_grid"
     assert classify([True, False, True]) == "model_dependent"
 
 
@@ -93,11 +94,11 @@ def test_a_clean_run_holds_under_every_assumption() -> None:
     assert len({r["digest"] for r in result["runs"]}) >= len(TICK_SWEEP)
 
 
-def test_c_open_is_a_robust_finding_and_never_a_hardware_one() -> None:
+def test_c_open_is_violated_in_grid_and_never_a_hardware_finding() -> None:
     result = sweep(c_open_recording())
     by_name = {f["name"]: f for f in result["findings"]}
     conserved = by_name["notch_conservation"]
-    assert conserved["classification"] == "violated_robust"
+    assert conserved["classification"] == "violated_in_grid"
     assert len(conserved["violated_under"]) == 6 and not conserved["detail_varies"]
     assert conserved["detail"]["firmware"] == {"wheel": {"up": 0, "down": 2}}
     assert conserved["detail"]["production"] == {"wheel": {"up": 0, "down": 3}}
@@ -137,7 +138,7 @@ def test_the_recording_fixes_what_the_sweep_does_not_vary() -> None:
     """A fault named in the recording is the same in all six runs."""
     one = sweep(_duplicated_initial(1))
     conserved = next(f for f in one["findings"] if f["name"] == "notch_conservation")
-    assert conserved["classification"] == "violated_robust"
+    assert conserved["classification"] == "violated_in_grid"
     assert conserved["detail"]["firmware"] == {"wheel": {"up": 0, "down": 1}}
     assert conserved["detail"]["production"] == {"wheel": {"up": 0, "down": 2}}
     # the same duplicate in a longer gesture is absorbed by the engine's credit

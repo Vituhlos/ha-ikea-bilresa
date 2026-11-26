@@ -17,6 +17,19 @@ from dataclasses import dataclass
 import random
 from typing import Any
 
+from custom_components.ikea_bilresa.binding_config import validate_binding_data
+from custom_components.ikea_bilresa.const import (
+    MODE_BRIGHTNESS,
+    MODE_COLOR,
+    MODE_COLOR_TEMP,
+    MODE_COVER,
+    MODE_FAN,
+    MODE_NUMBER,
+    MODE_TEMPERATURE,
+    MODE_VOLUME,
+    MODES,
+    MULTI_TARGET_MODES,
+)
 from tests.lab.firmware.contracts import FirmwareProfileError
 
 from .invariants import EXTENDED_INVARIANTS
@@ -36,6 +49,10 @@ class Options:
     max_gestures: int = 7
     wheel: bool = True
     pair: bool = True
+    # 1: the AL-02a generator, unchanged (same seed, same recording). 2: every
+    # scroll mode, every target kind, several devices, multi-target bindings and
+    # outside changes, drawn from its own seed namespace.
+    version: int = 1
 
 
 def _faults(rng: random.Random) -> tuple[list[dict[str, Any]], bool]:
@@ -74,6 +91,10 @@ def _faults(rng: random.Random) -> tuple[list[dict[str, Any]], bool]:
 def generate(seed: int, options: Options | None = None) -> dict[str, Any]:
     """A valid recording that is a pure function of ``seed`` and ``options``."""
     options = options or Options()
+    if options.version == 2:
+        return _generate_v2(seed, options)
+    if options.version != 1:
+        raise ValueError(f"unknown generator version {options.version}")
     rng = random.Random(seed)
     faults, outage = _faults(rng) if options.faults else ([], False)
     session = LabSession(
@@ -116,10 +137,19 @@ def generate(seed: int, options: Options | None = None) -> dict[str, Any]:
                 }
             )
     handles = [h for h in (wheel, pair) if h is not None]
+    _gestures(rng, handles, options)
+    _outages(session, faults)
+    recording = session.recording()
+    recording.pop("end_tick", None)  # nothing ran yet: let the replay settle
+    recording["fuzz"] = {"seed": seed, "faults": options.faults}
+    return recording
+
+
+def _gestures(rng: random.Random, handles: list[Any], options: Options) -> None:
     for _ in range(rng.randint(2, options.max_gestures)):
         handle = rng.choice(handles)
         at = max(handle.cursor, 3) + rng.choice(GAPS)
-        if handle is wheel:
+        if handle.model == "E2490":
             kind = rng.choices(("rotate", "center", "group"), (6, 2, 2))[0]
             if kind == "rotate":
                 handle.rotate(
@@ -143,15 +173,260 @@ def generate(seed: int, options: Options | None = None) -> dict[str, Any]:
                 hold=rng.choice((60, 60, 120, 760)),
                 gap=rng.choice((40, 80, 400, 500)),
             )
-    if outage:
-        for fault in faults:
-            if fault["kind"] == "outage":
-                session.transport("disconnected", at=fault["from"])
-                session.transport("connected", at=fault["to"])
-                session.transport("nodes", at=fault["to"])
+
+
+def _outages(session: LabSession, faults: list[dict[str, Any]]) -> None:
+    for fault in faults:
+        if fault["kind"] == "outage":
+            session.transport("disconnected", at=fault["from"])
+            session.transport("connected", at=fault["to"])
+            session.transport("nodes", at=fault["to"])
+
+
+# -- generator v2 ----------------------------------------------------------------
+
+V2_NAMESPACE = "bilresa-fuzz/2"
+WHEELS_V2, PAIRS_V2 = (14, 15), (9001, 9002)
+MODE_DOMAIN = {
+    MODE_BRIGHTNESS: "light",
+    MODE_COLOR_TEMP: "light",
+    MODE_COLOR: "light",
+    MODE_VOLUME: "media_player",
+    MODE_COVER: "cover",
+    MODE_TEMPERATURE: "climate",
+    MODE_FAN: "fan",
+    MODE_NUMBER: "number",  # or input_number, drawn per binding
+}
+LIGHT_MODES_V2 = (
+    ["brightness"],
+    ["color_temp"],
+    ["hs"],
+    ["rgb"],
+    ["color_temp", "hs"],
+    ["color_temp", "rgb"],
+)
+NUMBER_RANGES = ((0.0, 100.0, 1.0), (0.0, 10.0, 0.5), (-20.0, 20.0, 0.1))
+CLIMATE_RANGES = ((7.0, 35.0, 0.5), (5.0, 30.0, 1.0), (16.0, 30.0, 0.1))
+# What a press may do to each kind of target (gesture_verbs.VERBS decides; a
+# choice the target has no verb for is refused by binding_errors and replaced).
+CLICKS_V2 = ("toggle", "toggle", "on", "off", "none")
+
+
+class _World:
+    """The targets of one v2 recording, created on first use, in a fixed order."""
+
+    def __init__(self, rng: random.Random, session: LabSession) -> None:
+        self.rng, self.session = rng, session
+        self.kinds: dict[str, str] = {}  # entity_id -> target kind, in creation order
+        self.options: dict[str, dict[str, Any]] = {}
+
+    def of_domain(self, domain: str) -> list[str]:
+        return [e for e in self.kinds if e.partition(".")[0] == domain]
+
+    def pick(self, domain: str, fresh: float = 0.3, limit: int = 4) -> str:
+        """An existing entity of the domain, or (sometimes, or if none) a new one."""
+        have = self.of_domain(domain)
+        if have and (len(have) >= limit or self.rng.random() >= fresh):
+            return self.rng.choice(have)
+        return self.add(domain)
+
+    def add(self, domain: str) -> str:
+        rng = self.rng
+        entity = f"{domain}.t{len(self.kinds)}"
+        echo = rng.choice((0.0, 0.0, 0.2, 0.6, 1.5))
+        kind = domain if domain in ("light", "cover", "fan", "climate") else None
+        if domain == "light":
+            modes = rng.choice(LIGHT_MODES_V2)
+            kw: dict[str, Any] = {
+                "on": rng.random() < 0.8,
+                "brightness": rng.choice((1, 30, 128, 254, 255)),
+                "color_modes": list(modes),
+                "transition_supported": rng.random() < 0.9,
+            }
+            if "color_temp" in modes:
+                low, high = rng.choice(((2000, 6500), (2200, 4000), (2700, 6500)))
+                kw.update(
+                    min_kelvin=low,
+                    max_kelvin=high,
+                    color_temp_kelvin=rng.randint(low, high),
+                    kelvin_in_mireds=rng.random() < 0.5,
+                )
+            if "hs" in modes or "rgb" in modes:
+                kw["hs_color"] = [
+                    rng.choice((0.0, 30.0, 200.0, 359.0)),
+                    rng.choice((40.0, 100.0)),
+                ]
+            if rng.random() < 0.15 and modes == ["brightness"]:
+                kind = "group_light"
+                kw = {"brightness": kw["brightness"], "echo_delay": 0.6}
+            else:
+                kw["echo_delay"] = echo
+        elif domain == "cover":
+            kw = {
+                "position": rng.choice((0, 37, 50, 100)),
+                "travel_seconds": rng.choice((0.0, 0.0, 4.0, 15.0)),
+                "echo_delay": echo,
+            }
+        elif domain == "fan":
+            kw = {
+                "on": rng.random() < 0.7,
+                "percentage": rng.choice((1, 33, 50, 100)),
+                "speed_count": rng.choice((100, 3, 4, 6)),
+                "echo_delay": echo,
+            }
+        elif domain == "media_player":
+            kind = "media_player"
+            kw = {
+                "volume": rng.choice((0.0, 0.3, 1.0)),
+                "volume_steps": rng.choice((None, 100, 30, 15)),
+                "echo_delay": echo,
+            }
+        elif domain == "climate":
+            low, high, step = rng.choice(CLIMATE_RANGES)
+            kw = {
+                "min_temp": low,
+                "max_temp": high,
+                "target_temp_step": step,
+                "temperature": rng.choice((low, (low + high) / 2, high)),
+                "rounds_to_step": rng.random() < 0.5,
+                "echo_delay": echo,
+            }
+        else:  # number / input_number
+            kind = "number"
+            low, high, step = rng.choice(NUMBER_RANGES)
+            kw = {
+                "minimum": low,
+                "maximum": high,
+                "step": step,
+                "value": rng.choice((low, (low + high) / 2, high)),
+                "rounds_to_step": rng.random() < 0.3,
+                "echo_delay": echo,
+            }
+        kw = {k: v for k, v in kw.items() if v is not None}
+        self.session.add_target(kind or domain, entity, **kw)
+        self.kinds[entity] = kind or domain
+        self.options[entity] = kw
+        return entity
+
+    def outside_state(self, entity: str) -> dict[str, Any]:
+        """Plausible fields for an outside change of this target."""
+        rng, kind, kw = self.rng, self.kinds[entity], self.options[entity]
+        if kind in ("light", "group_light"):
+            choice = rng.choice(("brightness", "on", "colour"))
+            if choice == "on":
+                return {"on": rng.random() < 0.5}
+            modes = kw.get("color_modes", ["brightness"])
+            if choice == "colour" and "color_temp" in modes:
+                return {"color_temp_kelvin": rng.randint(2000, 6500)}
+            if choice == "colour" and ("hs" in modes or "rgb" in modes):
+                return {"hs_color": [float(rng.randint(0, 359)), 80.0]}
+            return {"on": True, "brightness": rng.randint(1, 255)}
+        if kind == "cover":
+            return {"position": rng.randint(0, 100)}
+        if kind == "fan":
+            if rng.random() < 0.2:
+                return {"on": False}
+            return {"on": True, "percentage": rng.randint(1, 100)}
+        if kind == "media_player":
+            return {"volume_level": round(rng.random(), 2)}
+        if kind == "climate":
+            low, high = kw["min_temp"], kw["max_temp"]
+            return {"temperature": round(rng.uniform(low, high), 1)}
+        low, high = kw["minimum"], kw["maximum"]
+        return {"value": round(rng.uniform(low, high), 1)}
+
+
+def _valid(data: dict[str, Any], **address: Any) -> dict[str, Any]:
+    """The binding as the config flow stores it; a refused press becomes "none"."""
+    normalized, errors = validate_binding_data(data, **address)
+    if errors:
+        data = {**data, "click_action": "none"}
+        normalized, errors = validate_binding_data(data, **address)
+    if normalized is None:
+        raise RuntimeError(f"the v2 generator built an invalid binding: {errors}")
+    return normalized
+
+
+def _wheel_binding(
+    rng: random.Random, world: _World, node: int, channel: int
+) -> dict[str, Any]:
+    mode = rng.choice(MODES)
+    domain = MODE_DOMAIN[mode]
+    if domain == "number" and rng.random() < 0.5:
+        domain = "input_number"
+    target: str | list[str] = world.pick(domain)
+    if mode in MULTI_TARGET_MODES and rng.random() < 0.3:
+        group = [target]
+        for _ in range(rng.randint(1, 2)):
+            group.append(world.pick("light", fresh=0.6))
+        members = [e for e in dict.fromkeys(group) if world.kinds[e] == "light"]
+        if len(members) > 1:
+            target = members
+    data = {
+        "target": target,
+        "mode": mode,
+        "step": rng.choice((1, 3, 5, 10, 25)),
+        "step_curve": rng.choice(("linear", "perceptual")),
+        "acceleration": rng.choice((0, 0, 50, 100)),
+        "min_brightness": rng.choice((0, 1, 1, 10)),
+        "max_brightness": rng.choice((100, 100, 80)),
+        "transition": rng.choice((0.0, 0.0, 0.5, 1.0)),
+        "click_action": rng.choice(CLICKS_V2),
+        "button_response": rng.choice(RESPONSES),
+    }
+    return _valid(data, node_id=node, channel=channel)
+
+
+def _pair_binding(
+    rng: random.Random, world: _World, node: int, endpoint: int
+) -> dict[str, Any]:
+    domain = rng.choice(("light", "light", "fan", "media_player", "climate", "cover"))
+    target = world.pick(domain)
+    data = {
+        "click_action": rng.choice(CLICKS_V2[:-1]),
+        "click_target": target,
+        "button_response": rng.choice(RESPONSES),
+        "hold_action": rng.choice(("none", "toggle")),
+    }
+    if data["hold_action"] == "toggle":
+        data["hold_target"] = target
+    return _valid(data, node_id=node, endpoint=endpoint)
+
+
+def _generate_v2(seed: int, options: Options) -> dict[str, Any]:
+    rng = random.Random(f"{V2_NAMESPACE}:{seed}")
+    faults, outage = _faults(rng) if options.faults else ([], False)
+    session = LabSession(
+        id=f"fuzz2-{seed}", seed=seed, assumptions=Assumptions(faults=faults)
+    )
+    world = _World(rng, session)
+    handles = []
+    wheels = rng.randint(1, 2) if options.wheel else 0
+    pairs = rng.randint(0 if wheels else 1, 2) if options.pair else 0
+    for index, node in enumerate(WHEELS_V2[:wheels]):
+        handles.append(session.add_e2490(f"wheel{index}", node))
+        for channel in sorted(rng.sample((1, 2, 3), rng.randint(1, 3))):
+            session.add_binding(_wheel_binding(rng, world, node, channel))
+    for index, node in enumerate(PAIRS_V2[:pairs]):
+        handles.append(session.add_e2489(f"pair{index}", node))
+        for endpoint in sorted(rng.sample((1, 2), rng.randint(1, 2))):
+            session.add_binding(_pair_binding(rng, world, node, endpoint))
+    if not handles:
+        raise ValueError("Options with neither wheel nor pair generate nothing")
+    _gestures(rng, handles, options)
+    horizon = max(h.cursor for h in handles) + 600
+    for at in sorted(rng.randint(3, horizon) for _ in range(rng.choice((0, 1, 2, 3)))):
+        entity = rng.choice(list(world.kinds))
+        session.external_change(
+            entity,
+            world.outside_state(entity),
+            at=at,
+            stale_echoes=rng.choice(("drop", "drop", "deliver")),
+        )
+    _outages(session, faults)
     recording = session.recording()
-    recording.pop("end_tick", None)  # nothing ran yet: let the replay settle
-    recording["fuzz"] = {"seed": seed, "faults": options.faults}
+    recording.pop("end_tick", None)
+    recording["fuzz"] = {"seed": seed, "faults": options.faults, "version": 2}
     return recording
 
 

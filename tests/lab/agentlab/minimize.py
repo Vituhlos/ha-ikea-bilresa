@@ -122,10 +122,18 @@ class Shrinker:
             rec = copy.deepcopy(self.best)
             rec["devices"] = [d for d in rec["devices"] if d["name"] != device["name"]]
             rec["bindings"] = [
-                b for b in rec["bindings"] if b.get("node_id") != device["node_id"]
+                b
+                for b in rec["bindings"]
+                if str(b.get("node_id")) != str(device["node_id"])
             ]
             self._try(rec)
-        wanted = {b.get("target") for b in self.best["bindings"]}
+        wanted = {
+            entity
+            for b in self.best["bindings"]
+            for value in b.values()
+            for entity in ([value] if isinstance(value, str) else value)
+            if isinstance(value, str | list) and isinstance(entity, str)
+        } | {op["target"] for op in self.best["ops"] if op["op"] == "external_change"}
         for target in [t for t in self.best["targets"] if t["entity_id"] not in wanted]:
             rec = copy.deepcopy(self.best)
             rec["targets"] = [

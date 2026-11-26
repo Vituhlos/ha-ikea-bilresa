@@ -8,7 +8,8 @@ Matter Server and no device. It lives under `tests/lab/` and is not shipped.
 **Every result is a simulation.** The devices are firmware models
 (`tests/lab/firmware/`, from the F4/F5 ARM emulation) and the delivery to the
 integration is a model too. `hardware_claim` is `"none"` in every report. A finding
-that is *robust* here held under the assumptions tried, nothing more.
+`violated_in_grid` here was violated under every assumption combination of the grid
+tried, nothing more: it is not a claim of robustness.
 
 ## Use it
 
@@ -29,12 +30,13 @@ with LabSession(id="my-run") as lab:
 ```
 
 * `LabSession` is the one interface. Whatever you do is appended to a **recording**
-  (`bilresa-lab-run/1`): setup, assumptions and every operation with an absolute
-  tick. Macros (`rotate`, `press`, `click`) are expanded to primitive operations.
+  (`bilresa-lab-run/1`, or `/2` when it needs v2, see below): setup, assumptions
+  and every operation with an absolute tick. Macros (`rotate`, `press`, `click`)
+  are expanded to primitive operations.
 * `run(recording)` replays it to the same digest. A report embeds its recording.
 * `sweep(recording)` repeats a run under tick lengths 1/1024, 1/1000, 1/950 s and
   both tie orders and classifies every expectation: `held_everywhere`,
-  `violated_robust` or `model_dependent`.
+  `violated_in_grid` or `model_dependent`.
 * `experiments.EXPERIMENTS` is the experiment pack: each one states its prediction
   before it runs, and the report compares it with the outcome.
 
@@ -67,9 +69,9 @@ error, 5 tick budget exhausted, 6 the run did not settle (no verdict is drawn fr
 ## What the lab does not reach
 
 See `capabilities.py` (also printed by `describe`): user action sequences and scripts,
-area/device/label targets and services no lab target models (cover, fan) are blocked
-on purpose; event entities, device triggers, the Matter source layers, attribute
-reports, the panel API and the config flow are never reached. A quiet run says
+area/device/label targets and services no lab target models (scenes, locks, ...) are
+blocked on purpose; event entities, device triggers, the Matter source layers, the
+panel API and the config flow are never reached. A quiet run says
 nothing about those paths.
 
 ## Safety
@@ -106,5 +108,46 @@ python -m tests.lab.agentlab corpus list | replay
 
 A finding without `lab_model_needs` depends only on the firmware models (emulated
 original code) and the production code. Nothing here is a statement about physical
-devices. Known limits: the generator covers two devices and light targets only; the
-invariants are black-box counts, not proofs of mechanism.
+devices. Known limits: the invariants are black-box counts, not proofs of mechanism,
+and none of them yet measures the *effect* on a target (that is WP-B's effect oracles).
+
+## Every scroll mode, recording v2, generator v2 (AL-03)
+
+Targets (`tests/lab/targets.py`; kinds for `add_target`): `light` (`color_modes`
+brightness | color_temp | hs | rgb, `min_kelvin`/`max_kelvin`, `kelvin_in_mireds`,
+`transition_supported`), `group_light` (`members`), `cover` (`travel_seconds`,
+`set_position`), `fan` (`speed_count`), `media_player` (`volume_step`,
+`volume_steps`), `climate` (`hvac_mode`, `rounds_to_step`), `number` for
+`number.*` and `input_number.*` (`rounds_to_step`). Every kind takes
+`echo_delay` (`None`: never reports). Service data is treated as Home Assistant
+core 2026.9 does: clamped (light brightness, transition), refused (out-of-range
+position, percentage, volume, temperature, number value, hs colour; unknown keys),
+converted (kelvin to hs on a colour light, hs to rgb bytes, hs to kelvin on a white
+light) or dropped (a colour the light has no mode for). What a device adds (kelvin
+range, mireds, fan speeds, volume steps, a step grid) is an option.
+`homeassistant.turn_on/off/toggle` on a cover or number does what core does: `toggle` reaches
+`cover.toggle`, the rest is a no-op (history row `unsupported`). Simplifications
+are marked `SIMPLIFICATION` in the docstrings (a fade is one report; cover travel
+is one half-way report; a light turned on without brightness goes to 255).
+
+`python
+lab.add_target("cover", "cover.blind", position=50, travel_seconds=4.0, echo_delay=0.2)
+lab.external_change("cover.blind", {"position": 10}, at=3000, stale_echoes="deliver")
+lab.attribute("wheel", "1/59/1", 0, at=6000)   # Switch.CurrentPosition report
+`
+
+**Recording `bilresa-lab-run/2`** adds the `cover` and `fan` kinds, the target
+options above, `{"op": "external_change", "target", "state": {...},
+"stale_echoes": "drop"|"deliver"}` and `{"op": "attribute", "device", "path":
+"ep/cluster/attr", "value"}`. A recording is written as v1 whenever it uses none
+of that, so every v1 recording, digest and corpus entry is unchanged; both are read,
+and a v1 recording with v2 content is refused. World ops act at their tick's time.
+
+**Generator v2** (`Options(version=2)`, CLI `fuzz --v2`): one or two wheels, zero
+to two E2489, every channel on any of the 8 modes with a target of the right domain,
+bindings stored exactly as `binding_config.validate_binding_data` normalizes them
+(step, curve, acceleration, min/max, transition, click, response; a press the target
+has no verb for becomes `none`), multi-light bindings, per-target echo delays and
+outside changes with dropped or delivered stale echoes. Its seeds come from their own
+namespace (`bilresa-fuzz/2:<seed>`); v1 seeds give the same recordings as before
+(pinned by a hash in `test_agentlab_v2.py`).

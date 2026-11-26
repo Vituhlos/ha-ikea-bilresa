@@ -5,13 +5,14 @@ events that share a tick. Neither is measured. A run is therefore repeated under
 every combination of a few plausible values, and each expectation is classified:
 
 * ``held_everywhere``: it held under every combination tried;
-* ``violated_robust``: it was violated under every combination tried;
+* ``violated_in_grid``: it was violated under every assumption combination of the
+  grid tried (named ``violated_robust`` before AL-03; it never meant robustness);
 * ``model_dependent``: it held under some and not under others.
 
-*Robust* means robust against the combinations tried here and nothing more. It is
-not a confirmation of how a physical device behaves: the firmware profile and the
-delivery are models, the recording's own latency and faults are the same in every
-run, and only the values listed in ``grid`` were varied.
+Both "everywhere" and "in grid" mean the combinations tried here and nothing more.
+Neither is a confirmation of how a physical device behaves: the firmware profile and
+the delivery are models, the recording's own latency and faults are the same in
+every run, and only the values listed in ``grid`` were varied.
 """
 
 from __future__ import annotations
@@ -29,9 +30,11 @@ from tests.lab.agentlab.session import Check, run
 
 SCHEMA = "bilresa-lab-sweep/1"
 CAVEAT = (
-    "Robust means: it held, or failed, under every combination tried here. The "
-    "firmware profile and the delivery are models and the tick length is assumed, so "
-    "a robust finding is NOT a confirmation of a physical device. The tie order only "
+    "held_everywhere / violated_in_grid mean: it held, or failed, under every "
+    "assumption combination of the grid tried here, and nothing more; this is not "
+    "robustness (the class was called violated_robust before AL-03). The firmware "
+    "profile and the delivery are models and the tick length is assumed, so such a "
+    "finding is NOT a confirmation of a physical device. The tie order only "
     "matters where two events fall on one tick; a run without such a coincidence "
     "is identical under both."
 )
@@ -42,7 +45,7 @@ def classify(outcomes: list[bool]) -> str:
     if all(outcomes):
         return "held_everywhere"
     if not any(outcomes):
-        return "violated_robust"
+        return "violated_in_grid"
     return "model_dependent"
 
 

@@ -8,11 +8,18 @@ from __future__ import annotations
 
 CAPABILITIES = {
     "exercised": [
-        "coordinator._on_event: nodes, node events, connect/disconnect/shutdown",
+        "coordinator._on_event: nodes, node events, connect/disconnect/shutdown, "
+        "attribute_updated (recording v2 'attribute' op)",
         "parse_node, decode_event, GestureEngine, LightBinding (production code)",
         "the reconnect repair issue, through an in-memory registry",
         "the public event, with a device_id from an assumed device link",
-        "light, number, climate and media_player targets with delayed echo",
+        "all 8 scroll modes against light (brightness, colour temperature, hs/rgb), "
+        "light group, cover, fan, media_player, climate, number and input_number "
+        "targets that treat service data as Home Assistant core 2026.9 does "
+        "(clamp, refuse, convert, drop), with per-target echo delay, outside "
+        "changes and stale echoes",
+        "multi-target bindings: one call reaches every listed light",
+        "homeassistant.turn_on/off/toggle on a cover or number: a no-op, as in core",
     ],
     "blocked_on_purpose": [
         {
@@ -27,11 +34,10 @@ CAPABILITIES = {
             "how": "the registry read is refused",
         },
         {
-            "path": "any service a lab target does not model "
-            "(cover.set_cover_position, fan.set_percentage, ...)",
-            "where": "binding._dispatch_call",
-            "how": "the service spy refuses it and records it; the cover and fan "
-            "modes cannot be explored yet",
+            "path": "any service no lab target models (scene, script, lock, vacuum, "
+            "media transport other than play/pause, ...)",
+            "where": "binding._dispatch_call / binding._call_entity",
+            "how": "the service spy refuses it and records it",
         },
         {
             "path": "the real network, the real Matter Server, the real hass",
@@ -44,8 +50,10 @@ CAPABILITIES = {
         "event entities and device triggers (event.py, trigger.py)",
         "the Matter source layers (matter_core.py, matter_ws.py): events enter at "
         "coordinator._on_event",
-        "Switch.CurrentPosition attribute reports (not in the recording format v1)",
-        "the panel API and the config flow",
+        "the panel API and the config flow (the v2 generator only calls "
+        "binding_config.validate_binding_data to store bindings as the flow would)",
+        "real entity platforms: each target models core plus one plausible device; "
+        "a fade or a cover's travel is reported in at most two steps",
     ],
     "assumptions_built_in": [
         "every node is linked to a device registry entry",

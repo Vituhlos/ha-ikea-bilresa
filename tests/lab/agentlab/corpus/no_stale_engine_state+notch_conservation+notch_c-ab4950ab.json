@@ -14,8 +14,8 @@
  "sweep": {
   "tie_order_exercised": false,
   "classification": {
-   "notch_conservation": "violated_robust",
-   "no_stale_engine_state": "violated_robust",
+   "notch_conservation": "violated_in_grid",
+   "no_stale_engine_state": "violated_in_grid",
    "no_leak": "held_everywhere",
    "all_idle": "held_everywhere"
   }

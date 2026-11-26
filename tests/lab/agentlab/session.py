@@ -25,6 +25,8 @@ from tests.lab.harness import LabHarness
 from tests.lab.service_spy import LabSafetyViolation
 from tests.lab.targets import (
     ClimateTarget,
+    CoverTarget,
+    FanTarget,
     GroupLightTarget,
     LightTarget,
     MediaPlayerTarget,
@@ -45,9 +47,10 @@ from .invariants import (
 from .recording import (
     DEVICE_OPS,
     MAX_TICK,
-    SCHEMA,
+    STALE_ECHOES,
     Assumptions,
     InvalidRecording,
+    schema_for,
     sha256_of,
     validate,
 )
@@ -60,6 +63,8 @@ TARGETS = {
     "climate": ClimateTarget,
     "media_player": MediaPlayerTarget,
     "group_light": GroupLightTarget,
+    "cover": CoverTarget,
+    "fan": FanTarget,
 }
 CYCLE = (3, 1, 0, 2)  # encoder pair per phase: 11, 01, 00, 10
 # A model reacts to an input within a scan period (20 ticks) and a few samples, with
@@ -256,10 +261,11 @@ class LabSession:
                 )
             for binding in self._bindings:
                 entity = binding.get("target")
-                if isinstance(entity, str) and not self._lab.registry.owns(entity):
-                    raise InvalidRecording(
-                        f"a binding aims at an unknown entity {entity!r}"
-                    )
+                for one in [entity] if isinstance(entity, str) else entity or []:
+                    if not isinstance(one, str) or not self._lab.registry.owns(one):
+                        raise InvalidRecording(
+                            f"a binding aims at an unknown entity {one!r}"
+                        )
             self._lab.load(*(d.node for d in self.devices.values()))
             self._lab.setup_bindings(*self._bindings)
         except BaseException as err:
@@ -300,9 +306,55 @@ class LabSession:
             raise InvalidRecording(
                 f"an op cannot be in the past (now {self._tick}): {op!r}"
             )
-        if op["op"] in DEVICE_OPS and op["device"] not in self.devices:
+        if op["op"] in (*DEVICE_OPS, "attribute") and op["device"] not in self.devices:
             raise InvalidRecording(f"unknown device in {op!r}")
+        if op["op"] == "external_change":
+            kinds = {t["entity_id"]: t["type"] for t in self._targets}
+            kind = kinds.get(op.get("target"))  # type: ignore[arg-type]
+            allowed = TARGETS[kind].EXTERNAL_FIELDS if kind else frozenset()
+            if (
+                kind is None
+                or not isinstance(op.get("state"), dict)
+                or not op["state"]
+                or set(op["state"]) - allowed
+                or op.get("stale_echoes", "drop") not in STALE_ECHOES
+            ):
+                raise InvalidRecording(
+                    f"external_change sets some of {sorted(allowed)}: {op!r}"
+                )
         heapq.heappush(self._queue, (op["at"], next(self._seq), op))
+
+    def external_change(
+        self,
+        entity_id: str,
+        state: dict[str, Any],
+        at: int | None = None,
+        stale_echoes: str = "drop",
+    ) -> None:
+        """Somebody else changes a target at tick ``at`` (see ``TargetRegistry``)."""
+        op = {
+            "at": self.next_tick if at is None else at,
+            "op": "external_change",
+            "target": entity_id,
+            "state": copy.deepcopy(state),
+        }
+        if stale_echoes != "drop":
+            op["stale_echoes"] = stale_echoes
+        self.queue_op(op)
+
+    def attribute(
+        self, device: str, path: str, value: Any, at: int | None = None
+    ) -> None:
+        """An attribute report of a device (e.g. Switch.CurrentPosition)."""
+        self.queue_op(
+            {
+                "at": self.next_tick if at is None else at,
+                "op": "attribute",
+                "device": device,
+                "path": path,
+                "value": value,
+            }
+        )
 
     def transport(self, kind: str, at: int | None = None) -> None:
         self.queue_op(
@@ -385,6 +437,16 @@ class LabSession:
                 self.devices[op["device"]].apply(op)
                 shown = {k: v for k, v in op.items() if k not in ("at", "device")}
                 self._log("stimulus", op["device"], shown)
+            elif op["op"] == "external_change":
+                lab.at(float(tau * tick))  # the world acts at this tick's time
+                self._external_change(op)
+            elif op["op"] == "attribute":
+                lab.at(float(tau * tick))
+                node_id = self.devices[op["device"]].node_id
+                shown = {"path": op["path"], "value": op["value"]}
+                self._log("attribute", op["device"], shown)
+                lab.attribute_updated(node_id, op["path"], op["value"])
+                self._collect()
             else:
                 self._transport(op["kind"])
         for device in self.devices.values():
@@ -427,6 +489,18 @@ class LabSession:
         elif kind == "connected":
             self._link_down = False
         self._log("transport", data={"kind": kind})
+        self._collect()
+
+    def _external_change(self, op: dict[str, Any]) -> None:
+        registry = self.lab.registry
+        try:
+            snapshot = registry.target(op["target"]).snapshot_from(op["state"])
+        except (TypeError, ValueError) as err:
+            raise InvalidRecording(f"bad external_change {op!r}: {err}") from err
+        registry.external_change(
+            op["target"], snapshot, stale_echoes=op.get("stale_echoes", "drop")
+        )
+        self.lab.settle()
         self._collect()
 
     def _deliver(self, plan: Planned) -> None:
@@ -507,8 +581,8 @@ class LabSession:
         """The run so far as a replayable recording (absolute ticks)."""
         queued = [item[2] for item in sorted(self._queue, key=lambda i: (i[0], i[1]))]
         # a session that never ran has no tick yet: its horizon is its last op
-        return {
-            "schema": SCHEMA,
+        recording = {
+            "schema": "",
             "id": self.id,
             "seed": self.seed,
             "code": code_identity(),
@@ -520,6 +594,8 @@ class LabSession:
             # where the run stopped: a replay goes exactly this far, not further
             "end_tick": max([self._tick, 0, *(item["at"] for item in queued)]),
         }
+        recording["schema"] = schema_for(recording)  # v1 unless v2 is needed
+        return recording
 
     def report(
         self,
