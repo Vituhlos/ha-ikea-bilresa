@@ -89,6 +89,7 @@ def sweep(
                         "seconds_per_tick": tick,
                         "tie_order": tie,
                         "held": item["held"],
+                        "applicable": item.get("applicable", True),
                         "detail": item["detail"],
                         "white_box": item["white_box"],
                     }
@@ -105,6 +106,8 @@ def sweep(
                     for i in items
                     if not i["held"]
                 ],
+                # an effect oracle that did not apply held vacuously: say how often
+                "not_applicable_runs": sum(1 for i in items if not i["applicable"]),
                 "detail_varies": len(details) > 1,
                 "detail": items[0]["detail"] if len(details) == 1 else None,
                 "white_box": items[0]["white_box"],

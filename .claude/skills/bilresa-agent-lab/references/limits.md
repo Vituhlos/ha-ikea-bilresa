@@ -41,13 +41,24 @@ Name the limits a result depends on whenever you report it.
 - Blocked on purpose: user scripts and sequences, area/device/label targets, any
   service no lab target models. See `tests/lab/agentlab/capabilities.py` or
   `python -m tests.lab.agentlab describe`.
-- The fuzz generator covers one E2490 (node 14) and one E2489 (node 9001), light
+- Fuzz generator v1 covers one E2490 (node 14) and one E2489 (node 9001), light
   targets, brightness bindings with linear/perceptual curves, toggle/none clicks,
-  `multi_press`/`fast` button responses, transitions 0 or 0.5 s. A quiet campaign
-  says nothing about other modes, targets, external state changes or multiple
-  wheels.
-- Invariants are black-box counts plus a few white-box state checks; no
-  general effect oracle on final target values yet.
+  `multi_press`/`fast` button responses, transitions 0 or 0.5 s. Generator v2
+  (`--v2`) covers every mode and target kind, two wheels and two pairs, multi-light
+  bindings and outside changes; it never makes a ramp, a scene, a sequence or a
+  double/triple-press target. `--effects` (v2) takes out acceleration, perceptual
+  curves, fades, echo delays and outside changes, and turns a light's hold toggle
+  into a ramp, so the effect oracles judge more runs.
+- Effect oracles (`oracles.py`) judge final values only under stated
+  preconditions; in plain v2 campaigns most runs are `not_applicable` for
+  `effect_net_movement`, `effect_monotone` and `multi_target_aligned` (acceleration,
+  echo delays, outside changes, several bindings on one target). Read the `judged`
+  counts. Their tolerances are bounds, not exact references, and the linear
+  reference exists only for linear, unaccelerated, unclamped runs.
+- Not judged by any oracle: perceptual and accelerated end values (only bounds,
+  attribution and rate apply), a target moved by several bindings at once, the
+  `fast`/`instant` press paths' parity, scenes and sequences, the light group's
+  wandering reports.
 - `corpus replay` `gone` can mean a fix, or a changed generator, model or
   invariant.
 - The ARM bridge compares only the firmware model, never the integration; it
@@ -59,22 +70,25 @@ Name the limits a result depends on whenever you report it.
 
 ## Targets and modes
 
-<!-- WP-A updates this section when its new targets and modes land. -->
-
-Status of the `lab/al02a` line; check `tests/lab/targets.py`,
-`TARGET_KINDS` in `tests/lab/agentlab/recording.py` and `ALLOWED_SERVICES` in
+Status of `lab/al03` (AL-03 WP-A/WP-B); check `tests/lab/targets.py`,
+`TARGET_KINDS_V2` in `tests/lab/agentlab/recording.py` and `ALLOWED_SERVICES` in
 `tests/lab/service_spy.py` for the current truth.
 
-| Target kind | Lab class | Binding modes it can exercise |
-|---|---|---|
-| `light` | `LightTarget` | `brightness` (brightness and transition only) |
-| `group_light` | `GroupLightTarget` | `brightness` on a light group |
-| `number` | `NumberTarget` | `number` (`number`/`input_number` `set_value`) |
-| `climate` | `ClimateTarget` | `temperature` (`climate.set_temperature`) |
-| `media_player` | `MediaPlayerTarget` | `volume` (`volume_set`; clicks may call `volume_mute`, `media_play_pause`) |
+| Target kind | Lab class | Binding modes | Effect oracles that can judge it |
+|---|---|---|---|
+| `light` | `LightTarget` (`color_modes`, kelvin range, mireds, rgb bytes) | `brightness`, `color_temp`, `color` (also multi-light) | all; hue is never judged for monotonicity |
+| `group_light` | `GroupLightTarget` | `brightness` | range, attribution, rate, parity (never monotone or net: its reports wander) |
+| `cover` | `CoverTarget` (`travel_seconds`) | `cover_position` | all with `travel_seconds` 0; no toggle parity (cover toggle moves it) |
+| `fan` | `FanTarget` (`speed_count`) | `fan_speed` | all; the device grid (100 / speeds) widens the tolerance |
+| `media_player` | `MediaPlayerTarget` (`volume_steps`) | `volume` | all; parity reads its power |
+| `climate` | `ClimateTarget` (`rounds_to_step`) | `temperature` | all; parity reads `hvac_mode` |
+| `number` | `NumberTarget` (`number.*`, `input_number.*`) | `number` | all but parity (no on/off state) |
 
-Integration modes with no lab target yet: `color_temp`, `color`,
-`cover_position`, `fan_speed`. A binding in one of those modes is refused by the
-service spy (recorded as a blocked access), so those paths cannot be explored.
-Toggle/on/off clicks go through `homeassistant.*` and `light.*`; `scene.turn_on`
-is allowed.
+Every scroll mode has a target. Presses go through `homeassistant.*` (and the
+entity's own verbs); `scene.turn_on` is allowed but no lab target is a scene.
+Known integration observations the oracles show (not lab artefacts): a press
+`toggle`/`on`/`off` on a `number`/`input_number`, or `on`/`off` on a cover, is
+accepted by `binding_errors` (`gesture_verbs.py:161-187`) and is a no-op in core
+(`press_supported`); `color_temp` rotation on a light in hs mode restarts from the
+middle of the range (`binding.py:1569-1571`; `effect_net_movement` does not judge
+it: the start is undefined).

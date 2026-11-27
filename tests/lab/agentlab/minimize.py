@@ -131,8 +131,9 @@ class Shrinker:
             entity
             for b in self.best["bindings"]
             for value in b.values()
+            if isinstance(value, str | list)  # v2 bindings also hold numbers
             for entity in ([value] if isinstance(value, str) else value)
-            if isinstance(value, str | list) and isinstance(entity, str)
+            if isinstance(entity, str)
         } | {op["target"] for op in self.best["ops"] if op["op"] == "external_change"}
         for target in [t for t in self.best["targets"] if t["entity_id"] not in wanted]:
             rec = copy.deepcopy(self.best)

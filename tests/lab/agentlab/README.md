@@ -93,9 +93,10 @@ python -m tests.lab.agentlab corpus list | replay
 ```
 
 * `fuzz` builds a valid recording per seed (devices, production bindings, gestures,
-  optionally lab delivery faults) and runs it against `EXTENDED_INVARIANTS`:
+  optionally lab delivery faults) and runs it against `FUZZ_INVARIANTS`:
   notch conservation (total and per channel), stale engine state, completion
-  conservation, hold pairing, no refused service call, no leak, all idle.
+  conservation, hold pairing, no refused service call, no leak, all idle, and the
+  effect oracles (see the last section).
 * `minimize` shrinks a failing recording (ddmin over macro units, setup, rotations,
   time compression); the result still violates the same expectations and replays to
   the same digest.
@@ -108,8 +109,8 @@ python -m tests.lab.agentlab corpus list | replay
 
 A finding without `lab_model_needs` depends only on the firmware models (emulated
 original code) and the production code. Nothing here is a statement about physical
-devices. Known limits: the invariants are black-box counts, not proofs of mechanism,
-and none of them yet measures the *effect* on a target (that is WP-B's effect oracles).
+devices. Known limits: the count invariants are black-box counts, not proofs of
+mechanism; the effect on a target is judged by the effect oracles (last section).
 
 ## Every scroll mode, recording v2, generator v2 (AL-03)
 
@@ -151,3 +152,31 @@ has no verb for becomes `none`), multi-light bindings, per-target echo delays an
 outside changes with dropped or delivered stale echoes. Its seeds come from their own
 namespace (`bilresa-fuzz/2:<seed>`); v1 seeds give the same recordings as before
 (pinned by a hash in `test_agentlab_v2.py`).
+
+## Effect oracles and metamorphic relations (AL-03 WP-B)
+
+`oracles.py` judges where the targets end up, from the lab side only (recording,
+timeline, lab targets), without repeating the binding's arithmetic:
+`effect_in_range`, `effect_monotone`, `effect_net_movement` (a linear reference,
+only for linear, unaccelerated, unclamped, isolated runs), `effect_attribution`,
+`press_supported`, `toggle_parity`, `ramp_stops_on_release`, `call_rate_bounded`,
+`multi_target_aligned`. Each one reports `not_applicable` with a reason when its
+preconditions fail (acceleration, perceptual curve, clamp, rounding grid, echo
+delay or fade, outside change, presses); reports count it (`judged`,
+`not_applicable`, outside the digest) and so does `fuzz` (`judged` per
+expectation). `FUZZ_INVARIANTS` (extended + effect) is what fuzz, minimize and the
+corpus judge by. Rules and the applicability table:
+`.claude/skills/bilresa-agent-lab/references/oracles.md`.
+
+`metamorphic.py` transforms a recording and compares end states: `rename`,
+`shift`, `split`, `mirror`, `tick` (`variants(recording)`, `check(recording)`).
+
+```text
+python -m tests.lab.agentlab fuzz --v2 --seeds 0:300 [--effects] [--metamorphic]
+```
+
+`--effects` (v2) runs the same seeds without what the effect oracles cannot judge
+(acceleration, perceptual curves, fades, echo delays, outside changes) and with a
+light's hold toggle turned into a ramp. `--metamorphic` runs every relation per seed
+(about 9 runs a seed). Every oracle and relation has a test that kills a
+monkeypatched integration function (`tests/lab/test_agentlab_oracles.py`).

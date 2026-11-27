@@ -32,7 +32,7 @@ from custom_components.ikea_bilresa.const import (
 )
 from tests.lab.firmware.contracts import FirmwareProfileError
 
-from .invariants import EXTENDED_INVARIANTS
+from .oracles import FUZZ_INVARIANTS, status
 from .recording import Assumptions, InvalidRecording
 from .session import BudgetExceeded, LabSession, run
 
@@ -53,6 +53,11 @@ class Options:
     # scroll mode, every target kind, several devices, multi-target bindings and
     # outside changes, drawn from its own seed namespace.
     version: int = 1
+    # v2 only: the same seed with what defeats the effect oracles' preconditions
+    # taken out (no acceleration, linear curve, no fade, immediate echoes, still
+    # covers, no outside change) and a light's hold toggle turned into a ramp, so
+    # a campaign also judges final values. Off: v2 seeds are unchanged.
+    effects: bool = False
 
 
 def _faults(rng: random.Random) -> tuple[list[dict[str, Any]], bool]:
@@ -427,7 +432,52 @@ def _generate_v2(seed: int, options: Options) -> dict[str, Any]:
     recording = session.recording()
     recording.pop("end_tick", None)
     recording["fuzz"] = {"seed": seed, "faults": options.faults, "version": 2}
+    if options.effects:
+        _for_effects(recording)
     return recording
+
+
+def _for_effects(recording: dict[str, Any]) -> None:
+    """``Options.effects``: neutralise what the effect oracles cannot judge."""
+    recording["fuzz"]["effects"] = True
+    for target in recording["targets"]:
+        if target["type"] != "group_light":
+            target["echo_delay"] = 0.0
+        if target["type"] == "cover":
+            target["travel_seconds"] = 0.0
+    recording["ops"] = [op for op in recording["ops"] if op["op"] != "external_change"]
+    bindings = []
+    for binding in recording["bindings"]:
+        data = dict(binding)
+        if "channel" in data:
+            data.update(acceleration=0.0, step_curve="linear", transition=0.0)
+            address = {"channel": data["channel"]}
+        else:
+            if data.get("hold_action") == "toggle" and str(
+                data.get("hold_target")
+            ).startswith("light."):
+                data["hold_action"] = "ramp"
+            address = {"endpoint": data["endpoint"]}
+        bindings.append(_valid(data, node_id=data["node_id"], **address))
+    recording["bindings"] = bindings
+
+
+def judge(recording: dict[str, Any]) -> tuple[dict[str, Any] | None, dict[str, str]]:
+    """``evaluate`` plus the status of every expectation (held, violated,
+    not_applicable), so a campaign can say how much it actually judged."""
+    try:
+        report = run(recording, invariants=FUZZ_INVARIANTS)
+    except (InvalidRecording, FirmwareProfileError) as err:
+        return {"kind": "refused", "detail": str(err)}, {}
+    except BudgetExceeded as err:
+        return {"kind": "budget", "detail": str(err)}, {}
+    if report.verdict == "unsettled":
+        return {"kind": "unsettled"}, {}
+    statuses = {e["name"]: status(e) for e in report.expectations}
+    violated = sorted(n for n, s in statuses.items() if s == "violated")
+    if not violated:
+        return None, statuses
+    return {"kind": "violated", "violated": violated, "digest": report.digest}, statuses
 
 
 def evaluate(recording: dict[str, Any]) -> dict[str, Any] | None:
@@ -435,36 +485,53 @@ def evaluate(recording: dict[str, Any]) -> dict[str, Any] | None:
 
     A recording the lab or a firmware model refuses, or one that does not settle, is
     *not* a finding of the integration: it is returned with ``kind`` set so a caller
-    can count it.
+    can count it. It is judged by ``FUZZ_INVARIANTS`` (extended + effect oracles).
     """
-    try:
-        report = run(recording, invariants=EXTENDED_INVARIANTS)
-    except (InvalidRecording, FirmwareProfileError) as err:
-        return {"kind": "refused", "detail": str(err)}
-    except BudgetExceeded as err:
-        return {"kind": "budget", "detail": str(err)}
-    if report.verdict == "unsettled":
-        return {"kind": "unsettled"}
-    violated = sorted(e["name"] for e in report.expectations if not e["held"])
-    if not violated:
-        return None
-    return {"kind": "violated", "violated": violated, "digest": report.digest}
+    return judge(recording)[0]
 
 
-def fuzz(first_seed: int, count: int, options: Options | None = None) -> dict[str, Any]:
-    """Run ``count`` seeds from ``first_seed``; findings are keyed by violated set."""
+def _tally(counts: dict[str, dict[str, Any]], name: str, state: str) -> None:
+    row = counts.setdefault(name, {"held": 0, "violated": 0, "not_applicable": 0})
+    row[state] = row.get(state, 0) + 1  # a metamorphic variant may also be not_run
+
+
+def fuzz(
+    first_seed: int,
+    count: int,
+    options: Options | None = None,
+    *,
+    metamorphic: bool = False,
+) -> dict[str, Any]:
+    """Run ``count`` seeds from ``first_seed``; findings are keyed by violated set.
+
+    ``judged`` counts, per expectation, the runs that held it, violated it, or did
+    not meet its preconditions (``not_applicable``). With ``metamorphic`` every
+    seed is also run through the relations of ``metamorphic.py``, counted alike.
+    """
+    from . import metamorphic as relations  # noqa: PLC0415 (it imports this module)
+
     options = options or Options()
     findings: dict[str, list[int]] = {}
     other = {"refused": 0, "budget": 0, "unsettled": 0}
+    judged: dict[str, dict[str, Any]] = {}
+    related: dict[str, dict[str, Any]] = {}
     for seed in range(first_seed, first_seed + count):
-        result = evaluate(generate(seed, options))
+        recording = generate(seed, options)
+        result, statuses = judge(recording)
+        for name, state in statuses.items():
+            _tally(judged, name, state)
+        if metamorphic and (result is None or result["kind"] == "violated"):
+            for name, outcome in relations.check(recording)["relations"].items():
+                _tally(related, name, outcome["status"])
+                if outcome["status"] == "violated":
+                    related[name].setdefault("seeds", []).append(seed)
         if result is None:
             continue
         if result["kind"] != "violated":
             other[result["kind"]] += 1
             continue
         findings.setdefault("+".join(result["violated"]), []).append(seed)
-    return {
+    out = {
         "schema": SCHEMA,
         "hardware_claim": "none",
         "first_seed": first_seed,
@@ -474,4 +541,8 @@ def fuzz(first_seed: int, count: int, options: Options | None = None) -> dict[st
             k: {"seeds": v, "count": len(v)} for k, v in sorted(findings.items())
         },
         "not_a_finding": other,
+        "judged": dict(sorted(judged.items())),
     }
+    if metamorphic:
+        out["metamorphic"] = dict(sorted(related.items()))
+    return out

@@ -44,6 +44,7 @@ from .invariants import (
     firmware_completed,
     production_notches,
 )
+from .oracles import status
 from .recording import (
     DEVICE_OPS,
     MAX_TICK,
@@ -648,6 +649,15 @@ class LabSession:
             ),
         }
         recording = self.recording()
+        # Outside the digest: how much the run actually judged. not_applicable
+        # counts as held for the verdict and is never a pass in disguise.
+        judged: dict[str, list[str]] = {
+            "held": [],
+            "violated": [],
+            "not_applicable": [],
+        }
+        for item in expectations:
+            judged[status(item)].append(item["name"])
         return Report(
             {
                 "schema": REPORT_SCHEMA,
@@ -671,6 +681,8 @@ class LabSession:
                 "timeline": self.timeline,
                 "summary": summary,
                 "expectations": expectations,
+                "judged": {k: len(v) for k, v in judged.items()},
+                "not_applicable": judged["not_applicable"],
                 "digest": digest_of(self.timeline, summary, expectations),
             }
         )

@@ -250,3 +250,5 @@ EXTENDED_INVARIANTS = (
     "hold_pairing",
     "no_rejected_intent",
 )
+# The effect oracles (``oracles.py``) register themselves in INVARIANTS when
+# imported; ``session`` imports them, so every report can name them.

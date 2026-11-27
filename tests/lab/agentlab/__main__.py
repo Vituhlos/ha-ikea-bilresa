@@ -22,7 +22,9 @@ from .experiments import EXPERIMENTS, run_experiment
 from .fuzz import Options, fuzz, generate
 from .identity import code_identity, device_identities
 from .invariants import DEFAULT_INVARIANTS, INVARIANTS
+from .metamorphic import RELATIONS
 from .minimize import minimize
+from .oracles import EFFECT_INVARIANTS, FUZZ_INVARIANTS
 from .recording import (
     DEFAULT_SECONDS_PER_TICK,
     FAULT_KINDS,
@@ -69,6 +71,11 @@ def describe() -> dict[str, Any]:
             for i in INVARIANTS.values()
         ],
         "default_invariants": list(DEFAULT_INVARIANTS),
+        # Effect oracles judge final target states; each says not_applicable
+        # (with a reason) when its preconditions are not met, never a silent pass.
+        "effect_invariants": list(EFFECT_INVARIANTS),
+        "fuzz_invariants": list(FUZZ_INVARIANTS),
+        "metamorphic_relations": list(RELATIONS),
         "capabilities": CAPABILITIES,
         "exit_codes": EXIT,
     }
@@ -134,8 +141,14 @@ def _tools(args: argparse.Namespace) -> int:
     try:
         if args.command == "fuzz":
             first, _, count = args.seeds.partition(":")
-            options = Options(faults=args.faults, version=2 if args.v2 else 1)
-            result = fuzz(int(first), int(count or 50), options)
+            if args.effects and not args.v2:
+                raise ValueError("--effects needs --v2")
+            options = Options(
+                faults=args.faults, version=2 if args.v2 else 1, effects=args.effects
+            )
+            result = fuzz(
+                int(first), int(count or 50), options, metamorphic=args.metamorphic
+            )
             if args.add_to_corpus:
                 result["stored"] = []
                 for name, item in result["findings"].items():
@@ -230,6 +243,17 @@ def main(argv: list[str] | None = None) -> int:
         "--v2",
         action="store_true",
         help="generator v2: every scroll mode and target kind (own seed namespace)",
+    )
+    fuzzer.add_argument(
+        "--effects",
+        action="store_true",
+        help="v2 seeds without what the effect oracles cannot judge "
+        "(acceleration, perceptual, fades, echo delays, outside changes)",
+    )
+    fuzzer.add_argument(
+        "--metamorphic",
+        action="store_true",
+        help="also run every seed through the metamorphic relations",
     )
     fuzzer.add_argument(
         "--add-to-corpus",

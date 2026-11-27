@@ -15,6 +15,7 @@ from typing import Any
 
 from .fuzz import evaluate
 from .minimize import minimize
+from .oracles import FUZZ_INVARIANTS
 from .recording import canonical, sha256_of
 from .sweep import sweep
 
@@ -52,7 +53,7 @@ def add(
     small = minimize(recording, budget=budget)
     result = evaluate(small)
     assert result and result["kind"] == "violated"
-    swept = sweep(small)
+    swept = sweep(small, invariants=FUZZ_INVARIANTS)  # what the finding was judged by
     entry = {
         "schema": SCHEMA,
         "hardware_claim": "none",
