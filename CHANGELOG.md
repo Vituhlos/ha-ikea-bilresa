@@ -8,6 +8,11 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 ## [Unreleased]
 
 ### Fixed
+- **No false "cannot connect to Matter Server" repair after a reload.** Reloading
+  the integration while the Matter connection was healthy raised that repair 60
+  seconds later, because the instance being unloaded still started its
+  disconnect timer. A real disconnect still raises the repair after the grace
+  period. (Issue #84, pull request #85 by @amodig.)
 - **A range limit of `0` is a real limit.** A `number` or `input_number` that stops
   at 0 (for example -10 to 0), or a thermostat whose `min_temp` or `max_temp` is 0,
   was rotated as if that limit were missing: the maximum 0 became 100 and the
@@ -15,6 +20,14 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
   entity refuses, and one notch down on a thermostat at 1 degree with a minimum of
   0 raised the setpoint to 7. Only a limit that the entity does not report
   falls back to the default now. (Reported in pull request #71.)
+- **A number or thermostat with an unusable range is left alone.** When the
+  entity reports a range with no room in it (minimum equal to or above the
+  maximum, also when one missing limit takes its default, such as a maximum of
+  0 with no minimum) or a limit that is not a finite number, turning the wheel
+  now sends nothing instead of a value the entity refuses, and a value still
+  waiting to be sent is dropped when the range becomes unusable before it goes
+  out. Valid ranges, including a limit of 0, behave as before. (Reported in
+  pull request #71 by @Hinrixx3026.)
 
 ### Changed
 - **Compatibility watch and test setup (repository tooling, no change to the

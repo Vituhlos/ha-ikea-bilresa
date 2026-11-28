@@ -293,6 +293,14 @@ def _bound(value: Any, default: float) -> float:
     return default if number is None else number
 
 
+# The range attributes of the modes that rotate within the entity's own limits,
+# with the default for a limit the entity does not report.
+_VALUE_RANGES = {
+    MODE_TEMPERATURE: ("min_temp", "max_temp", 7.0, 35.0),
+    MODE_NUMBER: ("min", "max", 0.0, 100.0),
+}
+
+
 class LightBinding:
     """Runtime for one GUI-configured wheel channel or button endpoint."""
 
@@ -1658,13 +1666,32 @@ class LightBinding:
             result=result,
         )
 
+    def _value_range(self, state: State, mode: str) -> tuple[float, float] | None:
+        """The entity's min and max for ``mode``, or None when no value fits.
+
+        An empty, reversed or non-finite range has nothing to send.
+        """
+        low_attr, high_attr, low_default, high_default = _VALUE_RANGES[mode]
+        low = _bound(state.attributes.get(low_attr), low_default)
+        high = _bound(state.attributes.get(high_attr), high_default)
+        if math.isfinite(low) and math.isfinite(high) and low < high:
+            return low, high
+        return None
+
+    def _skip_invalid_range(self) -> bool:
+        self._report_activity("skipped", reason="invalid_target_range")
+        self._invalidate_tracking("invalid_target_range")
+        return False
+
     @callback
     def _rotate_temperature(self, notches: int, up: bool) -> bool:
         state = self._target_state()
         if state is None:
             return False
-        min_t = _bound(state.attributes.get("min_temp"), 7.0)
-        max_t = _bound(state.attributes.get("max_temp"), 35.0)
+        limits = self._value_range(state, MODE_TEMPERATURE)
+        if limits is None:
+            return self._skip_invalid_range()
+        min_t, max_t = limits
         temp_step = _as_float(state.attributes.get("target_temp_step")) or 0.5
         tracked = self._resync(
             _as_float(state.attributes.get("temperature")), (min_t + max_t) / 2
@@ -1712,8 +1739,10 @@ class LightBinding:
         state = self._target_state()
         if state is None:
             return False
-        min_n = _bound(state.attributes.get("min"), 0.0)
-        max_n = _bound(state.attributes.get("max"), 100.0)
+        limits = self._value_range(state, MODE_NUMBER)
+        if limits is None:
+            return self._skip_invalid_range()
+        min_n, max_n = limits
         num_step = _as_float(state.attributes.get("step")) or 1.0
         current = _as_float(state.state)
         tracked = self._resync(current, (min_n + max_n) / 2)
@@ -2253,6 +2282,12 @@ class LightBinding:
         self._pending_command = None
         if pending is None:
             return
+        # The range may have become invalid while the value waited.
+        if self._mode in _VALUE_RANGES:
+            state = self._target_state()
+            if state is not None and self._value_range(state, self._mode) is None:
+                self._skip_invalid_range()
+                return
         self._last_command_at = time.monotonic()
         self._dispatch_call(*pending)
 
