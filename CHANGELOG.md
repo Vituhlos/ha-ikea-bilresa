@@ -8,6 +8,11 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 ## [Unreleased]
 
 ### Fixed
+- **No false "cannot connect to Matter Server" repair after a reload.** Reloading
+  the integration while the Matter connection was healthy raised that repair 60
+  seconds later, because the instance being unloaded still started its
+  disconnect timer. A real disconnect still raises the repair after the grace
+  period. (Issue #84, pull request #85 by @amodig.)
 - **A range limit of `0` is a real limit.** A `number` or `input_number` that stops
   at 0 (for example -10 to 0), or a thermostat whose `min_temp` or `max_temp` is 0,
   was rotated as if that limit were missing: the maximum 0 became 100 and the
