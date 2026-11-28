@@ -20,6 +20,14 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
   entity refuses, and one notch down on a thermostat at 1 degree with a minimum of
   0 raised the setpoint to 7. Only a limit that the entity does not report
   falls back to the default now. (Reported in pull request #71.)
+- **A number or thermostat with an unusable range is left alone.** When the
+  entity reports a range with no room in it (minimum equal to or above the
+  maximum, also when one missing limit takes its default, such as a maximum of
+  0 with no minimum) or a limit that is not a finite number, turning the wheel
+  now sends nothing instead of a value the entity refuses, and a value still
+  waiting to be sent is dropped when the range becomes unusable before it goes
+  out. Valid ranges, including a limit of 0, behave as before. (Reported in
+  pull request #71 by @Hinrixx3026.)
 
 ### Changed
 - **Compatibility watch and test setup (repository tooling, no change to the
