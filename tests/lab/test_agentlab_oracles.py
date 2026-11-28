@@ -21,6 +21,7 @@ from tests.lab.agentlab import metamorphic
 from tests.lab.agentlab.fuzz import Options, fuzz, generate
 from tests.lab.agentlab.oracles import EFFECT_INVARIANTS, FUZZ_INVARIANTS, status
 from tests.lab.agentlab.session import LabSession
+from tests.lab.catalog import covers
 
 Build = Callable[[LabSession], None]
 
@@ -200,6 +201,46 @@ def test_net_movement_does_not_judge_what_is_not_linear(build: Build, why: str) 
     _not_applicable(_outcome(build, "effect_net_movement"), why)
 
 
+@covers(
+    "conf:mode",
+    "mode:color_temp",
+    "mode:color",
+    "mode:cover_position",
+    "mode:fan_speed",
+)
+@pytest.mark.parametrize(
+    ("kind", "state", "mode"),
+    [
+        (
+            "light",
+            {"color_modes": ["color_temp"], "color_temp_kelvin": 4000},
+            "color_temp",
+        ),
+        ("light", {"color_modes": ["hs"], "hs_color": [100.0, 80.0]}, "color"),
+        ("cover", {"position": 50}, "cover_position"),
+        ("fan", {"percentage": 50}, "fan_speed"),
+    ],
+    ids=["color_temp", "color", "cover_position", "fan_speed"],
+)
+def test_the_other_scroll_modes_move_their_target_by_the_linear_reference(
+    kind: str, state: dict[str, Any], mode: str
+) -> None:
+    """Three notches up through the production binding land where the linear
+    reference of ``effect_net_movement`` says, and the value moved."""
+
+    def build(session: LabSession) -> None:
+        wheel = session.add_e2490("wheel", 14)
+        session.add_target(kind, f"{kind}.t", **state)
+        session.add_binding(_wheel_binding(f"{kind}.t", mode))
+        wheel.rotate(0, 3, at=3)
+
+    outcome = _outcome(build, "effect_net_movement")
+    _held(outcome)
+    (row,) = outcome["detail"]["judged"]
+    assert row["net_notches"] == 3 and row["final"] == row["expected"]
+    assert row["final"] != row["start"], row
+
+
 def test_net_movement_kills_a_doubled_step(monkeypatch) -> None:
     double_step(monkeypatch)
     _killed(_outcome(number_wheel(), "effect_net_movement"))
@@ -266,6 +307,7 @@ def test_press_supported_shows_the_known_switch_verbs_on_a_number() -> None:
 # -- toggle_parity -----------------------------------------------------------------
 
 
+@covers("response:multi_press")
 def test_toggle_parity_holds_not_applicable_and_kills(monkeypatch) -> None:
     _held(_outcome(pair_clicks(), "toggle_parity"))
     _not_applicable(_outcome(pair_clicks(response="fast"), "toggle_parity"), "fast")

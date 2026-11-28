@@ -17,7 +17,7 @@ A feature id is ``<kind>:<value>``:
 kind      source in production
 ========  ==========================================================
 conf      every ``CONF_*`` setting key of a binding (``const``)
-mode      the rotation modes (``const.MODE_TARGET_DOMAINS``)
+mode      the rotation modes offered (``const.MODES``)
 hold      the hold actions (``const.HOLD_ACTIONS``)
 ramp      the ramp directions (``const.RAMP_DIRECTIONS``)
 curve     the brightness step curves (``const.STEP_CURVES``)
@@ -25,10 +25,16 @@ response  how soon a single press acts (``const.BUTTON_RESPONSES``)
 gesture   the event types a channel reports (``const.WHEEL_EVENT_TYPES``)
 verb      ``<domain>.<verb>``, what a press can do to a kind of entity
           (``gesture_verbs.VERBS``, without the legacy ones)
+press     a press action that is not a verb (``const.CLICK_ACTIONS``:
+          ``run``, ``none``)
 ========  ==========================================================
 
 "Covered" means a test states and checks the behaviour of that feature, through
-the production objects. It is evidence of logic, not of hardware: the lab never
+the production objects. For a setting, use a value other than its default: a
+test that only uses the default cannot tell a setting that is read from one that
+is ignored. Only functions pytest collects (named
+``test*`` in a ``test_*.py`` or ``*_test.py`` file anywhere under ``tests/lab``)
+count. It is evidence of logic, not of hardware: the lab never
 proves what a real device sends.
 """
 
@@ -36,7 +42,6 @@ from __future__ import annotations
 
 import ast
 from collections.abc import Callable
-import fnmatch
 from pathlib import Path
 from typing import TypeVar
 
@@ -72,8 +77,8 @@ def features() -> dict[str, str]:
     for name, value in vars(const).items():
         if name.startswith("CONF_") and isinstance(value, str):
             add("conf", value, f"const.{name}")
-    for mode in const.MODE_TARGET_DOMAINS:
-        add("mode", mode, "const.MODE_TARGET_DOMAINS")
+    for mode in const.MODES:
+        add("mode", mode, "const.MODES")
     for action in const.HOLD_ACTIONS:
         add("hold", action, "const.HOLD_ACTIONS")
     for direction in const.RAMP_DIRECTIONS:
@@ -88,17 +93,24 @@ def features() -> dict[str, str]:
         for verb in verbs:
             if (domain, verb) not in gesture_verbs._LEGACY:
                 add("verb", f"{domain}.{verb}", "gesture_verbs.VERBS")
+    for action in const.CLICK_ACTIONS:
+        if action not in gesture_verbs.ALL_VERBS:
+            add("press", action, "const.CLICK_ACTIONS")
     return found
 
 
 def declared(directory: Path = LAB_DIR) -> dict[str, list[str]]:
     """Feature id -> the tests that name it, read from the lab's source files."""
     named: dict[str, list[str]] = {}
-    for path in sorted(directory.glob("test_*.py")):
+    paths = {*directory.rglob("test_*.py"), *directory.rglob("*_test.py")}
+    for path in sorted(paths):
         tree = ast.parse(path.read_text(encoding="utf-8"))
+        where = path.relative_to(directory).as_posix()
         for node in ast.walk(tree):
-            if not isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
-                continue
+            if not isinstance(
+                node, ast.FunctionDef | ast.AsyncFunctionDef
+            ) or not node.name.startswith("test"):
+                continue  # a helper or fixture is not collected, so it proves nothing
             for decorator in node.decorator_list:
                 if not (
                     isinstance(decorator, ast.Call)
@@ -111,7 +123,7 @@ def declared(directory: Path = LAB_DIR) -> dict[str, list[str]]:
                         argument.value, str
                     ):
                         named.setdefault(argument.value, []).append(
-                            f"{path.name}::{node.name}"
+                            f"{where}::{node.name}"
                         )
     return named
 
@@ -124,30 +136,31 @@ def problems(
     """What is wrong with the lab's coverage of ``available``; empty when sound.
 
     ``named`` is what the tests declare (``declared``) and ``gaps`` the ledger of
-    known, reasoned gaps (pattern -> reason, ``fnmatch`` style).
+    known, reasoned gaps (feature id -> reason). A ledger key is one exact id: a
+    pattern would accept every new feature it happens to match.
     """
     wrong: list[str] = []
-    uncovered = sorted(set(available) - set(named))
+    uncovered = set(available) - set(named)
 
     for feature in sorted(set(named) - set(available)):
         wrong.append(
             f"{feature}: named by {named[feature]} but production has no such feature"
         )
 
-    allowed = [pattern for pattern in gaps if pattern]
-    for feature in uncovered:
-        if not any(fnmatch.fnmatchcase(feature, pattern) for pattern in allowed):
-            wrong.append(
-                f"{feature}: offered by {available[feature]} and neither covered"
-                " by a lab test nor on the ledger of known gaps"
-            )
+    for feature in sorted(uncovered - set(gaps)):
+        wrong.append(
+            f"{feature}: offered by {available[feature]} and neither covered"
+            " by a lab test nor on the ledger of known gaps"
+        )
 
-    for pattern, reason in gaps.items():
+    for gap, reason in gaps.items():
         if not reason.strip():
-            wrong.append(f"gap {pattern!r}: a gap needs a reason")
-        if not any(fnmatch.fnmatchcase(feature, pattern) for feature in uncovered):
+            wrong.append(f"gap {gap!r}: a gap needs a reason")
+        if any(char in gap for char in "*?["):
+            wrong.append(f"gap {gap!r}: list feature ids one by one, not patterns")
+        elif gap not in uncovered:
             wrong.append(
-                f"gap {pattern!r}: nothing it matches is uncovered any more;"
+                f"gap {gap!r}: it is not an uncovered feature any more;"
                 " remove it from the ledger"
             )
     return wrong

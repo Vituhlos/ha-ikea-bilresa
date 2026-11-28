@@ -62,7 +62,6 @@ def _setup(lab, light: LightTarget, **binding: Any) -> Wire:
     "conf:channel",
     "conf:target",
     "conf:step",
-    "conf:step_curve",
     "curve:linear",
 )
 def test_b01_a_light_that_is_off_starts_at_the_first_step(lab) -> None:
@@ -74,6 +73,19 @@ def test_b01_a_light_that_is_off_starts_at_the_first_step(lab) -> None:
         (0.0, "turn_on", {"brightness": 8, "transition": 0.0}, "accepted")
     ]
     assert lab.registry.target("light.lab").value() == 8
+
+
+@covers("conf:step_curve")
+def test_b01_the_configured_step_curve_is_the_one_used(lab) -> None:
+    """The same notch from the same level lands elsewhere with ``perceptual``
+    than with the default ``linear`` (128 + 7.65 -> 136), so the setting is read.
+    The perceptual values themselves are not judged here (``curve:perceptual``)."""
+    wire = _setup(
+        lab, LightTarget("light.lab", brightness=128), step_curve="perceptual"
+    )
+    _notch(lab, wire, 0.0, UP1)
+
+    assert lab.registry.target("light.lab").value() not in (128, 136)
 
 
 @covers("conf:min_brightness")
@@ -236,7 +248,33 @@ def test_mutation_a_device_that_reports_a_fade_at_once_fails_the_fade_test(lab) 
 # -- buttons ----------------------------------------------------------------
 
 
-@covers("conf:click_action", "conf:click_target", "gesture:press", "verb:light.toggle")
+@covers("conf:click_action", "conf:click_target", "verb:light.off")
+def test_e2490_a_press_does_the_configured_action_to_the_configured_target(
+    lab,
+) -> None:
+    """Not the defaults: ``off`` (default ``toggle``) on another light than the
+    binding's own target (the fallback). Only the click target changes."""
+    lab.add_target(LightTarget("light.lab", on=True, brightness=120))
+    lab.add_target(LightTarget("light.other", on=True, brightness=90))
+    lab.load(e2490_node(NODE))
+    lab.setup_bindings(
+        {
+            "node_id": NODE,
+            "channel": 1,
+            "target": "light.lab",
+            "mode": "brightness",
+            "click_action": "off",
+            "click_target": "light.other",
+        }
+    )
+    lab.play([(0.0, event) for event in Wire(NODE).click(BTN1, 1)])
+    lab.play([(2.0, event) for event in Wire(NODE).click(BTN1, 1)])  # off stays off
+
+    assert lab.registry.target("light.other").value() == 0
+    assert lab.registry.target("light.lab").value() == 120
+
+
+@covers("gesture:press", "verb:light.toggle")
 def test_e2490_single_press_toggles_the_target_once(lab) -> None:
     lab.add_target(LightTarget("light.lab", on=True, brightness=120))
     lab.load(e2490_node(NODE))

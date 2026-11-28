@@ -13,10 +13,22 @@ from pathlib import Path
 
 import pytest
 
+from custom_components.ikea_bilresa import const
+
 from .catalog import covers, declared, features, problems
 from .coverage_gaps import GAPS
 
-KINDS = {"conf", "mode", "hold", "ramp", "curve", "response", "gesture", "verb"}
+KINDS = {
+    "conf",
+    "mode",
+    "hold",
+    "ramp",
+    "curve",
+    "response",
+    "gesture",
+    "verb",
+    "press",
+}
 
 
 def test_every_feature_is_covered_or_a_reasoned_gap() -> None:
@@ -45,7 +57,7 @@ def test_covers_needs_a_feature() -> None:
 
 
 def test_mutation_a_new_feature_without_a_test_or_a_reason_is_caught() -> None:
-    world = {**features(), "mode:teleport": "const.MODE_TARGET_DOMAINS"}
+    world = {**features(), "mode:teleport": "const.MODES"}
 
     wrong = problems(world, declared(), GAPS)
 
@@ -55,11 +67,11 @@ def test_mutation_a_new_feature_without_a_test_or_a_reason_is_caught() -> None:
 
 
 def test_mutation_a_gap_that_has_been_covered_is_caught() -> None:
-    named = {**declared(), "mode:color": ["test_x.py::test_colour"]}
+    named = {**declared(), "curve:perceptual": ["test_x.py::test_curve"]}
 
     wrong = problems(features(), named, GAPS)
 
-    assert any("'mode:color'" in line and "remove it" in line for line in wrong)
+    assert any("'curve:perceptual'" in line and "remove it" in line for line in wrong)
 
 
 def test_mutation_a_test_that_names_a_missing_feature_is_caught() -> None:
@@ -71,7 +83,7 @@ def test_mutation_a_test_that_names_a_missing_feature_is_caught() -> None:
 
 
 def test_mutation_a_gap_without_a_reason_is_caught() -> None:
-    gaps = {**GAPS, "mode:color": "  "}
+    gaps = {**GAPS, "curve:perceptual": "  "}
 
     assert any(
         "needs a reason" in line for line in problems(features(), declared(), gaps)
@@ -93,3 +105,38 @@ def test_mutation_a_removed_feature_leaves_its_test_unmatched(tmp_path: Path) ->
         "mode:gone": ["test_one.py::test_a"],
     }
     assert any("mode:gone" in line for line in problems(features(), named, GAPS))
+
+
+def test_only_collected_tests_count_wherever_they_are(tmp_path: Path) -> None:
+    (tmp_path / "sub").mkdir()
+    (tmp_path / "sub" / "one_test.py").write_text(
+        "from tests.lab.catalog import covers\n\n"
+        '@covers("mode:brightness")\n'
+        "def helper():\n    pass\n\n"
+        '@covers("mode:volume")\n'
+        "def test_b():\n    pass\n",
+        encoding="utf-8",
+    )
+
+    assert declared(tmp_path) == {"mode:volume": ["sub/one_test.py::test_b"]}
+
+
+def test_every_offered_mode_has_target_domains() -> None:
+    assert set(const.MODES) == set(const.MODE_TARGET_DOMAINS)
+    assert {f"mode:{m}" for m in const.MODES} <= set(features())
+
+
+def test_the_press_actions_that_are_not_verbs_are_features() -> None:
+    assert {"press:run", "press:none"} <= set(features())
+
+
+def test_mutation_a_pattern_on_the_ledger_is_caught() -> None:
+    gaps = {**GAPS, "verb:light.*": "a pattern would accept light.flash unseen"}
+    world = {**features(), "verb:light.flash": "gesture_verbs.VERBS"}
+
+    wrong = problems(world, declared(), gaps)
+
+    assert any("one by one" in line for line in wrong)
+    assert any(
+        "verb:light.flash" in line and "neither covered" in line for line in wrong
+    )
