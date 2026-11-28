@@ -39,11 +39,12 @@ Use these steps around the numbered workflows below.
    with their denominator, the corpus result (`same`/`changed`/`gone`), the check
    result, the evidence class, `hardware_claim: none`, and the open hardware question.
 
-**Exit codes** (full list in the lab README): `fuzz` fails only on a `new` finding and
-`experiment run` only on an outcome that is not the recorded one, so a red exit code
-means something changed. `--strict` fails on every finding or refuted prediction.
-A `known` finding can still hide a new cause with the same violated set: minimize and
-compare signatures before calling it the stored one.
+**Exit codes** (full list in the lab README): `fuzz` fails when a seed differs from
+the campaign's baseline (`new`, `changed`, `gone`) and `experiment run` only on an
+outcome that is not the recorded one, so a red exit code means something changed.
+`--strict` fails on every finding or refuted prediction. A campaign with no baseline
+file knows nothing; `--update-baseline` accepts a run, and its diff is reviewed in
+the commit like any other expectation change.
 
 **Other versions:** the lab needs the development line's constants and cannot run the
 stable `0.6.x` code; `lab_diff` then stops with exit 3 (`lab_unavailable`, with the

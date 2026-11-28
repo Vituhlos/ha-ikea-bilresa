@@ -55,9 +55,8 @@ Exit codes: 0 expectations held, 1 violated, 2 invalid input (including a refusa
 a firmware model), 3 a safety guard fired, 4 internal error, 5 tick budget exhausted,
 6 the run did not settle (no verdict is drawn from it). `experiment run` gives 1 only
 when an outcome differs from the recorded one (`as_recorded`: a refuted prediction
-carries its `note`); `fuzz` gives 1 only for a finding marked `new` (its violated set
-is in no corpus entry; `known` otherwise). `--strict` on either gives 1 for any
-refuted prediction or any finding.
+carries its `note`); `fuzz` gives 1 when the run differs from its campaign's baseline
+(see below). `--strict` on either gives 1 for any refuted prediction or any finding.
 
 `rotate(direction=1, ...)` is "down" (dims a light), 0 is "up". A recording carries
 `end_tick`, so a replay stops exactly where the recorded run stopped.
@@ -99,6 +98,7 @@ python -m tests.lab.agentlab fuzz --seeds 0:200 --out fuzz.json
 python -m tests.lab.agentlab fuzz --seeds 0:200 --faults
 python -m tests.lab.agentlab fuzz --seeds 0:200 --add-to-corpus
 python -m tests.lab.agentlab fuzz --seeds 0:200 --strict
+python -m tests.lab.agentlab fuzz --seeds 0:200 --update-baseline
 python -m tests.lab.agentlab minimize recording.json --out minimal.json
 python -m tests.lab.agentlab corpus list
 python -m tests.lab.agentlab corpus replay
@@ -118,6 +118,14 @@ python -m tests.lab.agentlab corpus replay
   depends on). A repro that only needs "events are lost while the link is down" is
   true by the lab's construction and is not stored. `corpus replay` reports
   `same | changed | gone`; a test pins that every stored repro still replays.
+* The baseline (`baselines/`, one file per campaign: every option and the exact seed
+  range) lists every violating seed with its violated set and a digest of the
+  violation details. `fuzz` reports each seed that is `new`, `changed` (same or other
+  set, other details) or `gone`, with the current details of up to ten of them; a
+  finding is `known` only when all its seeds are unchanged, and a campaign without a
+  baseline knows nothing. Accept an intended change with `--update-baseline` and
+  review the file's diff in the commit. The corpus does not mark findings known: a
+  different defect can violate the same set (`test_a_new_defect_behind_a_known_violated_set_is_reported`).
 * Compare any recording with the ORIGINAL firmware emulation: see `ARM.md`.
 
 A finding without `lab_model_needs` depends only on the firmware models (emulated

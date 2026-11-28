@@ -3,7 +3,9 @@
 ``add`` fuzzes nothing; it takes a recording that violates an invariant, minimizes it,
 classifies it and stores it under a stable signature. ``replay`` re-runs every stored
 finding and says whether it still violates the same expectations (a fixed defect shows
-as ``gone``; a changed result as ``changed``). Everything here is a simulation result:
+as ``gone``; a changed result as ``changed``). Whether a fuzz finding is known is
+decided by the campaign's baseline (``compare``), never by the corpus: a different
+defect can violate the same set. Everything here is a simulation result:
 ``hardware_claim`` is ``none``.
 """
 
@@ -13,7 +15,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-from .fuzz import evaluate
+from .fuzz import Options, evaluate, generate
 from .minimize import minimize
 from .oracles import FUZZ_INVARIANTS
 from .recording import canonical, sha256_of
@@ -21,6 +23,11 @@ from .sweep import sweep
 
 DIR = Path(__file__).parent / "corpus"
 SCHEMA = "bilresa-lab-corpus-entry/1"
+# Per fuzz campaign (options + seed range): every violating seed, its violated set and
+# a digest of the violation details. Written only by `fuzz --update-baseline`.
+BASELINES = Path(__file__).parent / "baselines"
+BASELINE_SCHEMA = "bilresa-lab-fuzz-baseline/1"
+DETAILS = 10
 
 
 def _lab_faults(recording: dict[str, Any]) -> list[str]:
@@ -91,18 +98,61 @@ def load(directory: Path = DIR) -> list[dict[str, Any]]:
     ]
 
 
-def mark_known(
-    findings: dict[str, dict[str, Any]], directory: Path = DIR
-) -> dict[str, dict[str, Any]]:
-    """Mark each fuzz finding (keyed by violated set) ``known`` or ``new``.
+def baseline_path(result: dict[str, Any], directory: Path) -> Path:
+    """One file per campaign: every option and the exact seed range are in the name's
+    hash, so a different campaign never reads another one's baseline."""
+    campaign = {k: result[k] for k in ("options", "first_seed", "count")}
+    opts = result["options"]
+    flags = "".join(f"-{k}" for k in ("faults", "effects") if opts[k])
+    name = f"v{opts['version']}{flags}-{result['first_seed']}-{result['count']}"
+    return directory / f"{name}-{sha256_of(canonical(campaign))[:8]}.json"
 
-    shortcut: matched by the violated set, the signature's leading part; the full
-    signature needs the minimized recording, which fuzz does not make per seed.
+
+def update_baseline(result: dict[str, Any], directory: Path | None = None) -> Path:
+    directory = directory or BASELINES  # read at call time, so a test can redirect it
+    path = baseline_path(result, directory)
+    directory.mkdir(parents=True, exist_ok=True)
+    data = {
+        "schema": BASELINE_SCHEMA,
+        "hardware_claim": "none",
+        **{k: result[k] for k in ("options", "first_seed", "count", "violations")},
+    }
+    path.write_text(json.dumps(data, indent=1, sort_keys=True) + "\n", "utf-8")
+    return path
+
+
+def compare(result: dict[str, Any], directory: Path | None = None) -> dict[str, Any]:
+    """Compare every violating seed of a fuzz result with its campaign's baseline.
+
+    A seed is ``new`` when the baseline does not have it, ``changed`` when its
+    violated set or the digest of the violation details differs, ``gone`` when the
+    baseline has it and the run does not. A finding (violated set) is ``known`` only
+    when every one of its seeds is in the baseline unchanged; no baseline knows
+    nothing. The diff carries the current details of up to ``DETAILS`` seeds.
     """
-    stored = {"+".join(e["violated"]) for e in load(directory)}
-    for name, item in findings.items():
-        item["status"] = "known" if name in stored else "new"
-    return findings
+    path = baseline_path(result, directory or BASELINES)
+    was = json.loads(path.read_text("utf-8"))["violations"] if path.exists() else {}
+    now = result["violations"]
+    diff: dict[str, Any] = {
+        "file": path.name if path.exists() else None,
+        "new": {s: dict(v) for s, v in now.items() if s not in was},
+        "changed": {
+            s: {"was": was[s], "now": dict(v)}
+            for s, v in now.items()
+            if s in was and was[s] != v
+        },
+        "gone": {s: v for s, v in was.items() if s not in now},
+    }
+    options = Options(**result["options"])
+    for seed in [*diff["new"], *diff["changed"]][:DETAILS]:  # bounded re-runs
+        entry = diff["new"].get(seed) or diff["changed"][seed]["now"]
+        entry["details"] = evaluate(generate(int(seed), options))["details"]
+    for item in result["findings"].values():
+        same = all(was.get(str(s)) == now[str(s)] for s in item["seeds"])
+        item["status"] = "known" if same else "new"
+    diff["differs"] = bool(diff["new"] or diff["changed"] or diff["gone"])
+    result["baseline"] = diff
+    return diff
 
 
 def replay(directory: Path = DIR) -> list[dict[str, Any]]:

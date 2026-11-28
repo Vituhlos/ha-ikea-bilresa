@@ -7,6 +7,8 @@ from pathlib import Path
 
 import pytest
 
+from custom_components.ikea_bilresa import engine as engine_module
+from custom_components.ikea_bilresa.engine import GestureEngine
 from tests.lab.agentlab import __main__ as cli
 from tests.lab.agentlab import corpus
 from tests.lab.agentlab.experiments import EXPERIMENTS
@@ -107,20 +109,73 @@ def test_every_stored_finding_still_replays_the_same() -> None:
     assert all(r["state"] == "same" for r in rows), rows
 
 
-def test_a_finding_the_corpus_knows_does_not_fail_the_cli_unless_strict(
-    tmp_path: Path, capsys
+def _fuzz_cli(capsys, *args: str) -> tuple[int, dict]:
+    code = cli.main(["fuzz", "--seeds", "18:2", *args])
+    return code, json.loads(capsys.readouterr().out)
+
+
+def test_a_run_equal_to_its_baseline_passes_unless_strict(
+    tmp_path: Path, monkeypatch, capsys
 ) -> None:
-    # v1 seed 18 violates no_stale_engine_state, a stored corpus finding
-    assert cli.main(["fuzz", "--seeds", "18:1"]) == 0
-    found = json.loads(capsys.readouterr().out)["findings"]
-    assert found["no_stale_engine_state"]["status"] == "known"
-    assert cli.main(["fuzz", "--seeds", "18:1", "--strict"]) == 1
-    capsys.readouterr()
-    marked = corpus.mark_known({"x": {}, "no_stale_engine_state": {}}, tmp_path)
-    assert {k: v["status"] for k, v in marked.items()} == {
-        "x": "new",
-        "no_stale_engine_state": "new",  # an empty corpus knows nothing
+    monkeypatch.setattr(corpus, "BASELINES", tmp_path)
+    # no baseline for the campaign: nothing is known, whatever the corpus holds
+    code, out = _fuzz_cli(capsys)
+    assert code == 1
+    assert out["findings"]["no_stale_engine_state"]["status"] == "new"
+    assert out["baseline"]["file"] is None and list(out["baseline"]["new"]) == ["18"]
+    assert _fuzz_cli(capsys, "--update-baseline")[0] == 0
+    code, out = _fuzz_cli(capsys)
+    assert code == 0 and out["findings"]["no_stale_engine_state"]["status"] == "known"
+    assert _fuzz_cli(capsys, "--strict")[0] == 1
+
+
+def test_a_new_defect_behind_a_known_violated_set_is_reported(
+    tmp_path: Path, monkeypatch, capsys
+) -> None:
+    """The masking case: matching findings by violated set alone called this known.
+
+    Seed 18 already violates no_stale_engine_state (a corpus finding). An injected,
+    different defect (counts never cleared at a completion) violates the same set on
+    seed 18 and on seed 19, which was clean.
+    """
+    monkeypatch.setattr(corpus, "BASELINES", tmp_path)
+    assert _fuzz_cli(capsys, "--update-baseline")[0] == 0
+    engine = GestureEngine._rotate
+
+    def leaves_counts(self, wheel, decoded, role):
+        action = engine(self, wheel, decoded, role)
+        if decoded["event_type"] == engine_module._COMPLETE:
+            self._counts[(wheel.node_id, decoded["endpoint_id"])] = 99
+        return action
+
+    monkeypatch.setattr(GestureEngine, "_rotate", leaves_counts)
+    code, out = _fuzz_cli(capsys)
+    assert code == 1
+    assert out["findings"]["no_stale_engine_state"]["status"] == "new"
+    diff = out["baseline"]
+    assert list(diff["new"]) == ["19"] and list(diff["changed"]) == ["18"]
+    changed = diff["changed"]["18"]
+    assert changed["was"]["violated"] == changed["now"]["violated"]
+    assert changed["now"]["details"]["no_stale_engine_state"]["counts"]
+
+
+def test_every_option_and_seed_range_has_its_own_baseline(tmp_path: Path) -> None:
+    def result(first: int = 0, **options) -> dict:
+        opts = {**Options().__dict__, **options}
+        return {"options": opts, "first_seed": first, "count": 5}
+
+    paths = {
+        corpus.baseline_path(r, tmp_path)
+        for r in (
+            result(),
+            result(1),
+            result(faults=True),
+            result(version=2),
+            result(version=2, effects=True),
+            result(version=2, extras=False),
+        )
     }
+    assert len(paths) == 6
 
 
 @pytest.mark.slow

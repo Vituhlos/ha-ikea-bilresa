@@ -137,7 +137,7 @@ def _experiment(args: argparse.Namespace) -> int:
 
 
 def _tools(args: argparse.Namespace) -> int:
-    """fuzz / minimize / corpus: exit 0 no new finding (none at all with
+    """fuzz / minimize / corpus: exit 0 run equals its baseline (no finding at all with
     ``--strict``) or all stored findings same, 1 otherwise, 2 invalid input,
     3 safety, 4 internal, 5 budget."""
     try:
@@ -151,7 +151,9 @@ def _tools(args: argparse.Namespace) -> int:
             result = fuzz(
                 int(first), int(count or 50), options, metamorphic=args.metamorphic
             )
-            corpus_module.mark_known(result["findings"])
+            if args.update_baseline:
+                corpus_module.update_baseline(result)
+            corpus_module.compare(result)
             if args.add_to_corpus:
                 result["stored"] = []
                 for name, item in result["findings"].items():
@@ -164,12 +166,10 @@ def _tools(args: argparse.Namespace) -> int:
                         }
                     )
             _emit(json.dumps(result, indent=1), args.out)
-            counted = [
-                f
-                for f in result["findings"].values()
-                if args.strict or f["status"] == "new"
-            ]
-            return EXIT["violated"] if counted else EXIT["held"]
+            failed = (
+                result["findings"] if args.strict else result["baseline"]["differs"]
+            )
+            return EXIT["violated"] if failed else EXIT["held"]
         if args.command == "minimize":
             small = minimize(
                 json.loads(Path(args.recording).read_text(encoding="utf-8")),
@@ -276,7 +276,12 @@ def main(argv: list[str] | None = None) -> int:
     fuzzer.add_argument(
         "--strict",
         action="store_true",
-        help="exit 1 on every finding, not only on one the corpus does not know",
+        help="exit 1 on every finding, not only on a difference from the baseline",
+    )
+    fuzzer.add_argument(
+        "--update-baseline",
+        action="store_true",
+        help="accept this run as the campaign's baseline (review the diff first)",
     )
     fuzzer.add_argument("--out", help="write the result here instead of stdout")
     shrink = commands.add_parser("minimize", help="shrink a failing recording")

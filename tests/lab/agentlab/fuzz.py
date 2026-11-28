@@ -33,7 +33,7 @@ from custom_components.ikea_bilresa.const import (
 from tests.lab.firmware.contracts import FirmwareProfileError
 
 from .oracles import FUZZ_INVARIANTS, status
-from .recording import Assumptions, InvalidRecording, schema_for
+from .recording import Assumptions, InvalidRecording, schema_for, sha256_of
 from .session import BudgetExceeded, LabSession, run
 
 SCHEMA = "bilresa-lab-finding/1"
@@ -588,7 +588,16 @@ def judge(recording: dict[str, Any]) -> tuple[dict[str, Any] | None, dict[str, s
     violated = sorted(n for n, s in statuses.items() if s == "violated")
     if not violated:
         return None, statuses
-    return {"kind": "violated", "violated": violated, "digest": report.digest}, statuses
+    details = {e["name"]: e.get("detail") for e in report.expectations}
+    details = {n: details[n] for n in violated}
+    return {
+        "kind": "violated",
+        "violated": violated,
+        "digest": report.digest,
+        # what was wrong, not the whole run: the fuzz baseline compares this
+        "detail": sha256_of(details)[:16],
+        "details": details,
+    }, statuses
 
 
 def evaluate(recording: dict[str, Any]) -> dict[str, Any] | None:
@@ -626,6 +635,7 @@ def fuzz(
     other = {"refused": 0, "budget": 0, "unsettled": 0}
     judged: dict[str, dict[str, Any]] = {}
     related: dict[str, dict[str, Any]] = {}
+    violations: dict[str, dict[str, Any]] = {}
     for seed in range(first_seed, first_seed + count):
         recording = generate(seed, options)
         result, statuses = judge(recording)
@@ -642,6 +652,10 @@ def fuzz(
             other[result["kind"]] += 1
             continue
         findings.setdefault("+".join(result["violated"]), []).append(seed)
+        violations[str(seed)] = {
+            "violated": result["violated"],
+            "detail": result["detail"],
+        }
     out = {
         "schema": SCHEMA,
         "hardware_claim": "none",
@@ -651,6 +665,7 @@ def fuzz(
         "findings": {
             k: {"seeds": v, "count": len(v)} for k, v in sorted(findings.items())
         },
+        "violations": violations,  # per violating seed, what the baseline compares
         "not_a_finding": other,
         "judged": dict(sorted(judged.items())),
     }
