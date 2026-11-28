@@ -251,5 +251,5 @@ are unchanged and still pass.
 ### Regenerate
 
 ```powershell
-python tests/lab/firmware/extract_set1.py <research>/heldout-lab
+python tests/lab/firmware/extract_set1.py <arm-lab>
 ```

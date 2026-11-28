@@ -5,7 +5,7 @@ scenarios of the original-firmware emulation harness and compares the lab's
 firmware model (`tests/lab/firmware`, models v2) with that harness's logs. The
 module is pure: it runs no emulation and touches no file. The harness, the
 firmware images and the sandbox live outside the repository, in the held-out lab
-(`BILRESA-RESEARCH/heldout-lab`), with a host-side orchestrator there.
+(the folder named by `BILRESA_ARM_LAB`), with a host-side orchestrator there.
 
 ## API
 
@@ -27,10 +27,10 @@ non-integer tick raises `arm_bridge.Unsupported` ("UNSUPPORTED: ...").
 Host side (repository Python, one sandbox run at a time):
 
 ```text
-python <heldout-lab>/arm_compare.py recording.json [--name NAME]
+python <arm-lab>/arm_compare.py recording.json [--name NAME]
 ```
 
-It writes the scenarios to `heldout-lab/arm_runs/NAME/`, runs
+It writes the scenarios to `<arm-lab>/arm_runs/NAME/`, runs
 `tools_ro/run_exp.py` once per model through `sb.py` with a fresh write folder
 `out/arm_NAME-<model>`, and prints one JSON verdict per device. `BILRESA_REPO`
 names the repository checkout it imports the bridge from.

@@ -1,6 +1,6 @@
 """Copy the observable fields of held-out set 1 and the confirmatory experiments.
 
-    python tests/lab/firmware/extract_set1.py <research>/heldout-lab
+    python tests/lab/firmware/extract_set1.py <arm-lab>
 
 Held-out set 1 was a blind test of the phase-4/5 models; after it was scored it
 became training data, together with the experiments that explained its
