@@ -22,14 +22,14 @@ or device. Every result is a simulation: `hardware_claim` is `none`, always.
 
 ## Start
 
-1. Repository root: `git rev-parse --show-toplevel`. Run everything from there with
-   the project's virtual environment (`.venv` of this checkout or of the main
-   checkout, listed by `git worktree list`; it needs Home Assistant installed).
-   Check with `python -c "import homeassistant"`. On Windows pytest also needs
-   `-p bilresa_windows_local` (installed in that environment).
-2. Read `tests/lab/agentlab/README.md` and run
-   `python -m tests.lab.agentlab describe` (schemas, assumptions, invariants,
-   what the lab reaches and what it never reaches).
+1. Environment: run everything from the repository root
+   (`git rev-parse --show-toplevel`) with a virtual environment set up as in
+   `docs/DEVELOPMENT.md` ("Gate B"; on Windows "Running the suite on Windows"):
+   `requirements-test.txt` brings Home Assistant and its test helpers. Check with
+   `python -c "import homeassistant"`; if it fails, set that up first and say so.
+2. Read `tests/lab/agentlab/README.md`, the reference for every command, option,
+   schema and exit code, and run `python -m tests.lab.agentlab describe`
+   (assumptions, invariants, what the lab reaches and what it never reaches).
 3. Optionally read `PROJECT_STATUS.md` for open findings and branch state. Skip it
    when the task asks for an independent view; the lab works without it.
 
@@ -60,7 +60,8 @@ root cause, candidate fix, regression check, independent review, PR evidence).
    after the run; record what happened next to it.
 2. Pick the cheapest workflow in [references/workflows.md](references/workflows.md):
    experiment, recorded session, fuzz -> minimize -> corpus, sweep, version diff,
-   ARM comparison.
+   ARM comparison. For a question about where entities end up, the default is
+   `fuzz --v2 --effects` and reading the `judged` counts first.
 3. Make every finding minimal and replayable (a recording file or a corpus entry)
    and **sweep** it. `violated_in_grid` means "violated under every tick length and
    tie order tried", nothing more.

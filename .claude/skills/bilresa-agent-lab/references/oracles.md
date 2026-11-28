@@ -3,7 +3,7 @@
 An oracle decides whether a run is wrong. A weak oracle hides defects; a wrong
 one invents them. The count invariants (notches, completions, hold pairs) say
 nothing about where a target ends up; the **effect oracles** below
-(`tests/lab/agentlab/oracles.py`, AL-03 WP-B) and the **metamorphic relations**
+(`tests/lab/agentlab/oracles.py`) and the **metamorphic relations**
 (`tests/lab/agentlab/metamorphic.py`) do.
 
 ## Effect oracles and when they apply

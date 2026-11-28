@@ -50,15 +50,14 @@ Name the limits a result depends on whenever you report it.
   targets, brightness bindings with linear/perceptual curves, toggle/none clicks,
   `multi_press`/`fast` button responses, transitions 0 or 0.5 s. Generator v2
   (`--v2`) covers every mode and target kind, two wheels and two pairs, multi-light
-  bindings and outside changes, and (extras, WP-F) attribute reports, targets
+  bindings and outside changes, and (its extras) attribute reports, targets
   dropping out and coming back, hold ramps on lights and, with faults, malformed
   counts; it never makes a scene, a sequence or a double/triple-press target.
   `--effects` (v2) takes out acceleration, perceptual curves, fades, echo delays,
   outside changes and drop-outs, and turns a light's hold toggle into a ramp, so
   the effect oracles judge more runs.
-- **Agent Lab v1 is frozen (AL-03 WP-F).** Measured strength and what it still
-  does not judge: `docs/AGENT_LAB_COVERAGE_MUTATION.md` (mutation score per
-  module, the remaining survivors by reason). Diagnostics counters and the
+- **Measured strength:** `docs/AGENT_LAB_COVERAGE_MUTATION.md` (coverage and
+  mutation score, headline numbers). Diagnostics counters and the
   activity feed are in every report but only `tools/lab_mutate.py` compares them;
   no invariant judges them. `no_stale_engine_state` judges press starts but not a
   binding's fast-press flag (it expires after 2 s by design, every run ends with a
@@ -84,7 +83,7 @@ Name the limits a result depends on whenever you report it.
 
 ## Targets and modes
 
-Status of `lab/al03` (AL-03 WP-A/WP-B); check `tests/lab/targets.py`,
+Check `tests/lab/targets.py`,
 `TARGET_KINDS_V2` in `tests/lab/agentlab/recording.py` and `ALLOWED_SERVICES` in
 `tests/lab/service_spy.py` for the current truth.
 
@@ -102,7 +101,7 @@ Every scroll mode has a target. Presses go through `homeassistant.*` (and the
 entity's own verbs); `scene.turn_on` is allowed but no lab target is a scene.
 Known integration observations the oracles show (not lab artefacts): a press
 `toggle`/`on`/`off` on a `number`/`input_number`, or `on`/`off` on a cover, is
-accepted by `binding_errors` (`gesture_verbs.py:161-187`) and is a no-op in core
+accepted by `binding_errors` (`gesture_verbs.verb_for`) and is a no-op in core
 (`press_supported`); `color_temp` rotation on a light in hs mode restarts from the
-middle of the range (`binding.py:1569-1571`; `effect_net_movement` does not judge
+middle of the range (`LightBinding._rotate_color_temp`; `effect_net_movement` does not judge
 it: the start is undefined).

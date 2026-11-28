@@ -42,10 +42,13 @@ with LabSession(id="my-run") as lab:
 
 ```text
 python -m tests.lab.agentlab describe
-python -m tests.lab.agentlab run recording.json [--out report.json] [--tick 1/1000] [--tie timer-first]
-python -m tests.lab.agentlab sweep recording.json
+python -m tests.lab.agentlab run recording.json --out report.json
+python -m tests.lab.agentlab run recording.json --tick 1/1000 --tie timer-first
+python -m tests.lab.agentlab sweep recording.json --out sweep.json
 python -m tests.lab.agentlab experiment list
-python -m tests.lab.agentlab experiment run <id|all>
+python -m tests.lab.agentlab experiment run reconnect_lost_events
+python -m tests.lab.agentlab experiment run all --out experiments.json
+python -m tests.lab.agentlab experiment run all --strict
 ```
 
 Exit codes: 0 expectations held, 1 violated, 2 invalid input (including a refusal by
@@ -89,12 +92,16 @@ a run that triggered a refusal must acknowledge it or its close fails. One sessi
 a time per process; sessions one after another are independent (400 in a row give one
 digest, `test_harness_hardening.py`).
 
-## Fuzz, minimize, corpus (AL-02a)
+## Fuzz, minimize, corpus
 
 ```text
-python -m tests.lab.agentlab fuzz --seeds 0:200 [--faults] [--add-to-corpus]
+python -m tests.lab.agentlab fuzz --seeds 0:200 --out fuzz.json
+python -m tests.lab.agentlab fuzz --seeds 0:200 --faults
+python -m tests.lab.agentlab fuzz --seeds 0:200 --add-to-corpus
+python -m tests.lab.agentlab fuzz --seeds 0:200 --strict
 python -m tests.lab.agentlab minimize recording.json --out minimal.json
-python -m tests.lab.agentlab corpus list | replay
+python -m tests.lab.agentlab corpus list
+python -m tests.lab.agentlab corpus replay
 ```
 
 * `fuzz` builds a valid recording per seed (devices, production bindings, gestures,
@@ -118,7 +125,7 @@ original code) and the production code. Nothing here is a statement about physic
 devices. Known limits: the count invariants are black-box counts, not proofs of
 mechanism; the effect on a target is judged by the effect oracles (last section).
 
-## Every scroll mode, recording v2, generator v2 (AL-03)
+## Every scroll mode, recording v2, generator v2
 
 Targets (`tests/lab/targets.py`; kinds for `add_target`): `light` (`color_modes`
 brightness | color_temp | hs | rgb, `min_kelvin`/`max_kelvin`, `kelvin_in_mireds`,
@@ -137,11 +144,11 @@ range, mireds, fan speeds, volume steps, a step grid) is an option.
 are marked `SIMPLIFICATION` in the docstrings (a fade is one report; cover travel
 is one half-way report; a light turned on without brightness goes to 255).
 
-`python
+```python
 lab.add_target("cover", "cover.blind", position=50, travel_seconds=4.0, echo_delay=0.2)
 lab.external_change("cover.blind", {"position": 10}, at=3000, stale_echoes="deliver")
 lab.attribute("wheel", "1/59/1", 0, at=6000)   # Switch.CurrentPosition report
-`
+```
 
 **Recording `bilresa-lab-run/2`** adds the `cover` and `fan` kinds, the target
 options above, `{"op": "external_change", "target", "state": {...},
@@ -160,7 +167,7 @@ outside changes with dropped or delivered stale echoes. Its seeds come from thei
 namespace (`bilresa-fuzz/2:<seed>`); v1 seeds give the same recordings as before
 (pinned by a hash in `test_agentlab_v2.py`).
 
-**v2 extras (AL-03 WP-F, `Options.extras`, on by default)** come from a stream of
+**v2 extras (`Options.extras`, on by default)** come from a stream of
 their own, so the gestures, targets and outside changes of a seed stay what they
 were without them: `Switch.CurrentPosition` reports (`ep/59/1`; pressed, then
 released, around some E2489 presses, and released before a gesture), a
@@ -179,7 +186,7 @@ Every report has `diagnostics` (outside the digest): the coordinator's counters
 `connection_count`) and the binding activity feed. `tools/lab_mutate.py` compares
 them; nothing else judges them.
 
-## Effect oracles and metamorphic relations (AL-03 WP-B)
+## Effect oracles and metamorphic relations
 
 `oracles.py` judges where the targets end up, from the lab side only (recording,
 timeline, lab targets), without repeating the binding's arithmetic:
@@ -198,7 +205,8 @@ corpus judge by. Rules and the applicability table:
 `shift`, `split`, `mirror`, `tick` (`variants(recording)`, `check(recording)`).
 
 ```text
-python -m tests.lab.agentlab fuzz --v2 --seeds 0:300 [--effects] [--metamorphic]
+python -m tests.lab.agentlab fuzz --v2 --effects --seeds 0:300
+python -m tests.lab.agentlab fuzz --v2 --seeds 0:300 --metamorphic
 ```
 
 `--effects` (v2) runs the same seeds without what the effect oracles cannot judge
@@ -206,3 +214,31 @@ python -m tests.lab.agentlab fuzz --v2 --seeds 0:300 [--effects] [--metamorphic]
 light's hold toggle turned into a ramp. `--metamorphic` runs every relation per seed
 (about 9 runs a seed). Every oracle and relation has a test that kills a
 monkeypatched integration function (`tests/lab/test_agentlab_oracles.py`).
+
+For a question about where targets end up, `fuzz --v2 --effects` is the default:
+read `judged` per oracle first; an oracle that was never applicable proved nothing.
+
+## Comparing two versions: `tools/lab_diff.py`
+
+```text
+python tools/lab_diff.py --a main --b . --corpus --seeds 0:200 --out diff.json
+python tools/lab_diff.py --a HEAD --b . --lab invoker --corpus --seeds 0:100
+python tools/lab_diff.py --a HEAD --b ../scratch-copy --corpus --seeds 0:200 --minimize
+python tools/lab_diff.py --a HEAD --b . --recordings repros
+```
+
+* `--a` / `--b`: a checkout directory or any git ref (exported with `git archive` to
+  a temporary directory, removed afterwards); each side runs in its own process.
+* `--lab auto` (default) uses each side's own lab, `--lab invoker` this checkout's lab
+  for both (rules out the lab when `labs_differ` is true).
+* `--recordings DIR` reads `bilresa-lab-run/1` and `/2` recordings, reports and corpus
+  entries.
+* Output: identical/differing counts; per differing recording the first layer
+  (`error`, `decoded`, `service_intent`, `target_state`, `final_states`, `verdict`,
+  `expectations`) and tick, notch totals per channel and intents A/B; every side
+  error with its kind and text (console: the first 10; report:
+  `side_error_details`). `--minimize` shrinks the smallest differing recording while
+  A and B still differ first in the same layer. Floats are compared to 3 decimals.
+* Exit codes: 0 no difference, 1 differences, 2 invalid input, 3 a side cannot run
+  the lab at all (`lab_unavailable` with the import error, for example the stable
+  line without the constants the lab imports), 4 internal error.

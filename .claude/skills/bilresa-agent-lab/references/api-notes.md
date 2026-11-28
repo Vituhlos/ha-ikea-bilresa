@@ -20,6 +20,6 @@
 * Fuzz generators cap rotations well below the batch cap: silence from fuzz does not
   cover limit values. Write a targeted recording for every boundary a change touches.
 * `python -m pytest tests/lab` takes several minutes and catches regressions that the
-  unit tests outside `tests/lab` miss.
+  unit tests outside `tests/lab` miss; `-m "not slow"` halves it (run all before a PR).
 * Firmware timing facts (hold at 35 passes, stages at 100 and 150, click window) are
   in `tests/lab/firmware/README.md`; stages 6 to 10 publish nothing on Matter.

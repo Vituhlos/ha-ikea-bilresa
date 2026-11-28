@@ -4,7 +4,8 @@
 * every relative link and every repository path it names exists;
 * every command it shows parses with the real argument parser (nothing runs);
 * every Python snippet compiles;
-* no absolute machine path, and no location of the external lab, is written down.
+* no absolute machine path, location of the external lab, work-package name or
+  line number is written down.
 """
 
 from __future__ import annotations
@@ -30,6 +31,8 @@ FILES = [
     SKILL / "SKILL.md",
     *sorted((SKILL / "references").glob("*.md")),
     ROOT / "docs" / "AGENT_LAB.md",
+    ROOT / "tests" / "lab" / "agentlab" / "README.md",  # the command reference
+    ROOT / "docs" / "AGENT_LAB_COVERAGE_MUTATION.md",
 ]
 FENCE = re.compile(r"^```(\w*)\n(.*?)^```", re.MULTILINE | re.DOTALL)
 LINK = re.compile(r"\]\(([^)\s]+)\)")
@@ -95,6 +98,9 @@ def test_no_absolute_machine_path_or_external_location(path: Path) -> None:
     assert not re.search(r"(?<![\w$.])/(?:Users|home|mnt|tmp)/", text)
     assert "BILRESA-RESEARCH" not in text
     assert "heldout-lab" not in text
+    # permanent docs: no work-package names, branch names or line numbers that rot
+    assert not re.search(r"\bAL-0\d|\bWP-[A-Z]\b|lab/al0\d", text)
+    assert not re.search(r"\.py:\d+", text)
 
 
 def test_every_lab_command_parses(monkeypatch, tmp_path) -> None:
