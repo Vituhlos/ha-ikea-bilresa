@@ -172,3 +172,11 @@ def test_scores_count_lab_and_unit_tests_side_by_side() -> None:
     assert score["lab_score"] == 0.4 and score["lab_score_reached"] == 0.5
     assert score["unit_score"] == 0.6
     assert (score["unit_only"], score["lab_only"], score["neither"]) == (2, 1, 1)
+
+
+def test_the_check_set_holds_fault_effect_and_metamorphic_seeds() -> None:
+    plan = {"corpus": False, "experiments": False, "v1": (0, 1), "v1f": (2, 2)}
+    plan |= {"v2e": (0, 1), "meta": (5, 1)}
+    names = lab_mutate.check_names(plan, ROOT)
+    assert names == ["v1:0", "v1f:2", "v1f:3", "v2e:0", "meta:5"]
+    assert lab_mutate.FUZZ_KINDS["v2f"] == {"version": 2, "faults": True}

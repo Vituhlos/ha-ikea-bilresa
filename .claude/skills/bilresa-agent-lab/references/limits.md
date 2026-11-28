@@ -10,8 +10,10 @@ Name the limits a result depends on whenever you report it.
 - **Delivery model assumed:** events arrive one by one, in order, with latency 0,
   no batching, no replay after a resubscribe, no `event_number` deduplication.
   Faults (`drop`, `duplicate`, `delay`, `outage`) are injected by the lab; no
-  device has been seen to do them. While the link is down events are lost, not
-  queued: true by the lab's construction.
+  device has been seen to do them. `malformed` (v2) rewrites a multi-press count
+  to 0, -1, 300 or leaves it out: a model of a corrupt event, not a firmware path.
+  While the link is down events are lost, not queued: true by the lab's
+  construction.
 - **Tie order** of an input and a timer on one tick is a policy (`input-first` by
   default); most runs never exercise it.
 - **Synchronous task queue and fake timers:** coroutines are driven step by step;
@@ -36,8 +38,11 @@ Name the limits a result depends on whenever you report it.
 ## Reach
 
 - Never reached: event entities and device triggers, the Matter source layers
-  (events enter at `coordinator._on_event`), `Switch.CurrentPosition` attribute
-  reports, the panel API, the config flow.
+  (events enter at `coordinator._on_event`), the panel API, the config flow, per-
+  wheel settings (disabled channels, dial step), node removal, re-setup of
+  bindings. `Switch.CurrentPosition` reports (`ep/59/1`) are generated but the
+  integration follows `59/0` (`known_issues.SUSPECTED_CURRENT_POSITION`), so
+  `GestureEngine.observe_position` is never called by a faithful report.
 - Blocked on purpose: user scripts and sequences, area/device/label targets, any
   service no lab target models. See `tests/lab/agentlab/capabilities.py` or
   `python -m tests.lab.agentlab describe`.
@@ -45,10 +50,19 @@ Name the limits a result depends on whenever you report it.
   targets, brightness bindings with linear/perceptual curves, toggle/none clicks,
   `multi_press`/`fast` button responses, transitions 0 or 0.5 s. Generator v2
   (`--v2`) covers every mode and target kind, two wheels and two pairs, multi-light
-  bindings and outside changes; it never makes a ramp, a scene, a sequence or a
-  double/triple-press target. `--effects` (v2) takes out acceleration, perceptual
-  curves, fades, echo delays and outside changes, and turns a light's hold toggle
-  into a ramp, so the effect oracles judge more runs.
+  bindings and outside changes, and (extras, WP-F) attribute reports, targets
+  dropping out and coming back, hold ramps on lights and, with faults, malformed
+  counts; it never makes a scene, a sequence or a double/triple-press target.
+  `--effects` (v2) takes out acceleration, perceptual curves, fades, echo delays,
+  outside changes and drop-outs, and turns a light's hold toggle into a ramp, so
+  the effect oracles judge more runs.
+- **Agent Lab v1 is frozen (AL-03 WP-F).** Measured strength and what it still
+  does not judge: `docs/AGENT_LAB_COVERAGE_MUTATION.md` (mutation score per
+  module, the remaining survivors by reason). Diagnostics counters and the
+  activity feed are in every report but only `tools/lab_mutate.py` compares them;
+  no invariant judges them. `no_stale_engine_state` judges press starts but not a
+  binding's fast-press flag (it expires after 2 s by design, every run ends with a
+  longer tail).
 - Effect oracles (`oracles.py`) judge final values only under stated
   preconditions; in plain v2 campaigns most runs are `not_applicable` for
   `effect_net_movement`, `effect_monotone` and `multi_target_aligned` (acceleration,

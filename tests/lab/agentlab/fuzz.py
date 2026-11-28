@@ -33,7 +33,7 @@ from custom_components.ikea_bilresa.const import (
 from tests.lab.firmware.contracts import FirmwareProfileError
 
 from .oracles import FUZZ_INVARIANTS, status
-from .recording import Assumptions, InvalidRecording
+from .recording import Assumptions, InvalidRecording, schema_for
 from .session import BudgetExceeded, LabSession, run
 
 SCHEMA = "bilresa-lab-finding/1"
@@ -58,6 +58,10 @@ class Options:
     # covers, no outside change) and a light's hold toggle turned into a ramp, so
     # a campaign also judges final values. Off: v2 seeds are unchanged.
     effects: bool = False
+    # v2 only (AL-03 WP-F): attribute reports, targets dropping out and coming
+    # back, hold ramps and, with faults, malformed counts. Drawn from a stream of
+    # their own, so the rest of a v2 recording is what it was without them.
+    extras: bool = True
 
 
 def _faults(rng: random.Random) -> tuple[list[dict[str, Any]], bool]:
@@ -432,9 +436,112 @@ def _generate_v2(seed: int, options: Options) -> dict[str, Any]:
     recording = session.recording()
     recording.pop("end_tick", None)
     recording["fuzz"] = {"seed": seed, "faults": options.faults, "version": 2}
+    if options.extras:
+        _extras(recording, seed, options.faults)
     if options.effects:
         _for_effects(recording)
     return recording
+
+
+# Switch.CurrentPosition is attribute 1. The integration follows attribute 0
+# (known_issues.SUSPECTED_CURRENT_POSITION), so these reports reach only its
+# "irrelevant" path, which is what a real device would cause today.
+SWITCH_POSITION = "{}/59/1"
+BATTERY = "0/47/12"  # PowerSource.BatPercentRemaining: an attribute the hint ignores
+E2489_ENDPOINT = {"ep1": 1, "ep2": 2}
+# Lab MODEL of a corrupt event: counts no known firmware path sends (0 is the
+# Matter 1.6 overflow sentinel; -1 and 300 do not fit a uint8; None leaves it out).
+MALFORMED_COUNTS = (0, -1, 300, None)
+
+
+def _extras(recording: dict[str, Any], seed: int, faults: bool) -> None:
+    """``Options.extras``: what reaches the attribute hint, the availability paths,
+    the hold ramp and (with faults) the count validation. Ops only ever join; the
+    base recording's ops, targets and gestures stay as they were."""
+    rng = random.Random(f"{V2_NAMESPACE}/extras:{seed}")
+    ops = recording["ops"]
+    models = {d["name"]: d["model"] for d in recording["devices"]}
+    added: list[dict[str, Any]] = []
+    presses: dict[str, dict[str, Any]] = {}
+    for op in ops:
+        group = str(op.get("group", ""))
+        if op["op"] != "button" or models[op["device"]] != "E2489":
+            continue
+        if op["pressed"]:
+            presses[group] = op
+            continue
+        start = presses.pop(group, None)
+        if start is None or rng.random() >= 0.3:
+            continue
+        # A real switch reports pressed, then released; the report travels apart
+        # from the events, so it may land before or after ShortRelease.
+        path = SWITCH_POSITION.format(E2489_ENDPOINT[op["line"]])
+        up = start["at"] + rng.choice((1, 10, 30))
+        if up < op["at"]:
+            added.append(_attr(start["device"], path, 1, up))
+        added.append(_attr(op["device"], path, 0, op["at"] + rng.choice((0, 5, 40))))
+    for name, model in models.items():
+        if rng.random() < 0.3:
+            starts = [op["at"] for op in ops if op.get("device") == name] or [3]
+            at = max(rng.choice(starts) - 1, 0)  # the device is idle: released
+            endpoint = rng.choice((1, 2) if model == "E2489" else range(1, 10))
+            added.append(_attr(name, SWITCH_POSITION.format(endpoint), 0, at))
+        if rng.random() < 0.2:
+            added.append(
+                _attr(name, BATTERY, rng.randint(0, 200), rng.randint(3, 3000))
+            )
+        if rng.random() < 0.2:  # a subscription priming report: NumberOfPositions
+            added.append(_attr(name, "1/59/0", 2, rng.randint(3, 3000)))
+    entities = [t["entity_id"] for t in recording["targets"]]
+    if entities and rng.random() < 0.35:
+        horizon = max([op["at"] for op in ops] or [3]) + 600
+        entity, gone = rng.choice(entities), rng.randint(3, horizon)
+        added.append(_availability(entity, False, gone))
+        if rng.random() < 0.8:  # sometimes it stays away
+            added.append(
+                _availability(entity, True, gone + rng.choice((300, 1500, 4000)))
+            )
+    recording["ops"] = sorted([*ops, *added], key=lambda op: op["at"])
+    recording["bindings"] = [_maybe_ramp(rng, b) for b in recording["bindings"]]
+    if faults and rng.random() < 0.5:
+        recording["assumptions"]["faults"].append(
+            {
+                "kind": "malformed",
+                "event": rng.choice(("multi_press_ongoing", "multi_press_complete")),
+                "count": rng.choice(MALFORMED_COUNTS),
+                "nth": rng.randint(1, 3),
+            }
+        )
+    recording["schema"] = schema_for(recording)
+
+
+def _attr(device: str, path: str, value: int, at: int) -> dict[str, Any]:
+    return {"at": at, "op": "attribute", "device": device, "path": path, "value": value}
+
+
+def _availability(entity: str, available: bool, at: int) -> dict[str, Any]:
+    return {"at": at, "op": "availability", "target": entity, "available": available}
+
+
+def _maybe_ramp(rng: random.Random, binding: dict[str, Any]) -> dict[str, Any]:
+    """Sometimes a hold that ramps a light (on a pair, or the wheel's centre)."""
+    if rng.random() >= 0.35:
+        return binding
+    data = dict(binding)
+    if "channel" in data:
+        target = data.get("target")
+        if data.get("mode") != MODE_BRIGHTNESS or not isinstance(target, str):
+            return binding
+        data["hold_action"] = "ramp"
+        address = {"channel": data["channel"]}
+    else:
+        target = data.get("click_target")
+        if not str(target).startswith("light."):
+            return binding
+        data.update(hold_action="ramp", hold_target=target)
+        address = {"endpoint": data["endpoint"]}
+    normalized, errors = validate_binding_data(data, node_id=data["node_id"], **address)
+    return binding if errors or normalized is None else normalized
 
 
 def _for_effects(recording: dict[str, Any]) -> None:
@@ -445,7 +552,11 @@ def _for_effects(recording: dict[str, Any]) -> None:
             target["echo_delay"] = 0.0
         if target["type"] == "cover":
             target["travel_seconds"] = 0.0
-    recording["ops"] = [op for op in recording["ops"] if op["op"] != "external_change"]
+    recording["ops"] = [
+        op
+        for op in recording["ops"]
+        if op["op"] not in ("external_change", "availability")
+    ]
     bindings = []
     for binding in recording["bindings"]:
         data = dict(binding)

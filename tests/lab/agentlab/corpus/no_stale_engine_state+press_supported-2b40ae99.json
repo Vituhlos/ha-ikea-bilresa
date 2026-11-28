@@ -1,11 +1,12 @@
 {
  "schema": "bilresa-lab-corpus-entry/1",
  "hardware_claim": "none",
- "signature": "press_supported-65819870",
+ "signature": "no_stale_engine_state+press_supported-2b40ae99",
  "violated": [
+  "no_stale_engine_state",
   "press_supported"
  ],
- "digest": "7fe6ec92e580e2853f4d791d84c88b0158ba281e0694296cb1ef0c35a5c48df6",
+ "digest": "efc58484db207b07e197cede606b8cf5166366b20fbcbc2d9eb829b968c2cbc6",
  "needs_lab_fault": false,
  "lab_model_needs": [],
  "ops": 4,
@@ -13,7 +14,7 @@
   "tie_order_exercised": false,
   "classification": {
    "notch_conservation": "held_everywhere",
-   "no_stale_engine_state": "held_everywhere",
+   "no_stale_engine_state": "violated_in_grid",
    "no_leak": "held_everywhere",
    "all_idle": "held_everywhere",
    "notch_conservation_by_channel": "held_everywhere",

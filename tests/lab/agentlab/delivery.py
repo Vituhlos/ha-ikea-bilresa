@@ -70,6 +70,19 @@ def _apply(fault: dict[str, Any], plans: list[Planned]) -> list[Planned]:
     kind, ticks = fault["kind"], fault.get("ticks", 0)
     if kind == "drop":
         return []
+    if kind == "malformed":  # a lab model: no device is known to send this
+        for plan in plans:
+            data = plan.message["data"]
+            key = (
+                "currentNumberOfPressesCounted"
+                if "newPosition" in data
+                else "totalNumberOfPressesCounted"
+            )
+            data.pop(key, None)
+            if fault["count"] is not None:
+                data[key] = fault["count"]
+            plan.notes.append(f"malformed count {fault['count']}")
+        return plans
     if kind == "delay":
         for plan in plans:
             plan.tick += ticks

@@ -35,10 +35,12 @@ TIE_ORDERS = ("input-first", "timer-first")
 
 DEVICE_OPS = {"ab", "button"}
 WORLD_OPS = {"transport"}
-V2_OPS = {"external_change", "attribute"}
+V2_OPS = {"external_change", "attribute", "availability"}
 STALE_ECHOES = ("drop", "deliver")
 TRANSPORT_KINDS = {"connected", "disconnected", "nodes", "shutdown"}
-FAULT_KINDS = {"duplicate", "drop", "delay", "outage"}
+# "malformed" is a lab MODEL of a corrupt or out-of-spec event (a count of 0, a
+# negative or oversized count, a missing count); no device is known to send one.
+FAULT_KINDS = {"duplicate", "drop", "delay", "outage", "malformed"}
 MODELS = {"E2489", "E2490"}
 # A run is simulated tick by tick inside the firmware model, so a recording cannot
 # ask for an unbounded time: ten minutes at 1/1024 s per tick.
@@ -74,7 +76,18 @@ EVENT_NAMES = {
     "multi_press_ongoing",
     "multi_press_complete",
 }
-FAULT_KEYS = {"kind", "device", "event", "endpoint", "nth", "ticks", "from", "to"}
+FAULT_KEYS = {
+    "kind",
+    "device",
+    "event",
+    "endpoint",
+    "nth",
+    "ticks",
+    "from",
+    "to",
+    "count",
+}
+COUNTED_EVENTS = {"multi_press_ongoing", "multi_press_complete"}
 E2489_LINES = {"ep1", "ep2"}
 E2490_LINES = {"center", "group"}
 
@@ -129,6 +142,17 @@ class Assumptions:
                         f"an outage needs integer from <= to: {fault!r}"
                     )
                 continue
+            if fault["kind"] == "malformed" and (
+                fault.get("event") not in COUNTED_EVENTS
+                or "count" not in fault
+                or not (fault["count"] is None or type(fault["count"]) is int)
+            ):
+                raise InvalidRecording(
+                    "a malformed fault rewrites the count (an integer, or null to "
+                    f"leave it out) of a multi_press_* event: {fault!r}"
+                )
+            if "count" in fault and fault["kind"] != "malformed":
+                raise InvalidRecording(f"only a malformed fault has a count: {fault!r}")
             nth = fault.get("nth", 1)
             if type(nth) is not int or nth < 1:
                 raise InvalidRecording(
@@ -182,6 +206,9 @@ def sha256_of(data: Any) -> str:
 
 def needs_v2(recording: dict[str, Any]) -> bool:
     """Whether the recording uses anything only ``bilresa-lab-run/2`` can hold."""
+    faults = recording.get("assumptions", {}).get("faults", [])
+    if any(f.get("kind") == "malformed" for f in faults if isinstance(f, dict)):
+        return True
     for target in recording.get("targets", []):
         allowed = V1_TARGET_FIELDS.get(target.get("type"))
         if allowed is None or set(target) - {"type", "entity_id"} - allowed:
@@ -274,6 +301,16 @@ def validate(recording: dict[str, Any]) -> dict[str, Any]:
                 raise InvalidRecording(
                     "external_change needs a known target, a non-empty state "
                     f"and stale_echoes drop/deliver: {op!r}"
+                )
+        elif kind == "availability":
+            if (
+                op.get("target") not in entities
+                or type(op.get("available")) is not bool
+                or set(op) - {"at", "op", "target", "available"}
+            ):
+                raise InvalidRecording(
+                    "availability needs a known target and available true/false: "
+                    f"{op!r}"
                 )
         elif kind == "attribute":
             value = op.get("value")

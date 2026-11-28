@@ -63,6 +63,7 @@ error, 5 tick budget exhausted, 6 the run did not settle (no verdict is drawn fr
 | tie order of events on one tick | input-first | the choice of the emulation host |
 | latency | 0 ticks | assumed |
 | faults: `drop`, `duplicate`, `delay`, `outage` | none | injected by the lab; no device has been seen to do them |
+| fault `malformed` (v2): a multi-press count rewritten to 0, -1, 300 or left out | none | a lab MODEL of a corrupt event; no firmware path is known to send one |
 | every node is linked to a device registry entry | yes | lab assumption |
 | `tick_basis` | assumed | the only value accepted; nothing is calibrated |
 
@@ -94,7 +95,8 @@ python -m tests.lab.agentlab corpus list | replay
 
 * `fuzz` builds a valid recording per seed (devices, production bindings, gestures,
   optionally lab delivery faults) and runs it against `FUZZ_INVARIANTS`:
-  notch conservation (total and per channel), stale engine state, completion
+  notch conservation (total and per channel), stale engine state (preview credit,
+  counts, press starts), completion
   conservation, hold pairing, no refused service call, no leak, all idle, and the
   effect oracles (see the last section).
 * `minimize` shrinks a failing recording (ddmin over macro units, setup, rotations,
@@ -140,7 +142,8 @@ lab.attribute("wheel", "1/59/1", 0, at=6000)   # Switch.CurrentPosition report
 **Recording `bilresa-lab-run/2`** adds the `cover` and `fan` kinds, the target
 options above, `{"op": "external_change", "target", "state": {...},
 "stale_echoes": "drop"|"deliver"}` and `{"op": "attribute", "device", "path":
-"ep/cluster/attr", "value"}`. A recording is written as v1 whenever it uses none
+"ep/cluster/attr", "value"}`, `{"op": "availability", "target", "available"}` and
+the `malformed` fault. A recording is written as v1 whenever it uses none
 of that, so every v1 recording, digest and corpus entry is unchanged; both are read,
 and a v1 recording with v2 content is refused. World ops act at their tick's time.
 
@@ -152,6 +155,25 @@ has no verb for becomes `none`), multi-light bindings, per-target echo delays an
 outside changes with dropped or delivered stale echoes. Its seeds come from their own
 namespace (`bilresa-fuzz/2:<seed>`); v1 seeds give the same recordings as before
 (pinned by a hash in `test_agentlab_v2.py`).
+
+**v2 extras (AL-03 WP-F, `Options.extras`, on by default)** come from a stream of
+their own, so the gestures, targets and outside changes of a seed stay what they
+were without them: `Switch.CurrentPosition` reports (`ep/59/1`; pressed, then
+released, around some E2489 presses, and released before a gesture), a
+NumberOfPositions priming report (`1/59/0` = 2) and a battery report (`0/47/12`);
+a target that drops out (`{"op": "availability", "target", "available"}`) and
+mostly comes back; hold ramps on pair and wheel bindings that target a light; with
+faults, a `malformed` count. While a target is unavailable the lab's core skips a
+call to it (history `skipped_unavailable`), as core's entity service call does; the
+effect oracles treat a drop-out as an outside change. `--effects` removes the
+availability ops. The integration follows attribute `59/0`, not `59/1`
+(`known_issues.SUSPECTED_CURRENT_POSITION`), so faithful position reports reach
+only its "irrelevant attribute" path; the generator does not fake `59/0` positions.
+
+Every report has `diagnostics` (outside the digest): the coordinator's counters
+(`event_counts`, `ignored_counts`, `actions_dispatched`, `actions_suppressed`,
+`connection_count`) and the binding activity feed. `tools/lab_mutate.py` compares
+them; nothing else judges them.
 
 ## Effect oracles and metamorphic relations (AL-03 WP-B)
 

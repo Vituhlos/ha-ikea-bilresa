@@ -343,11 +343,29 @@ def world_of(session: LabSession) -> World:
             "requested",
             "unsupported",
             "external",
+            "skipped_unavailable",
+            "unavailable",
+            "available",
         ):
             continue
         e, kind = data["entity_id"], data["event"]
         before = state[e]
         after = before
+        if kind in ("unavailable", "available"):
+            # The device state does not change, but what the binding can see and
+            # do does: for every oracle this is something from outside.
+            event = Event(row["seq"], data["t"], e, "external", None, before, after)
+            world.events.setdefault(e, []).append(event)
+            continue
+        if kind == "skipped_unavailable":  # core skipped the call: nothing moved
+            if pending.get(e):
+                seq, intent = pending[e].pop(0)
+                world.events.setdefault(e, []).append(
+                    Event(seq, data["t"], e, "intent", intent, before, after)
+                )
+            else:
+                world.misaligned = True
+            continue
         if kind != "unsupported":
             # "value" stays: it is a number's own field (and harmless elsewhere)
             skip = ("t", "entity_id", "event", "service")

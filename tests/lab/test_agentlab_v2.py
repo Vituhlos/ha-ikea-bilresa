@@ -9,9 +9,11 @@ from custom_components.ikea_bilresa.binding_config import validate_binding_data
 from custom_components.ikea_bilresa.const import MODES
 from tests.lab.agentlab.fuzz import Options, evaluate, fuzz, generate
 from tests.lab.agentlab.minimize import minimize
+from tests.lab.agentlab.oracles import FUZZ_INVARIANTS
 from tests.lab.agentlab.recording import (
     SCHEMA,
     SCHEMA_V2,
+    Assumptions,
     InvalidRecording,
     canonical,
     sha256_of,
@@ -143,3 +145,104 @@ def test_v2_faults_stay_valid() -> None:
         recording = generate(seed, Options(version=2, faults=True))
         validate(recording)
         assert recording["assumptions"]["faults"]
+
+
+# -- AL-03 WP-F: availability, malformed counts, generator extras ------------------
+
+
+def _dimmer_session(**kwargs: object) -> LabSession:
+    session = LabSession(id="v2-available", **kwargs)  # type: ignore[arg-type]
+    wheel = session.add_e2490("wheel", 14)
+    session.add_target("light", "light.a", on=True, brightness=128)
+    session.add_binding(
+        {"node_id": 14, "channel": 1, "target": "light.a", "mode": "brightness"}
+    )
+    wheel.rotate(direction=0, impulses=3, at=3)
+    return session
+
+
+def test_an_unavailable_target_skips_calls_and_counts_as_an_outside_change() -> None:
+    session = _dimmer_session()
+    session.availability("light.a", False, at=2)
+    session.availability("light.a", True, at=3000)
+    with session:
+        session.settle()
+        report = session.report(invariants=FUZZ_INVARIANTS)
+        recording = session.recording()
+    assert recording["schema"] == SCHEMA_V2
+    validate(recording)
+    events = [
+        r["data"]["event"]
+        for r in report.data["timeline"]
+        if r["layer"] == "target_state"
+    ]
+    assert events[0] == "unavailable" and "available" in events
+    assert "requested" not in events  # the binding itself holds back, or core skips
+    assert report.expectation("effect_net_movement")["applicable"] is False
+    assert run(recording).digest == run(recording).digest
+    with pytest.raises(InvalidRecording):
+        validate({**recording, "ops": [{"at": 1, "op": "availability", "target": "x"}]})
+
+
+def test_core_skips_a_call_to_an_unavailable_entity() -> None:
+    session = _dimmer_session()
+    with session:
+        session.run_for(1)
+        registry = session.lab.registry
+        registry.set_available("light.a", False)
+        registry.apply("light.a", "turn_on", {"brightness": 10})
+        assert registry.history[-1]["event"] == "skipped_unavailable"
+        assert registry.target("light.a").requested()["brightness"] == 128
+
+
+def test_a_malformed_fault_rewrites_the_count_and_needs_v2() -> None:
+    fault = {"kind": "malformed", "event": "multi_press_complete", "count": 0}
+    with pytest.raises(InvalidRecording):
+        Assumptions(faults=[{**fault, "event": "initial_press"}]).validate()
+    with pytest.raises(InvalidRecording):
+        Assumptions(faults=[{"kind": "drop", "count": 1}]).validate()
+    session = _dimmer_session(assumptions=Assumptions(faults=[fault]))
+    with session:
+        session.settle()
+        notes = [
+            r["data"]["notes"]
+            for r in session.timeline
+            if r["layer"] == "delivery" and r["data"]["notes"]
+        ]
+        recording = session.recording()
+    assert notes == [["malformed count 0"]]
+    assert recording["schema"] == SCHEMA_V2
+
+
+def test_v2_extras_only_add_to_the_seed_and_reach_the_new_paths() -> None:
+    kinds, ramps, malformed = set(), 0, 0
+    for seed in range(30):
+        plain = generate(seed, Options(version=2, extras=False))
+        full = generate(seed, V2)
+        validate(full)
+        assert canonical(generate(seed, V2)) == canonical(full)
+        assert [op for op in full["ops"] if op["op"] in ("ab", "button")] == [
+            op for op in plain["ops"] if op["op"] in ("ab", "button")
+        ]
+        assert plain["targets"] == full["targets"]
+        kinds |= {op["op"] for op in full["ops"]}
+        ramps += sum(b.get("hold_action") == "ramp" for b in full["bindings"])
+        faulty = generate(seed, Options(version=2, faults=True))
+        malformed += any(
+            f["kind"] == "malformed" for f in faulty["assumptions"]["faults"]
+        )
+    assert {"attribute", "availability"} <= kinds
+    assert ramps and malformed
+    effects = generate(3, Options(version=2, effects=True))
+    assert not any(op["op"] == "availability" for op in effects["ops"])
+
+
+def test_a_leftover_press_start_is_stale_engine_state() -> None:
+    session = _dimmer_session()
+    with session:
+        session.settle()
+        assert session.report().expectation("no_stale_engine_state")["held"]
+        session.lab.coordinator._engine._press_started[(14, 3)] = 0.0
+        stale = session.report().expectation("no_stale_engine_state")
+    assert stale["held"] is False
+    assert stale["detail"]["press_started"] == ["14:3"]

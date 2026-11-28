@@ -309,6 +309,11 @@ class LabSession:
             )
         if op["op"] in (*DEVICE_OPS, "attribute") and op["device"] not in self.devices:
             raise InvalidRecording(f"unknown device in {op!r}")
+        if op["op"] == "availability" and (
+            op.get("target") not in {t["entity_id"] for t in self._targets}
+            or type(op.get("available")) is not bool
+        ):
+            raise InvalidRecording(f"availability of an unknown target: {op!r}")
         if op["op"] == "external_change":
             kinds = {t["entity_id"]: t["type"] for t in self._targets}
             kind = kinds.get(op.get("target"))  # type: ignore[arg-type]
@@ -342,6 +347,19 @@ class LabSession:
         if stale_echoes != "drop":
             op["stale_echoes"] = stale_echoes
         self.queue_op(op)
+
+    def availability(
+        self, entity_id: str, available: bool, at: int | None = None
+    ) -> None:
+        """A target drops out (``unavailable``) or comes back at tick ``at``."""
+        self.queue_op(
+            {
+                "at": self.next_tick if at is None else at,
+                "op": "availability",
+                "target": entity_id,
+                "available": available,
+            }
+        )
 
     def attribute(
         self, device: str, path: str, value: Any, at: int | None = None
@@ -441,6 +459,11 @@ class LabSession:
             elif op["op"] == "external_change":
                 lab.at(float(tau * tick))  # the world acts at this tick's time
                 self._external_change(op)
+            elif op["op"] == "availability":
+                lab.at(float(tau * tick))
+                lab.registry.set_available(op["target"], op["available"])
+                lab.settle()
+                self._collect()
             elif op["op"] == "attribute":
                 lab.at(float(tau * tick))
                 node_id = self.devices[op["device"]].node_id
@@ -683,9 +706,26 @@ class LabSession:
                 "expectations": expectations,
                 "judged": {k: len(v) for k, v in judged.items()},
                 "not_applicable": judged["not_applicable"],
+                # Outside the digest: what the integration's diagnostics and the
+                # panel's activity feed would show (deterministic in the lab).
+                "diagnostics": self._diagnostics(),
                 "digest": digest_of(self.timeline, summary, expectations),
             }
         )
+
+    def _diagnostics(self) -> dict[str, Any]:
+        telemetry = self.lab.coordinator.telemetry
+        keep = (
+            "event_counts",
+            "ignored_counts",
+            "actions_dispatched",
+            "actions_suppressed",
+            "connection_count",
+        )
+        return {
+            "telemetry": {k: telemetry[k] for k in keep},
+            "activity": copy.deepcopy(self.lab.dispatcher.activity),
+        }
 
     # -- lifecycle -----------------------------------------------------------
 

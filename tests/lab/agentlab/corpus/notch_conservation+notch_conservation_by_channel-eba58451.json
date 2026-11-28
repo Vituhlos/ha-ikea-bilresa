@@ -6,7 +6,7 @@
   "notch_conservation",
   "notch_conservation_by_channel"
  ],
- "digest": "43ed01cbecbd499164d06e822f623040f52d42c1a4ef83b6afff7ba33400e082",
+ "digest": "b02b302d962bb1b0feae9f4795c1aad029348a1b1d5041c11576884d54dd562b",
  "needs_lab_fault": true,
  "lab_model_needs": [
   "duplicate"

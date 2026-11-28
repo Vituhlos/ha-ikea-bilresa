@@ -165,3 +165,69 @@ say the lab lacks:
 
 The four lab-only kills (`count <= multi_press_max`, the binding attach, the
 empty `nodes` event, the connection signal) are paths the unit tests leave open.
+
+## Agent Lab v1 frozen (AL-03 WP-F, 2026-11-28)
+
+Changes behind the numbers: generator v2 extras (`Switch` attribute reports, a
+target dropping out and coming back, hold ramps on lights, with faults a
+`malformed` count; drawn from their own stream, gestures unchanged),
+`no_stale_engine_state` also judges press starts, every report carries
+`diagnostics` (counters and activity feed, outside the digest), and the mutation
+check set judges by `FUZZ_INVARIANTS` with fault seeds (`--v1f 0:6 --v2f 0:6`),
+effect seeds (`--v2e 0:8`) and relation checks (`--meta 0:4`), diagnostics in the
+trace: 54 checks, baseline 43 s, time box 159 s.
+
+Coverage (v1 `0:200` + v2 `0:300` + corpus + experiments): reached 72.0 % ->
+**75.8 %**, in lab scope 76.4 % -> **80.5 %**; engine 85.2 % -> 85.2 %, binding
+78.3 % -> 84.6 %, coordinator 61.8 % -> 68.1 %.
+
+Same sample (`--sample 120 --seed 0 --jobs 6 --also-unit-tests`), 1436 s:
+
+| module | killed | survived | not reached | lab score before -> after (reached) | unit score | unit only | lab only | neither |
+|---|---|---|---|---|---|---|---|---|
+| engine.py | 24 | 11 | 5 | 0.575 -> **0.600** (0.686) | 0.800 | 10 | 2 | 6 |
+| binding.py | 16 | 15 | 9 | 0.325 -> **0.400** (0.516) | 0.650 | 11 | 1 | 13 |
+| coordinator.py | 19 | 8 | 13 | 0.225 -> **0.475** (0.704) | 0.475 | 8 | 8 | 13 |
+| all | 59 | 34 | 27 | 0.375 -> **0.492** (0.634) | 0.642 | 29 | 11 | 32 |
+
+Kills: 31 by a trace difference, 20 crashes, 8 by an invariant; by check: corpus
+34, import 12, v1 8, v2 2, v2e 1, v2f 1, experiments 1.
+
+The 34 survivors, by reason:
+
+- **Equivalent** (in the code or under the lab model): `engine._rotate`
+  `count >= 0` -> `> 0` and `>= 1` (a count of 0 is handled just after);
+  `async_setup_bindings` `if self._binding_unsubs` (debug log only);
+  `_call` `self._trace.record` (the rotation trace is off in the lab).
+- **Unreachable by design**: `_observed_duration_ms` `elapsed <= 0`, `< -1` and
+  the one-hour cap (the lab clock never goes back, runs are minutes);
+  `_handle_attribute_updated` `(0, 1)` -> `(0, 0)` (a position at attribute 0
+  exists only under `known_issues.SUSPECTED_CURRENT_POSITION`; real reports are
+  `59/1`); `_scene_index` (no scene target, by design); `_recent_events` maxlen
+  and `_fallback_count` (not in the kept counters; the fallback is a source layer).
+- **Still missing** (no oracle or seed decides them; the lab is frozen with these
+  open): `count >= -1` (a `malformed` -1 is generated but not in the six fault
+  check seeds); the multi-press maximum on a button (`engine._button`, two: no
+  press count above the maximum is generated); `reset()` clearing the preview and
+  the engine reset on a `nodes` event (no outage cuts a gesture in the check
+  seeds); observed duration arithmetic (`< 1`, `* 1001`: the duration is in no
+  trace); the device name lookup (`_device_name_for`, three: names are in no
+  trace); binding: own-echo test in colour mode, `_scroll_epoch`, hue rounding of
+  the activity result, the fan clamp 100 -> 101, the number default maximum,
+  `data or None` in multi-target presses, `_handle_target_state_change`
+  `and`/`or`, the ramp stop in `_run_early_single`, `_call_value_if_changed`,
+  the off-light start in `_rotate_brightness`, `_members_aligned` (two),
+  `_command_seq`. 18 of the 34 die under the unit tests.
+
+New finding class (fault-free, v1 seeds 18, 112, v2 seeds 161, 199; corpus
+`no_stale_engine_state-00cb3855`; also `no_stale_engine_state+press_supported-2b40ae99`, formerly `press_supported-65819870`): an E2490 centre press whose InitialPress the
+firmware model sends on one channel's button endpoint and whose release on
+another (the group contact moved in between; the model looks the endpoint up per
+request, as in C-open) leaves a press start the engine keys by endpoint and never
+clears. Low impact (the next InitialPress there overwrites it); same root as
+C-open; depends on the firmware model, not on a lab fault.
+
+Still not judged by the frozen lab: per-wheel settings, node removal, binding
+re-setup, action sequences and scenes (blocked), the Matter source layers and
+`observe_position` (known issue above), diagnostics counters outside
+`tools/lab_mutate.py`, observed durations and names, the fast-press flag.

@@ -2,7 +2,8 @@
 
     python tools/lab_mutate.py [--modules engine.py binding.py coordinator.py]
         [--lines engine.py:100-160 ...] [--sample 120 --seed 0]
-        [--v1 0:8] [--v2 0:8] [--no-corpus] [--no-experiments]
+        [--v1 0:8] [--v2 0:8] [--v1f 0:6] [--v2f 0:6] [--v2e 0:8] [--meta 0:4]
+        [--no-corpus] [--no-experiments]
         [--also-unit-tests] [--jobs 4] [--timeout S] [--out report.json]
     python tools/lab_mutate.py --list [--modules ...]     # the mutants, nothing run
 
@@ -22,14 +23,18 @@ The checkout is never touched: each job slot is a temporary copy of
 ``--also-unit-tests``), one mutant at a time is written into the slot and the
 original restored afterwards. A worker process (``sys.executable``) imports the
 slot's integration and this checkout's lab, the way ``tools/lab_diff.py`` combines
-them, and runs a FIXED list of checks: the corpus replay, fuzz v1 and v2 seeds
-against ``EXTENDED_INVARIANTS``, and each experiment's recording (one run, its own
-checks and invariants plus the extended ones). The unmutated baseline is run once
+them, and runs a FIXED list of checks against ``FUZZ_INVARIANTS`` (extended and
+effect oracles): the corpus replay, fuzz v1 and v2 seeds, v1 and v2 seeds with lab
+delivery faults, v2 ``--effects`` seeds, the metamorphic relations on v2
+``--effects`` seeds, and each experiment's recording (one run, its own checks and
+invariants plus those). A trace also carries the diagnostics counters and the
+activity feed (``report.data["diagnostics"]``). The unmutated baseline is run once
 (under coverage, to know which lines the checks execute). A mutant is
 
 * ``killed`` as soon as one check's canonical trace (``lab_diff.canonical_trace``:
-  decoded actions, service intents, target states, verdict, every expectation)
-  differs from the baseline, including a newly violated invariant or a crash;
+  decoded actions, service intents, target states, verdict, every expectation,
+  diagnostics; for a relation check its outcome) differs from the baseline,
+  including a newly violated invariant or a crash;
 * ``timeout`` if the worker exceeds ``--timeout`` (counted as killed in the score);
 * ``not_reached`` if no check executes the mutated line (it cannot be killed; the
   worker is not even started): a generator or target gap, not an oracle gap;
@@ -358,26 +363,54 @@ def first_difference(
     return {"lab": "survived", "checks_run": len(names)}
 
 
+# Fuzz check kinds: generator options per kind. "f" adds lab delivery faults, "e"
+# is ``--effects``; "meta" runs the metamorphic relations on an effects seed.
+FUZZ_KINDS = {
+    "v1": {"version": 1},
+    "v2": {"version": 2},
+    "v1f": {"version": 1, "faults": True},
+    "v2f": {"version": 2, "faults": True},
+    "v2e": {"version": 2, "effects": True},
+    "meta": {"version": 2, "effects": True},
+}
+
+
 def _lab_trace(name: str, lab: Path) -> lab_diff.Trace:
-    """The canonical trace of one named check; any exception is a crash trace."""
+    """The canonical trace of one named check; any exception is a crash trace.
+
+    Every run is judged by ``FUZZ_INVARIANTS`` (extended and effect oracles) and
+    its trace carries the diagnostics counters and the activity feed."""
     try:
+        from tests.lab.agentlab.oracles import FUZZ_INVARIANTS
+
+        def trace(recording: dict[str, Any]) -> lab_diff.Trace:
+            return lab_diff.trace_of(
+                recording, invariants=FUZZ_INVARIANTS, diagnostics=True
+            )
+
         kind, _, rest = name.partition(":")
         if kind == "corpus":
             entries = {n: r for n, _, r in lab_diff._load_corpus(lab / CORPUS)}
-            return lab_diff.trace_of(entries[rest])
-        if kind in ("v1", "v2"):
+            return trace(entries[rest])
+        if kind in FUZZ_KINDS:
             from tests.lab.agentlab.fuzz import Options, generate
 
-            options = Options(version=int(kind[1]))
-            return lab_diff.trace_of(generate(int(rest), options))
+            recording = generate(int(rest), Options(**FUZZ_KINDS[kind]))
+            if kind != "meta":
+                return trace(recording)
+            from tests.lab.agentlab.metamorphic import check
+
+            outcome = check(recording)["relations"]
+            return {n: lab_diff._rounded(o, 6) for n, o in sorted(outcome.items())}
         from tests.lab.agentlab.experiments import EXPERIMENTS
-        from tests.lab.agentlab.invariants import EXTENDED_INVARIANTS
         from tests.lab.agentlab.session import run
 
         experiment = EXPERIMENTS[rest]
-        names = tuple(dict.fromkeys((*EXTENDED_INVARIANTS, *experiment.invariants)))
+        names = tuple(dict.fromkeys((*FUZZ_INVARIANTS, *experiment.invariants)))
         report = run(experiment.build(), invariants=names, checks=experiment.checks)
-        return lab_diff.canonical_trace(report.data)
+        out = lab_diff.canonical_trace(report.data)
+        out["diagnostics"] = lab_diff._rounded(report.data.get("diagnostics"))
+        return out
     except Exception as err:  # noqa: BLE001
         return {"error": "exception", "detail": f"{type(err).__name__}: {err}"}
 
@@ -385,7 +418,7 @@ def _lab_trace(name: str, lab: Path) -> lab_diff.Trace:
 def check_names(plan: dict[str, Any], lab: Path) -> list[str]:
     names = [f"corpus:{n}" for n, _, _ in lab_diff._load_corpus(lab / CORPUS)]
     names = names if plan.get("corpus", True) else []
-    for version in ("v1", "v2"):
+    for version in FUZZ_KINDS:
         first, count = plan.get(version) or (0, 0)
         names += [f"{version}:{s}" for s in range(first, first + count)]
     if plan.get("experiments", True):
@@ -660,8 +693,7 @@ def run_cli(args: argparse.Namespace) -> int:
             "coverage": True,
             "corpus": not args.no_corpus,
             "experiments": not args.no_experiments,
-            "v1": _seeds(args.v1),
-            "v2": _seeds(args.v2),
+            **{kind: _seeds(getattr(args, kind)) for kind in FUZZ_KINDS},
         }
         base = run_worker(first, root, plan, timeout=3600)
         if "traces" not in base:
@@ -772,6 +804,12 @@ def parser() -> argparse.ArgumentParser:
     cli.add_argument("--seed", type=int, default=0, help="the sample's seed")
     cli.add_argument("--v1", default="0:8", help="fuzz v1 check seeds first:count")
     cli.add_argument("--v2", default="0:8", help="fuzz v2 check seeds first:count")
+    cli.add_argument("--v1f", default="0:6", help="fuzz v1 seeds with lab faults")
+    cli.add_argument("--v2f", default="0:6", help="fuzz v2 seeds with lab faults")
+    cli.add_argument("--v2e", default="0:8", help="fuzz v2 --effects seeds")
+    cli.add_argument(
+        "--meta", default="0:4", help="v2 --effects seeds through the relations"
+    )
     cli.add_argument("--no-corpus", action="store_true", help="no corpus replay")
     cli.add_argument("--no-experiments", action="store_true", help="no experiments")
     cli.add_argument(

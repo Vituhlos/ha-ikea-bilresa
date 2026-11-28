@@ -114,6 +114,8 @@ def _linear_reason(recording: dict[str, Any]) -> str | None:
         return "a target never reports (echo_delay None): resync reads a stale state"
     if any(len(world.movers(e)) > 1 for e in world.targets):
         return "several bindings move one target (each tracks its own value)"
+    if any(op["op"] == "availability" for op in recording["ops"]):
+        return "a target drops out: what it misses depends on when"
     return None
 
 
@@ -176,7 +178,7 @@ def renamed(recording: dict[str, Any]) -> tuple[dict[str, Any], dict[str, str]]:
     for op in out["ops"]:
         if "device" in op:
             op["device"] = devices[op["device"]]
-        if op["op"] == "external_change":
+        if op["op"] in ("external_change", "availability"):
             op["target"] = names[op["target"]]
     for fault in out["assumptions"].get("faults", []):
         if "device" in fault:

@@ -194,15 +194,24 @@ def diff_traces(a: Trace, b: Trace) -> dict[str, Any] | None:
 # -- running one recording (inside a worker, or in-process in the tests) -------
 
 
-def trace_of(recording: dict[str, Any], precision: int = PRECISION) -> Trace:
-    """Run a recording with the lab importable as ``tests.lab``; return its trace."""
+def trace_of(
+    recording: dict[str, Any],
+    precision: int = PRECISION,
+    *,
+    invariants: tuple[str, ...] | None = None,
+    diagnostics: bool = False,
+) -> Trace:
+    """Run a recording with the lab importable as ``tests.lab``; return its trace.
+
+    ``invariants`` replaces the extended set; ``diagnostics`` adds the report's
+    ``diagnostics`` (counters and activity feed) to the trace."""
     from tests.lab.agentlab import invariants as lab_invariants
     from tests.lab.agentlab.recording import InvalidRecording
     from tests.lab.agentlab.session import BudgetExceeded, run
     from tests.lab.firmware.contracts import FirmwareProfileError
     from tests.lab.service_spy import LabSafetyViolation
 
-    names = getattr(
+    names = invariants or getattr(
         lab_invariants, "EXTENDED_INVARIANTS", lab_invariants.DEFAULT_INVARIANTS
     )
     try:
@@ -213,7 +222,10 @@ def trace_of(recording: dict[str, Any], precision: int = PRECISION) -> Trace:
         return {"error": "budget", "detail": str(err)}
     except LabSafetyViolation as err:
         return {"error": "safety", "detail": str(err)}
-    return canonical_trace(report.data, precision)
+    trace = canonical_trace(report.data, precision)
+    if diagnostics:
+        trace["diagnostics"] = _rounded(report.data.get("diagnostics"), precision)
+    return trace
 
 
 def integration_sha256(package: Path) -> str:

@@ -980,6 +980,17 @@ class TargetRegistry:
 
     def apply(self, entity_id: str, service: str, data: dict[str, Any]) -> None:
         target = self._targets[entity_id]
+        if not target.available:
+            # Core's entity service call skips an unavailable entity silently.
+            self.history.append(
+                {
+                    "t": self._clock.elapsed(),
+                    "entity_id": entity_id,
+                    "event": "skipped_unavailable",
+                    "service": service,
+                }
+            )
+            return
         if service in target.NOOP_SERVICES:
             self.history.append(
                 {
@@ -1056,9 +1067,21 @@ class TargetRegistry:
         self._notify(entity_id, before)
 
     def set_available(self, entity_id: str, available: bool) -> None:
+        """The entity drops out (``unavailable``) or comes back with what it
+        last reported; the device state itself does not change."""
         target = self._targets[entity_id]
+        if target.available == available:
+            return
+        before = self.get(entity_id)
         target.available = available
-        self._notify(entity_id, None)
+        self.history.append(
+            {
+                "t": self._clock.elapsed(),
+                "entity_id": entity_id,
+                "event": "available" if available else "unavailable",
+            }
+        )
+        self._notify(entity_id, before)
 
     # -- internals ------------------------------------------------------
 
@@ -1078,6 +1101,9 @@ class TargetRegistry:
 
     def _notify(self, entity_id: str, before: State | None) -> None:
         after = self.get(entity_id)
+        # core writes no state change while the entity stays unavailable
+        if all(s is not None and s.state == "unavailable" for s in (before, after)):
+            return
         event = SimpleNamespace(
             data={"entity_id": entity_id, "old_state": before, "new_state": after}
         )

@@ -134,7 +134,11 @@ class Shrinker:
             if isinstance(value, str | list)  # v2 bindings also hold numbers
             for entity in ([value] if isinstance(value, str) else value)
             if isinstance(entity, str)
-        } | {op["target"] for op in self.best["ops"] if op["op"] == "external_change"}
+        } | {
+            op["target"]
+            for op in self.best["ops"]
+            if op["op"] in ("external_change", "availability")
+        }
         for target in [t for t in self.best["targets"] if t["entity_id"] not in wanted]:
             rec = copy.deepcopy(self.best)
             rec["targets"] = [

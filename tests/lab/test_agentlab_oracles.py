@@ -481,7 +481,8 @@ def test_effects_option_keeps_the_seed_and_removes_what_cannot_be_judged() -> No
         generate(5, Options(version=2)),
         generate(5, Options(version=2, effects=True)),
     )
-    assert [o["at"] for o in plain["ops"] if o["op"] != "external_change"] == [
+    removed = ("external_change", "availability")
+    assert [o["at"] for o in plain["ops"] if o["op"] not in removed] == [
         o["at"] for o in effects["ops"]
     ]
     assert all(

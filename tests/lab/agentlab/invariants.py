@@ -72,6 +72,11 @@ def _no_stale_engine_state(session: LabSession) -> dict[str, Any]:
             f"{n}:{e}": v for (n, e), v in engine._previewed_notches.items()
         },
         "counts": {f"{n}:{e}": v for (n, e), v in engine._counts.items()},
+        # Every button gesture ends in a release or a completion that clears its
+        # start; the engine has no timeout, so a leftover start is stale for good.
+        # (A binding's fast-press flag is not judged: it expires after 2 s by
+        # design, and every run ends with a longer quiet tail.)
+        "press_started": sorted(f"{n}:{e}" for n, e in engine._press_started),
     }
     return {"held": not any(stale.values()), "detail": stale}
 
@@ -200,7 +205,8 @@ INVARIANTS: dict[str, Invariant] = {
         ),
         Invariant(
             "no_stale_engine_state",
-            "after the run the gesture engine keeps no preview credit or count",
+            "after the run the gesture engine keeps no preview credit, count or "
+            "press start",
             _no_stale_engine_state,
             white_box=True,
         ),

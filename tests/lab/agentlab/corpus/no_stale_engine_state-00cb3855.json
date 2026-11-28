@@ -1,0 +1,109 @@
+{
+ "schema": "bilresa-lab-corpus-entry/1",
+ "hardware_claim": "none",
+ "signature": "no_stale_engine_state-00cb3855",
+ "violated": [
+  "no_stale_engine_state"
+ ],
+ "digest": "5b16e0e36a9cedb69a65e2da6ac57a0a098716d90d99ae4fa91d12d5b0a8291f",
+ "needs_lab_fault": false,
+ "lab_model_needs": [],
+ "ops": 4,
+ "sweep": {
+  "tie_order_exercised": false,
+  "classification": {
+   "notch_conservation": "held_everywhere",
+   "no_stale_engine_state": "violated_in_grid",
+   "no_leak": "held_everywhere",
+   "all_idle": "held_everywhere",
+   "notch_conservation_by_channel": "held_everywhere",
+   "completion_conservation": "held_everywhere",
+   "hold_pairing": "held_everywhere",
+   "no_rejected_intent": "held_everywhere",
+   "effect_in_range": "held_everywhere",
+   "effect_monotone": "held_everywhere",
+   "effect_net_movement": "held_everywhere",
+   "effect_attribution": "held_everywhere",
+   "press_supported": "held_everywhere",
+   "toggle_parity": "held_everywhere",
+   "ramp_stops_on_release": "held_everywhere",
+   "call_rate_bounded": "held_everywhere",
+   "multi_target_aligned": "held_everywhere"
+  }
+ },
+ "recording": {
+  "schema": "bilresa-lab-run/1",
+  "id": "fuzz-112",
+  "seed": 112,
+  "code": {
+   "integration_sha256": "d6470976d5c1f3bfa72c892d9c34689e4ff2503197009c4a6270f18f3fd244f6",
+   "lab_sha256": "025f73eb42f39afa21ef5aad6fcbd8591cee7860e1f2d07b3ae5f44479d8e569"
+  },
+  "assumptions": {
+   "seconds_per_tick": "1/1024",
+   "tick_basis": "assumed",
+   "tie_order": "input-first",
+   "latency_ticks": 0,
+   "faults": []
+  },
+  "devices": [
+   {
+    "name": "wheel",
+    "model": "E2490",
+    "node_id": 14,
+    "active_groups": [
+     true,
+     true,
+     true
+    ]
+   }
+  ],
+  "targets": [],
+  "bindings": [],
+  "ops": [
+   {
+    "at": 523,
+    "device": "wheel",
+    "op": "button",
+    "line": "group",
+    "pressed": true,
+    "group": "press#1"
+   },
+   {
+    "at": 583,
+    "device": "wheel",
+    "op": "button",
+    "line": "group",
+    "pressed": false,
+    "group": "press#1"
+   },
+   {
+    "at": 601,
+    "device": "wheel",
+    "op": "button",
+    "line": "center",
+    "pressed": true,
+    "group": "press#2"
+   },
+   {
+    "at": 661,
+    "device": "wheel",
+    "op": "button",
+    "line": "center",
+    "pressed": false,
+    "group": "press#2"
+   }
+  ],
+  "fuzz": {
+   "seed": 112,
+   "faults": false
+  },
+  "minimized": {
+   "target": [
+    "no_stale_engine_state"
+   ],
+   "runs": 26
+  }
+ },
+ "stored": true
+}
