@@ -91,8 +91,8 @@ Path("recording.json").write_text(json.dumps(generate(17), indent=1))
 python -m tests.lab.agentlab sweep recording.json --out sweep.json
 ```
 
-Per expectation: `held_everywhere`, `violated_in_grid` (currently spelled
-`violated_robust`; both mean "violated under every grid point tried") or
+Per expectation: `held_everywhere`, `violated_in_grid` ("violated under every
+grid point tried") or
 `model_dependent` (held under some points: the finding depends on an assumption;
 report under which). Read `tie_order_exercised`: when false the tie order changed
 nothing and only the tick length (1/1024, 1/1000, 1/950 s, within about 8 %)

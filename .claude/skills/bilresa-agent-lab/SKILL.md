@@ -23,11 +23,15 @@ or device. Every result is a simulation: `hardware_claim` is `none`, always.
 ## Start
 
 1. Repository root: `git rev-parse --show-toplevel`. Run everything from there with
-   the project's Python environment (the one `python tools/check.py` uses).
+   the project's virtual environment (`.venv` of this checkout or of the main
+   checkout, listed by `git worktree list`; it needs Home Assistant installed).
+   Check with `python -c "import homeassistant"`. On Windows pytest also needs
+   `-p bilresa_windows_local` (installed in that environment).
 2. Read `tests/lab/agentlab/README.md` and run
    `python -m tests.lab.agentlab describe` (schemas, assumptions, invariants,
    what the lab reaches and what it never reaches).
-3. Read `PROJECT_STATUS.md` for the state of the lab branches and of open findings.
+3. Optionally read `PROJECT_STATUS.md` for open findings and branch state. Skip it
+   when the task asks for an independent view; the lab works without it.
 
 ## Which tool answers the question
 
@@ -54,9 +58,8 @@ A lab result can make a hardware experiment sharper; it never replaces one.
    experiment, recorded session, fuzz -> minimize -> corpus, sweep, version diff,
    ARM comparison.
 3. Make every finding minimal and replayable (a recording file or a corpus entry)
-   and **sweep** it. `violated_in_grid` (named `violated_robust` until the rename
-   lands) means "violated under every tick length and tie order tried", nothing
-   more.
+   and **sweep** it. `violated_in_grid` means "violated under every tick length and
+   tie order tried", nothing more.
 4. Label each claim with its evidence class and word it by the rules in
    [references/evidence.md](references/evidence.md). Say what the run did **not**
    show.
@@ -76,6 +79,9 @@ Details in [references/safety.md](references/safety.md).
   time, nothing from it copied into the repository.
 
 ## Know the limits
+
+Button gestures, durations and lab API facts (line names, ticks, decoded rows,
+custom checks, faults): [references/api-notes.md](references/api-notes.md).
 
 [references/limits.md](references/limits.md) lists what the lab assumes and cannot
 reach (delivery model, unknown tick length, synchronous task queue, fuzz
