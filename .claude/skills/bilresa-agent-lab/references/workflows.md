@@ -49,8 +49,8 @@ A `known` finding can still hide a new cause with the same violated set: minimiz
 compare signatures before calling it the stored one.
 
 **Other versions:** the lab needs the development line's constants and cannot run the
-stable `0.6.x` code; there `lab_diff` only reports side errors. Use unit tests for
-`main`. The `delivery` model cannot change a target's bounds during a run.
+stable `0.6.x` code; `lab_diff` then stops with exit 3 (`lab_unavailable`, with the
+import error). Use unit tests for `main`. The `delivery` model cannot change a target's bounds during a run.
 
 ## 1. A new experiment, prediction first
 
@@ -197,7 +197,10 @@ python tools/lab_diff.py --a lab/al02a --b lab/c-open-candidate --corpus --seeds
   `--minimize` shrinks the smallest differing recording while A and B still differ
   first in the same layer. Floats are compared to 3 decimals.
 - A difference says the versions behave differently in the lab, not which one is
-  right. Exit 0 no difference, 1 differences, 2 invalid input, 4 internal error.
+  right. Exit 0 no difference, 1 differences, 2 invalid input, 3 a side cannot run the
+  lab at all, 4 internal error. Side errors are listed with their text (console:
+  the first 10; report: `side_error_details`). `--recordings` reads
+  `bilresa-lab-run/1` and `/2` recordings, reports and corpus entries.
 
 ## 8. Reading a report and its timeline
 

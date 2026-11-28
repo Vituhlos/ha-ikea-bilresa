@@ -206,3 +206,83 @@ def test_the_command_line_drives_a_checkout_without_a_lab_with_this_lab(
     assert [d["id"] for d in report["differing"]] == [f"seed-{REGRESSION_SEED}"]
     assert report["identical"] == report["recordings"] - 1
     assert "differing 1" in capsys.readouterr().out
+
+
+class _InProcessSide:
+    """Enough of ``lab_diff.Side`` for ``compare``: runs the recording here."""
+
+    def send(self, recording: dict[str, Any]) -> None:
+        self.recording = recording
+
+    def _read(self) -> lab_diff.Trace:
+        return lab_diff.trace_of(self.recording)
+
+
+def test_a_side_error_is_shown_with_its_text_and_v2_recordings_are_read(
+    tmp_path: Path, capsys
+) -> None:
+    from tests.lab.agentlab.session import LabSession
+
+    with LabSession(id="bad-range") as lab:
+        lab.add_e2490("wheel", node_id=14)
+        lab.add_target("number", "number.lab", value=5, minimum=0, maximum=10, step=1)
+        lab.add_binding(
+            {"node_id": 14, "channel": 1, "target": "number.lab", "mode": "number"}
+        )
+        lab.settle()
+        recording = lab.recording()
+    recording["schema"] = "bilresa-lab-run/2"  # the v2 reader takes v1 content
+    target = next(t for t in recording["targets"] if t["entity_id"] == "number.lab")
+    target["maximum"] = 0  # a hand-made recording with an invalid range
+    (tmp_path / "bad.json").write_text(json.dumps(recording), "utf-8")
+
+    items = list(lab_diff._load_corpus(tmp_path))
+    assert [name for name, _, _ in items] == ["bad"]
+    _, errors = lab_diff.compare(items, _InProcessSide(), _InProcessSide())
+    assert [(e["side"], e["error"]) for e in errors] == [
+        ("A", "refused"),
+        ("B", "refused"),
+    ]
+    assert "minimum < maximum" in errors[0]["detail"]
+    side = {"spec": ".", "kind": "checkout", "lab_source": "own"}
+    side |= {"integration_sha256": "0" * 64, "lab_sha256": "0" * 64}
+    lab_diff._print_summary(
+        {
+            "a": side,
+            "b": side,
+            "labs_differ": False,
+            "recordings": 1,
+            "identical": 1,
+            "differing_count": 0,
+            "side_errors": 2,
+            "side_error_details": errors,
+            "first_layers": {},
+            "differing": [],
+        }
+    )
+    assert (
+        "side error A bad: refused: bad target 'number.lab'" in capsys.readouterr().out
+    )
+
+
+@pytest.mark.slow
+def test_a_side_that_cannot_import_the_lab_is_reported_with_its_own_exit_code(
+    tmp_path: Path, capsys
+) -> None:
+    package = tmp_path / "old" / "custom_components" / "ikea_bilresa"
+    shutil.copytree(
+        ROOT / "custom_components" / "ikea_bilresa",
+        package,
+        ignore=shutil.ignore_patterns("__pycache__", "frontend"),
+    )
+    engine = package / "engine.py"  # stands for an older API the lab cannot use
+    engine.write_text('raise ImportError("old API")\n', encoding="utf-8")
+
+    code = lab_diff.main(
+        ["--a", str(ROOT), "--b", str(tmp_path / "old"), "--seeds", "0:1"]
+    )
+
+    assert code == 3
+    error = json.loads(capsys.readouterr().err.strip().splitlines()[-1])
+    assert error["error"] == "lab_unavailable"
+    assert "cannot run the lab" in error["detail"] and "old API" in error["detail"]

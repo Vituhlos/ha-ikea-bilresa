@@ -38,7 +38,11 @@ under the predicate "A and B still differ, first in the same layer".
 
 Every run is a simulation: ``hardware_claim`` is ``none``. A difference says the
 two versions behave differently in the lab model, not which one is right.
-Exit codes: 0 no difference, 1 differences, 2 invalid input, 4 internal error.
+Exit codes: 0 no difference, 1 differences, 2 invalid input, 3 a side cannot run
+the lab at all (for example an older integration without the constants the lab
+imports; use ``--lab auto`` with a side that has its own lab, or unit tests),
+4 internal error. Side errors (a recording refused, over budget, a safety stop or
+a crash on one side) are listed with their text in the console and the report.
 """
 
 from __future__ import annotations
@@ -68,6 +72,11 @@ TIMELINE_LAYERS = ("decoded", "service_intent", "target_state")
 LAYER_ORDER = ("error", *TIMELINE_LAYERS, "final_states", "verdict", "expectations")
 DECODED_FIELDS = ("node_id", "channel", "type", "direction", "notches", "presses")
 Trace = dict[str, Any]
+SIDE_ERRORS_SHOWN = 10
+
+
+class LabUnavailable(Exception):
+    """A side's worker could not import the integration or the lab."""
 
 
 # -- the canonical trace (pure; used by the worker and by the tests) -----------
@@ -247,12 +256,16 @@ def worker(code: Path, lab: Path) -> int:
     sys.stdout = sys.stderr  # nothing but the protocol on the real stdout
     sys.path[:] = [p for p in sys.path if p and Path(p).resolve() != TOOLS]
     sys.path.insert(0, str(code))
-    import custom_components.ikea_bilresa as package
+    try:
+        import custom_components.ikea_bilresa as package
 
-    if lab != code:
-        sys.path[0] = str(lab)  # the package is bound now; ``tests`` comes from lab
-    import tests.lab.agentlab.identity as identity
-
+        if lab != code:
+            sys.path[0] = str(lab)  # the package is bound; ``tests`` comes from lab
+        import tests.lab.agentlab.identity as identity
+        import tests.lab.agentlab.session  # noqa: F401 (what every run imports)
+    except Exception as err:  # noqa: BLE001
+        out.write(json.dumps({"lab_unavailable": repr(err)}) + "\n")
+        return 3
     if not _inside(package.__file__, code) or not _inside(identity.__file__, lab):
         raise SystemExit(
             f"wrong import: integration {package.__file__}, lab {identity.__file__}"
@@ -337,7 +350,17 @@ class Side:
                 text=True,
                 encoding="utf-8",
             )
-        self.identity = self._read()
+        try:
+            self.identity = self._read()
+        except RuntimeError as err:
+            self.close()
+            raise LabUnavailable(str(err)) from err
+        if "lab_unavailable" in self.identity:
+            self.close()
+            raise LabUnavailable(
+                f"{spec!r} cannot run the lab ({self.lab_source} lab): "
+                f"{self.identity['lab_unavailable']}"
+            )
 
     def _read(self) -> dict[str, Any]:
         assert self.proc.stdout is not None
@@ -388,7 +411,7 @@ def both(a: Side, b: Side, recording: dict[str, Any]) -> tuple[Trace, Trace]:
 def _load_corpus(directory: Path) -> Iterator[tuple[str, str, dict[str, Any]]]:
     for path in sorted(directory.glob("*.json")):
         data = json.loads(path.read_text(encoding="utf-8"))
-        if data.get("schema") == "bilresa-lab-run/1":
+        if str(data.get("schema", "")).startswith("bilresa-lab-run/"):  # 1 or 2
             yield path.stem, f"file:{path.name}", data
         elif isinstance(data.get("recording"), dict):
             yield (
@@ -467,11 +490,15 @@ def minimize_difference(
 
 def compare(
     items: list[tuple[str, str, dict]], a: Side, b: Side
-) -> tuple[list[dict[str, Any]], int]:
-    rows, errors = [], 0
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    rows, errors = [], []
     for name, source, recording in items:
         ta, tb = both(a, b, recording)
-        errors += ("error" in ta) + ("error" in tb)
+        errors += [
+            {"id": name, "side": side, "error": t["error"], "detail": t.get("detail")}
+            for side, t in (("A", ta), ("B", tb))
+            if "error" in t
+        ]
         found = diff_traces(ta, tb)
         if found is not None:
             rows.append(
@@ -506,7 +533,8 @@ def run_cli(args: argparse.Namespace) -> int:
             "recordings": len(items),
             "identical": len(items) - len(differing),
             "differing_count": len(differing),
-            "side_errors": errors,
+            "side_errors": len(errors),
+            "side_error_details": errors,
             "first_layers": {
                 layer: sum(1 for d in differing if d["first_layer"] == layer)
                 for layer in LAYER_ORDER
@@ -552,6 +580,14 @@ def _print_summary(result: dict[str, Any]) -> None:
         f" differing {result['differing_count']}, side errors {result['side_errors']}"
         f", first layers {result['first_layers']}"
     )
+    for err in result["side_error_details"][:SIDE_ERRORS_SHOWN]:
+        detail = str(err["detail"])
+        print(
+            f"  side error {err['side']} {err['id']}: {err['error']}:"
+            f" {detail[:200]}{'...' if len(detail) > 200 else ''}"
+        )
+    if result["side_errors"] > SIDE_ERRORS_SHOWN:
+        print(f"  ... {result['side_errors'] - SIDE_ERRORS_SHOWN} more in the report")
     for row in result["differing"][:20]:
         print(
             f"  {row['id']}: first {row['first_layer']} at tick {row['first_tick']};"
@@ -606,6 +642,10 @@ def main(argv: list[str] | None = None) -> int:
         parser().error("--a and --b are required")
     try:
         return run_cli(args)
+    except LabUnavailable as err:
+        sys.stderr.write(json.dumps({"error": "lab_unavailable", "detail": str(err)}))
+        sys.stderr.write("\n")
+        return 3
     except (ValueError, OSError, subprocess.CalledProcessError) as err:
         sys.stderr.write(json.dumps({"error": "invalid", "detail": str(err)}) + "\n")
         return 2
