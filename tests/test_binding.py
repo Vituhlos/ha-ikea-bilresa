@@ -3861,3 +3861,109 @@ def test_a_failed_call_keeps_the_level_while_a_newer_one_is_queued(
     )
 
     assert binding._tracked is not None
+
+
+# -- invalid number and thermostat ranges ------------------------------------
+# The invalid-range cases are adapted from the tests of pull request #71
+# (Hinrixx3026), extended with non-finite limits and a queued command.
+
+_INVALID_RANGES = [
+    (None, 0),  # the default minimum meets an explicit maximum
+    (0, 0),
+    (5, 0),
+    (3, 3),
+    ("nan", 10),
+    (0, "inf"),
+    ("-inf", 0),
+]
+
+
+def _numeric_state(mode: str, value: float, minimum: Any, maximum: Any):
+    if mode == "number":
+        attributes = {"min": minimum, "max": maximum, "step": 1}
+        return SimpleNamespace(state=str(value), attributes=attributes)
+    attributes = {
+        "temperature": value,
+        "min_temp": minimum,
+        "max_temp": maximum,
+        "target_temp_step": 0.5,
+    }
+    return SimpleNamespace(state="heat", attributes=attributes)
+
+
+def _numeric_binding(monkeypatch, mode: str) -> LightBinding:
+    target = "number.test" if mode == "number" else "climate.test"
+    binding, _interval_unsub, _watchdog_unsub = _binding(
+        monkeypatch, **{CONF_TARGET: target, CONF_MODE: mode, CONF_STEP: 10}
+    )
+    return binding
+
+
+def _rotate_value(binding: LightBinding, up: bool = True) -> bool:
+    if binding._mode == "number":
+        return binding._rotate_number(1, up)
+    return binding._rotate_temperature(1, up)
+
+
+@pytest.mark.parametrize("mode", ["number", "temperature"])
+@pytest.mark.parametrize(("minimum", "maximum"), _INVALID_RANGES)
+def test_an_invalid_value_range_dispatches_nothing(
+    monkeypatch, mode, minimum, maximum
+) -> None:
+    binding = _numeric_binding(monkeypatch, mode)
+    binding.hass.states.get.return_value = _numeric_state(mode, -1, minimum, maximum)
+
+    assert not _rotate_value(binding)
+    binding.hass.services.async_call.assert_not_called()
+    assert binding._tracked is None
+
+
+@pytest.mark.parametrize(
+    ("mode", "minimum", "maximum", "value", "up", "expected"),
+    [
+        # One limit missing: the other side takes its default.
+        ("number", -10, None, 0, True, 11.0),  # span 110, 10 % is 11
+        ("number", None, 50, 10, False, 5.0),  # span 50, 10 % is 5
+        ("temperature", None, 20, 10, True, 11.5),  # 7..20, 10 % is 1.3
+        ("temperature", 10, None, 20, True, 22.5),  # 10..35, 10 % is 2.5
+        # A limit of 0 with a valid other side stays valid.
+        ("number", -10, 0, -1, True, 0.0),
+        ("temperature", 0, 30, 1, False, 0.0),
+    ],
+)
+def test_a_valid_value_range_still_dispatches(
+    monkeypatch, mode, minimum, maximum, value, up, expected
+) -> None:
+    binding = _numeric_binding(monkeypatch, mode)
+    binding.hass.states.get.return_value = _numeric_state(mode, value, minimum, maximum)
+
+    assert _rotate_value(binding, up)
+    payload = binding.hass.services.async_call.call_args.args[2]
+    assert payload["value" if mode == "number" else "temperature"] == expected
+
+
+@pytest.mark.parametrize("mode", ["number", "temperature"])
+@pytest.mark.parametrize("rotate_again", [True, False])
+def test_a_queued_value_is_dropped_when_the_range_becomes_invalid(
+    monkeypatch, mode, rotate_again
+) -> None:
+    binding = _numeric_binding(monkeypatch, mode)
+    now = [0.0]
+    monkeypatch.setattr(
+        "custom_components.ikea_bilresa.binding.time.monotonic", lambda: now[0]
+    )
+    binding._min_command_interval = 5.0
+    binding.hass.states.get.return_value = _numeric_state(mode, 10, 0, 30)
+    assert _rotate_value(binding)  # dispatched immediately
+    now[0] = 0.05
+    _rotate_value(binding)  # waiting to be sent
+    assert binding._pending_command is not None
+    sent = binding.hass.services.async_call.call_count
+
+    binding.hass.states.get.return_value = _numeric_state(mode, 10, 30, 30)
+    if rotate_again:
+        assert not _rotate_value(binding)
+    binding._flush_pending_command()
+
+    assert binding.hass.services.async_call.call_count == sent
+    assert binding._pending_command is None
