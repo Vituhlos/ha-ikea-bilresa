@@ -73,6 +73,8 @@ checklists:
       compatible Home Assistant version.
 - [ ] Reloading the core Matter integration reattaches the event stream within
       five seconds and wheel actions resume.
+- [ ] Reloading IKEA BILRESA with Matter connected leaves Repairs clear past
+      the 60-second disconnect grace period.
 - [ ] On a deliberately incompatible/mocked core client API, the integration
       falls back to `dedicated_websocket` and still receives wheel actions.
 - [ ] The dedicated WebSocket accepts the matter.js schema-11 ServerInfo and
@@ -165,6 +167,11 @@ Repeat on all three channels:
       behavior and does not fire the single action early.
 - [ ] The config flow rejects fast response while a double/triple target is
       configured, without losing the other entered values.
+- [ ] A number or thermostat with an unusable range (minimum equal to or above
+      the maximum, or a limit that is not a finite number) receives nothing when
+      the wheel turns; the live activity shows `invalid_target_range` and nothing
+      in the log raises. With a valid range, including a limit of 0, rotation
+      works as before.
 
 ## D. Convenience features
 
