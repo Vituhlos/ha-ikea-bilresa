@@ -333,7 +333,11 @@ def test_the_fixture_declares_its_provenance_and_stays_free_of_binary_traces() -
     assert firmware["firmware_version"] == E2489_PROFILE.firmware_version
     # Nothing that points into the original binary.
     assert not _keys(data["cases"]) & {"pc", "state_changes", "trace", "logs"}
-    text = Path(__file__).parent.joinpath("firmware/fixtures/e2489_f4.json").read_text()
+    text = (
+        Path(__file__)
+        .parent.joinpath("firmware/fixtures/e2489_f4.json")
+        .read_text(encoding="utf-8")
+    )
     assert "0x1003" not in text and "0x2000" not in text
 
 

@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 import shutil
+import subprocess
 import sys
 from typing import Any
 
@@ -286,3 +287,62 @@ def test_a_side_that_cannot_import_the_lab_is_reported_with_its_own_exit_code(
     error = json.loads(capsys.readouterr().err.strip().splitlines()[-1])
     assert error["error"] == "lab_unavailable"
     assert "cannot run the lab" in error["detail"] and "old API" in error["detail"]
+
+
+@pytest.mark.parametrize(
+    ("a", "b", "layer"),
+    [
+        ({"diagnostics": {"n": 1}}, {"diagnostics": {"n": 2}}, "diagnostics"),
+        (
+            {"rename": {"status": "held"}},
+            {"rename": {"status": "violated"}},
+            "rename",
+        ),
+    ],
+)
+def test_a_difference_outside_the_canonical_layers_is_named(a, b, layer) -> None:
+    assert lab_diff.diff_traces(a, b)["first_layer"] == layer
+
+
+def test_a_silent_worker_is_given_up_on(monkeypatch, tmp_path) -> None:
+    monkeypatch.setattr(lab_diff, "RESPONSE_TIMEOUT", 1)
+    side = object.__new__(lab_diff.Side)
+    side.spec, side.log = "stuck", tmp_path / "worker.log"
+    side.log.write_text("", encoding="utf-8")
+    side.proc = subprocess.Popen(
+        [sys.executable, "-c", "import time; time.sleep(60)"],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        text=True,
+    )
+    try:
+        with pytest.raises(RuntimeError, match="gave no answer"):
+            side.trace({"id": "r1"})
+    finally:
+        side.proc.kill()
+        side.proc.wait()
+
+
+def test_equal_side_errors_do_not_exit_clean(monkeypatch, capsys) -> None:
+    class FakeSide:
+        def __init__(self, spec: str, *_args: Any) -> None:
+            self.spec = spec
+            self.identity = {"integration_sha256": "0" * 64, "lab_sha256": "0" * 64}
+
+        def describe(self) -> dict[str, Any]:
+            return {
+                "spec": self.spec,
+                "kind": "checkout",
+                "lab_source": "own",
+                **self.identity,
+            }
+
+        def close(self) -> None:
+            pass
+
+    error = {"id": "r", "side": "A", "error": "internal", "detail": "boom"}
+    monkeypatch.setattr(lab_diff, "Side", FakeSide)
+    monkeypatch.setattr(lab_diff, "compare", lambda *_a: ([], [error]))
+    monkeypatch.setattr(lab_diff, "recordings", lambda *_a: [("r", "file", {})])
+    assert lab_diff.main(["--a", "x", "--b", "y", "--corpus"]) == 1
+    capsys.readouterr()

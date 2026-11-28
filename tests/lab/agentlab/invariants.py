@@ -116,8 +116,6 @@ def _decoded(
     for row in session.timeline:
         data = row["data"]
         if row["layer"] == "decoded" and data["type"] == kind and data["endpoint_id"]:
-            if isinstance(data["channel"], int) and kind != "press":
-                pass
             out.setdefault(f"{data['node_id']}:{data['endpoint_id']}", []).append(
                 data[field] if field else 1
             )

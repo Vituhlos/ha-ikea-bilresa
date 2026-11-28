@@ -6,9 +6,12 @@ production modules; nothing here starts a worker or writes into the package.
 
 from __future__ import annotations
 
+import argparse
 from pathlib import Path
 import sys
 from typing import Any
+
+import pytest
 
 ROOT = Path(__file__).parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
@@ -180,3 +183,14 @@ def test_the_check_set_holds_fault_effect_and_metamorphic_seeds() -> None:
     names = lab_mutate.check_names(plan, ROOT)
     assert names == ["v1:0", "v1f:2", "v1f:3", "v2e:0", "meta:5"]
     assert lab_mutate.FUZZ_KINDS["v2f"] == {"version": 2, "faults": True}
+
+
+@pytest.mark.parametrize("name", ["../engine.py", "{absolute}"])
+def test_a_module_outside_the_package_is_refused(name: str) -> None:
+    root = Path(__file__).parents[1]
+    outside = str(root / "tools" / "lab_mutate.py")
+    args = argparse.Namespace(
+        modules=[name.format(absolute=outside)], lines=None, sample=None, seed=0
+    )
+    with pytest.raises(ValueError, match="no module"):
+        lab_mutate.selected_sites(args, root)

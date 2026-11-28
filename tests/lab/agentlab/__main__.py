@@ -166,8 +166,21 @@ def _tools(args: argparse.Namespace) -> int:
                         }
                     )
             _emit(json.dumps(result, indent=1), args.out)
+            # A violated relation is never part of a baseline: it always fails.
+            broken = [
+                name
+                for name, row in result.get("metamorphic", {}).items()
+                if row.get("violated")
+            ]
+            # Nor is a seed that was refused, ran out of budget or did not settle:
+            # no verdict was drawn from it, so silence would be a false pass.
+            unjudged = sum(result.get("not_a_finding", {}).values())
             failed = (
-                result["findings"] if args.strict else result["baseline"]["differs"]
+                broken
+                or unjudged
+                or (
+                    result["findings"] if args.strict else result["baseline"]["differs"]
+                )
             )
             return EXIT["violated"] if failed else EXIT["held"]
         if args.command == "minimize":

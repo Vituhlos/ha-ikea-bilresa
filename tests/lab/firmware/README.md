@@ -36,8 +36,10 @@ The tests are `tests/lab/test_fw_e2489_*.py`, `tests/lab/test_fw_e2490_*.py` and
   canonical hash of the fixture itself are pinned in
   `tests/lab/test_fw_e2489_model.py`.
 * The proprietary firmware, the instruction traces and the research archive are
-  **not** in the repository. The fixture holds no instruction address and no state
-  dump.
+  **not** in the repository. This fixture holds no instruction address and no
+  state dump. (`e2490_f5_decoder.json` holds decoder state taken from the
+  emulation's RAM write records, and `extract_set1.py` maps two driver-call names
+  of the research logs that are derived from function addresses.)
 
 ## What is not known, and what is extrapolated
 

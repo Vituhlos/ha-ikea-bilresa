@@ -246,6 +246,9 @@ class LabSession:
         self._bindings.append(copy.deepcopy(config))
 
     def start(self) -> None:
+        if self._closed:
+            # close() would skip the cleanup of anything installed from here on
+            raise InvalidRecording("the session is closed; make a new one")
         if self._lab is not None:
             return
         try:
@@ -601,9 +604,14 @@ class LabSession:
 
     # -- results -------------------------------------------------------------
 
-    def recording(self) -> dict[str, Any]:
-        """The run so far as a replayable recording (absolute ticks)."""
-        queued = [item[2] for item in sorted(self._queue, key=lambda i: (i[0], i[1]))]
+    def recording(self, *, executed_only: bool = False) -> dict[str, Any]:
+        """The run so far as a replayable recording (absolute ticks).
+
+        It includes the operations still queued, unless ``executed_only``: a report
+        embeds only what ran, so that replaying it reproduces the report.
+        """
+        order = sorted(self._queue, key=lambda i: (i[0], i[1]))
+        queued = [] if executed_only else [item[2] for item in order]
         # a session that never ran has no tick yet: its horizon is its last op
         recording = {
             "schema": "",
@@ -644,7 +652,10 @@ class LabSession:
             expectations.append(
                 {"name": name, "kind": "check", "white_box": False, **check(self)}
             )
-        settled = self._quiescent() and not self._queue
+        # What is in flight in the run so far. Operations still queued are not part
+        # of it (the report embeds only what ran), but they keep the verdict open.
+        settled = self._quiescent()
+        pending = len(self._queue)
         summary = {
             "settled": settled,
             "ticks": self._tick,
@@ -671,7 +682,9 @@ class LabSession:
                 1 for r in self.timeline if r.get("extrapolated")
             ),
         }
-        recording = self.recording()
+        recording = self.recording(executed_only=True)
+        # a copy: advancing the session later must not change this report
+        timeline = [dict(row) for row in self.timeline]
         # Outside the digest: how much the run actually judged. not_applicable
         # counts as held for the verdict and is never a pass in disguise.
         judged: dict[str, list[str]] = {
@@ -686,7 +699,7 @@ class LabSession:
                 "schema": REPORT_SCHEMA,
                 "id": self.id,
                 "verdict": "unsettled"
-                if not settled
+                if pending or not settled
                 else ("held" if all(e["held"] for e in expectations) else "violated"),
                 "hardware_claim": "none",
                 "code": code_identity(),
@@ -701,7 +714,8 @@ class LabSession:
                     {k: v for k, v in recording.items() if k != "code"}
                 ),
                 "recording": recording,
-                "timeline": self.timeline,
+                "timeline": timeline,
+                "pending_ops": pending,
                 "summary": summary,
                 "expectations": expectations,
                 "judged": {k: len(v) for k, v in judged.items()},
@@ -709,7 +723,7 @@ class LabSession:
                 # Outside the digest: what the integration's diagnostics and the
                 # panel's activity feed would show (deterministic in the lab).
                 "diagnostics": self._diagnostics(),
-                "digest": digest_of(self.timeline, summary, expectations),
+                "digest": digest_of(timeline, summary, expectations),
             }
         )
 

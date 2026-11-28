@@ -38,10 +38,11 @@ under the predicate "A and B still differ, first in the same layer".
 
 Every run is a simulation: ``hardware_claim`` is ``none``. A difference says the
 two versions behave differently in the lab model, not which one is right.
-Exit codes: 0 no difference, 1 differences, 2 invalid input, 3 a side cannot run
-the lab at all (for example an older integration without the constants the lab
-imports; use ``--lab auto`` with a side that has its own lab, or unit tests),
-4 internal error. Side errors (a recording refused, over budget, a safety stop or
+Exit codes: 0 no difference, 1 differences or side errors, 2 invalid input,
+3 a side cannot run the lab at all (for example an older integration without the
+constants the lab imports; use ``--lab auto`` with a side that has its own lab, or
+unit tests), 4 internal error. Side errors (a recording refused, over budget,
+a safety stop or
 a crash on one side) are listed with their text in the console and the report.
 """
 
@@ -61,6 +62,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import threading
 from typing import Any, TextIO
 
 SCHEMA = "bilresa-lab-diff/1"
@@ -171,6 +173,12 @@ def diff_traces(a: Trace, b: Trace) -> dict[str, Any] | None:
             layers[name] = {k: {"a": xa.get(k), "b": xb.get(k)} for k in keys}
     if a.get("verdict") != b.get("verdict"):
         layers["verdict"] = {"a": a.get("verdict"), "b": b.get("verdict")}
+    # Anything else a trace carries (diagnostics, relation outcomes) counts too.
+    known = {*TIMELINE_LAYERS, "final_states", "expectations", "verdict", "error"}
+    extra = [n for n in sorted(set(a) | set(b)) if n not in known]
+    for name in extra:
+        if a.get(name) != b.get(name):
+            layers[name] = {"a": a.get(name), "b": b.get(name)}
     timed = [n for n in TIMELINE_LAYERS if n in layers]
     if "error" in layers:
         first, tick = "error", None
@@ -178,7 +186,8 @@ def diff_traces(a: Trace, b: Trace) -> dict[str, Any] | None:
         first = min(timed, key=lambda n: (layers[n]["first_tick"], timed.index(n)))
         tick = layers[first]["first_tick"]
     else:
-        first, tick = next(n for n in LAYER_ORDER if n in layers), None
+        ordered = [n for n in LAYER_ORDER if n in layers]
+        first, tick = (ordered or sorted(layers))[0], None
     na, nb = _notches(a), _notches(b)
     notches = {
         k: [na.get(k, 0), nb.get(k, 0)]
@@ -300,8 +309,14 @@ def repo_root() -> Path:
     return Path(_git(TOOLS, "rev-parse", "--show-toplevel").decode().strip())
 
 
+# Seconds a worker may take for its start or one recording (runs take seconds).
+RESPONSE_TIMEOUT = 600
+
+
 class Side:
     """One version of the integration, served by a worker process."""
+
+    waiting_for: str | None = None  # the recording last sent, for a timeout message
 
     def __init__(self, spec: str, invoker: Path, scratch: Path, lab_mode: str) -> None:
         self.spec = spec
@@ -364,14 +379,34 @@ class Side:
 
     def _read(self) -> dict[str, Any]:
         assert self.proc.stdout is not None
-        line = self.proc.stdout.readline()
+        # A worker that stays alive and silent would block readline() for good.
+        stalled = threading.Event()
+
+        def give_up() -> None:
+            stalled.set()
+            self.proc.kill()
+
+        timer = threading.Timer(RESPONSE_TIMEOUT, give_up)
+        timer.daemon = True
+        timer.start()
+        try:
+            line = self.proc.stdout.readline()
+        finally:
+            timer.cancel()
         if not line:
             tail = self.log.read_text(encoding="utf-8", errors="replace")[-2000:]
-            raise RuntimeError(f"the worker for {self.spec!r} stopped:\n{tail}")
+            why = (
+                f"gave no answer within {RESPONSE_TIMEOUT} s (recording "
+                f"{self.waiting_for!r})"
+                if stalled.is_set()
+                else "stopped"
+            )
+            raise RuntimeError(f"the worker for {self.spec!r} {why}:\n{tail}")
         return json.loads(line)
 
     def send(self, recording: dict[str, Any]) -> None:
         assert self.proc.stdin is not None
+        self.waiting_for = recording.get("id")
         self.proc.stdin.write(json.dumps(recording) + "\n")
         self.proc.stdin.flush()
 
@@ -562,7 +597,8 @@ def run_cli(args: argparse.Namespace) -> int:
     if args.out:
         Path(args.out).write_text(text + "\n", encoding="utf-8")
     _print_summary(result)
-    return 1 if differing else 0
+    # Two sides failing alike produce equal traces; that is not agreement.
+    return 1 if differing or errors else 0
 
 
 def _print_summary(result: dict[str, Any]) -> None:

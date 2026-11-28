@@ -251,7 +251,7 @@ def _ramp_setup(lab) -> Wire:
     return Wire(NODE)
 
 
-@covers("hold:ramp", "conf:hold_action", "conf:hold_target")
+@covers("hold:ramp", "conf:hold_action")
 def test_a_hold_ramp_starts_and_a_release_leaves_no_timer(lab) -> None:
     wire = _ramp_setup(lab)
     lab.play(

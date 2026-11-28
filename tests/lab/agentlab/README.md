@@ -55,8 +55,10 @@ Exit codes: 0 expectations held, 1 violated, 2 invalid input (including a refusa
 a firmware model), 3 a safety guard fired, 4 internal error, 5 tick budget exhausted,
 6 the run did not settle (no verdict is drawn from it). `experiment run` gives 1 only
 when an outcome differs from the recorded one (`as_recorded`: a refuted prediction
-carries its `note`); `fuzz` gives 1 when the run differs from its campaign's baseline
-(see below). `--strict` on either gives 1 for any refuted prediction or any finding.
+carries its `note`; an unsettled run is never as recorded); `fuzz` gives 1 when the
+run differs from its campaign's baseline (see below), when a metamorphic relation is
+violated, or when a seed was refused, ran out of budget or did not settle.
+`--strict` on either gives 1 for any refuted prediction or any finding.
 
 `rotate(direction=1, ...)` is "down" (dims a light), 0 is "up". A recording carries
 `end_tick`, so a replay stops exactly where the recorded run stopped.
@@ -247,6 +249,7 @@ python tools/lab_diff.py --a HEAD --b . --recordings repros
   error with its kind and text (console: the first 10; report:
   `side_error_details`). `--minimize` shrinks the smallest differing recording while
   A and B still differ first in the same layer. Floats are compared to 3 decimals.
-* Exit codes: 0 no difference, 1 differences, 2 invalid input, 3 a side cannot run
+* Exit codes: 0 no difference, 1 differences or side errors, 2 invalid input, 3 a
+  side cannot run
   the lab at all (`lab_unavailable` with the import error, for example the stable
   line without the constants the lab imports), 4 internal error.

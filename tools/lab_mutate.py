@@ -663,10 +663,14 @@ def _ranges(specs: list[str]) -> dict[str, list[tuple[int, int]]]:
 def selected_sites(args: argparse.Namespace, root: Path) -> tuple[dict, list[Site]]:
     sources, by_module = {}, {}
     ranges = _ranges(args.lines or [])
-    for module in args.modules:
-        path = root / PACKAGE / module
-        if not path.is_file():
-            raise ValueError(f"no module {module} in {PACKAGE.as_posix()}")
+    base = (root / PACKAGE).resolve()
+    for given in args.modules:
+        path = (base / given).resolve()
+        # An absolute or "../" name would be joined onto the temporary slot as
+        # itself and the mutant written into the checkout.
+        if not path.is_relative_to(base) or not path.is_file():
+            raise ValueError(f"no module {given} in {PACKAGE.as_posix()}")
+        module = path.relative_to(base).as_posix()
         sources[module] = path.read_bytes().decode("utf-8")
         found = enumerate_sites(sources[module], module)
         by_module[module] = [s for s in found if in_ranges(s, ranges)]

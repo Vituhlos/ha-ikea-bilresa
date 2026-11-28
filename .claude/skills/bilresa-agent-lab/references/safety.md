@@ -36,8 +36,11 @@
   write access to one fresh empty folder per run, one run at a time.
 - Do not run the harness or the images outside that sandbox, do not loosen the
   sandbox, and do not copy firmware images, instruction traces, RAM dumps or
-  harness logs into the repository. Only observable fields reach the fixtures,
-  through the documented extract scripts.
+  harness logs into the repository. Fixtures hold results copied from the harness
+  logs by the extract scripts (requests, packets, indicator calls, hashes). One
+  exception, `e2490_f5_decoder.json`, holds the model's decoder state read from
+  the emulation's RAM write records; do not add more internal state without the
+  owner's decision.
 - If the external lab is not available, say that the comparison was not run.
 
 ## Hygiene

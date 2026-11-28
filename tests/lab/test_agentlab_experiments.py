@@ -187,3 +187,44 @@ def test_fast_forward_gives_the_same_digest_as_stepping(monkeypatch) -> None:
 
 def test_the_sweep_says_whether_the_tie_order_was_exercised() -> None:
     assert result("reconnect_lost_events")["sweep"]["tie_order_exercised"] is False
+
+
+def test_an_unsettled_sweep_is_never_as_recorded(monkeypatch) -> None:
+    from tests.lab.agentlab import experiments
+
+    def unsettled(*_args: Any, **_kwargs: Any) -> dict[str, Any]:
+        return {"runs": [{"verdict": "unsettled"}], "findings": []}
+
+    monkeypatch.setattr(experiments, "sweep", unsettled)
+    refuted = EXPERIMENTS["late_own_echo"]  # carries a note
+    assert experiments.run_experiment(refuted)["as_recorded"] is False
+
+
+def test_a_violated_relation_fails_the_fuzz_run(monkeypatch, capsys) -> None:
+    def broken(*_args: Any, **_kwargs: Any) -> dict[str, Any]:
+        return {
+            "findings": {},
+            "baseline": {"differs": []},
+            "metamorphic": {"rename": {"held": 0, "violated": 1}},
+        }
+
+    monkeypatch.setattr(cli, "fuzz", broken)
+    monkeypatch.setattr(cli.corpus_module, "compare", lambda result: None)
+    for extra in ([], ["--strict"]):
+        args = ["fuzz", "--seeds", "0:1", "--v2", "--metamorphic", *extra]
+        assert cli.main(args) == cli.EXIT["violated"]
+    capsys.readouterr()
+
+
+@pytest.mark.parametrize("kind", ["unsettled", "refused", "budget"])
+def test_a_seed_without_a_verdict_fails_the_fuzz_run(
+    kind: str, monkeypatch, capsys
+) -> None:
+    def silent(*_args: Any, **_kwargs: Any) -> dict[str, Any]:
+        counts = {"unsettled": 0, "refused": 0, "budget": 0, kind: 1}
+        return {"findings": {}, "baseline": {"differs": []}, "not_a_finding": counts}
+
+    monkeypatch.setattr(cli, "fuzz", silent)
+    monkeypatch.setattr(cli.corpus_module, "compare", lambda result: None)
+    assert cli.main(["fuzz", "--seeds", "0:1"]) == cli.EXIT["violated"]
+    capsys.readouterr()

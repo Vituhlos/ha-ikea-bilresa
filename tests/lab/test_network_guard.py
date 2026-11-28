@@ -391,19 +391,35 @@ def test_uninstall_leaves_a_name_that_someone_else_restored() -> None:
     """pytest-socket restores the real class before the lab fixture is torn down.
 
     Putting the saved class back would leak its guard into the next test, which
-    subclasses it again: on Linux about a thousand lab tests ended in
-    ``RecursionError`` when a socket was created.
+    subclasses it again: on Linux, after about a thousand lab tests, creating a
+    socket ended in ``RecursionError``.
     """
     before = socket.socket
     guard = NetworkGuard([])
     guard.install()
     try:
 
-        class RestoredElsewhere(before):  # type: ignore[valid-type, misc]
+        class RestoredElsewhere:  # stands for the real class: not the guard's
             pass
 
         socket.socket = RestoredElsewhere  # what the other plugin's teardown does
         assert guard.uninstall() == []
         assert socket.socket is RestoredElsewhere
+    finally:
+        socket.socket = before
+
+
+def test_uninstall_reports_a_guard_left_on_top() -> None:
+    """An inner guard that was never removed must not pass silently."""
+    before = socket.socket
+    guard = NetworkGuard([])
+    guard.install()
+    try:
+
+        class LeftOnTop(socket.socket):  # what an unclosed inner guard looks like
+            pass
+
+        socket.socket = LeftOnTop
+        assert guard.uninstall() == ["socket.socket"]
     finally:
         socket.socket = before

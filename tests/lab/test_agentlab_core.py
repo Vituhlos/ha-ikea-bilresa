@@ -510,3 +510,28 @@ def test_the_cli_maps_budget_and_bad_output_paths(tmp_path, capsys) -> None:
     assert cli.main(["run", str(path), "--out", missing]) == cli.EXIT["invalid"]
     assert cli.EXIT["budget"] == 5 and cli.EXIT["unsettled"] == 6
     capsys.readouterr()
+
+
+# -- review fixes: closed sessions and detached reports --
+
+
+def test_a_closed_session_refuses_to_start() -> None:
+    session = LabSession(id="closed")
+    session.add_e2490("wheel", NODE)
+    session.close()
+    with pytest.raises(InvalidRecording):
+        session.start()
+    assert session._lab is None
+
+
+def test_a_report_holds_what_ran_and_does_not_change_later() -> None:
+    with wheel_session(3) as session:
+        session.advance_to(1200)
+        session.handles["wheel"].rotate(1, 2, at=5000)  # queued, not yet run
+        early = session.report()
+        rows = len(early.timeline)
+        assert max(op["at"] for op in early.data["recording"]["ops"]) < 5000
+        assert max(op["at"] for op in session.recording()["ops"]) >= 5000
+        session.settle()
+        assert len(early.timeline) == rows
+    assert run(early.data["recording"]).digest == early.digest

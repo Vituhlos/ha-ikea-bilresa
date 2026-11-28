@@ -67,11 +67,12 @@ def test_mutation_a_new_feature_without_a_test_or_a_reason_is_caught() -> None:
 
 
 def test_mutation_a_gap_that_has_been_covered_is_caught() -> None:
-    named = {**declared(), "curve:perceptual": ["test_x.py::test_curve"]}
+    gap = next(iter(GAPS))  # whichever gap is still open
+    named = {**declared(), gap: ["test_x.py::test_gap"]}
 
     wrong = problems(features(), named, GAPS)
 
-    assert any("'curve:perceptual'" in line and "remove it" in line for line in wrong)
+    assert any(repr(gap) in line and "remove it" in line for line in wrong)
 
 
 def test_mutation_a_test_that_names_a_missing_feature_is_caught() -> None:
@@ -83,7 +84,7 @@ def test_mutation_a_test_that_names_a_missing_feature_is_caught() -> None:
 
 
 def test_mutation_a_gap_without_a_reason_is_caught() -> None:
-    gaps = {**GAPS, "curve:perceptual": "  "}
+    gaps = {**GAPS, next(iter(GAPS)): "  "}
 
     assert any(
         "needs a reason" in line for line in problems(features(), declared(), gaps)

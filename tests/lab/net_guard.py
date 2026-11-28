@@ -140,6 +140,7 @@ class NetworkGuard:
 
     def _swap(self, owner: Any, name: str, value: Any) -> None:
         self._saved.append((owner, name, getattr(owner, name), value))
+        value._lab_guard = True  # so a guard left layered on a name is recognised
         setattr(owner, name, value)
 
     def install(self) -> None:
@@ -149,7 +150,8 @@ class NetworkGuard:
         self._install_datagram_transports()
 
     def uninstall(self) -> list[str]:
-        """Restore what is still the guard's; return the names that stayed guarded.
+        """Restore what is still the guard's; return the names that stayed guarded:
+        by this guard, or by another lab guard installed on top and never removed.
 
         A name that someone else replaced after the guard was installed is left as
         they set it. ``pytest-socket`` removes its own restrictions before the
@@ -162,8 +164,9 @@ class NetworkGuard:
                 setattr(owner, name, original)
         broken = [
             f"{getattr(owner, '__name__', owner)}.{name}"
-            for owner, name, _original, installed in self._saved
-            if getattr(owner, name) is installed
+            for owner, name, original, _installed in self._saved
+            if (current := getattr(owner, name)) is not original
+            and getattr(current, "_lab_guard", False)
         ]
         self._saved.clear()
         return broken

@@ -39,6 +39,7 @@ GAPS: dict[str, str] = {
     "conf:double_press_target": "LAB-01c: double-press target",
     "conf:triple_press_action": "LAB-01c: triple-press verb",
     "conf:triple_press_target": "LAB-01c: triple-press target",
+    "conf:hold_target": "LAB-01c: the ramp target of a button binding's hold",
     "conf:hold_target_action": "LAB-01c: verb used by the hold toggle",
     "conf:click_sequence": NEEDS_SCRIPT_SPY,
     "conf:double_press_sequence": NEEDS_SCRIPT_SPY,
