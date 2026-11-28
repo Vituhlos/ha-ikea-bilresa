@@ -23,6 +23,8 @@ import textwrap
 
 import pytest
 
+pytestmark = pytest.mark.slow  # every test here starts a child pytest run
+
 REPO = Path(__file__).resolve().parents[2]
 
 PREAMBLE = """

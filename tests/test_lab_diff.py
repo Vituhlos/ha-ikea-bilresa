@@ -124,6 +124,7 @@ def test_an_error_on_one_side_is_a_difference_of_its_own() -> None:
     assert found["first_tick"] is None
 
 
+@pytest.mark.slow
 def test_the_same_code_gives_no_difference_on_the_corpus_and_fuzz_seeds() -> None:
     """A = B: two independent runs of every corpus entry and of 8 fuzz seeds."""
     recordings = [e["recording"] for e in corpus.load()]
@@ -135,6 +136,7 @@ def test_the_same_code_gives_no_difference_on_the_corpus_and_fuzz_seeds() -> Non
         assert lab_diff.diff_traces(first, second) is None
 
 
+@pytest.mark.slow
 def test_a_seeded_regression_is_found_and_minimized() -> None:
     recording = generate(REGRESSION_SEED)
     found = lab_diff.diff_traces(lab_diff.trace_of(recording), _regressed(recording))
@@ -155,6 +157,7 @@ def test_a_seeded_regression_is_found_and_minimized() -> None:
     assert lab_diff.diff_traces(lab_diff.trace_of(small), _regressed(small))
 
 
+@pytest.mark.slow
 def test_the_command_line_drives_a_checkout_without_a_lab_with_this_lab(
     tmp_path: Path, capsys
 ) -> None:

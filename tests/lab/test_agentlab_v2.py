@@ -129,6 +129,7 @@ def test_v2_seeds_are_deterministic_valid_and_cover_every_mode() -> None:
     assert multi and outside
 
 
+@pytest.mark.slow
 def test_a_v2_fuzz_range_is_never_a_lab_failure_and_a_finding_minimizes() -> None:
     result = fuzz(0, 24, V2)
     assert result["not_a_finding"] == {"refused": 0, "budget": 0, "unsettled": 0}
@@ -214,6 +215,7 @@ def test_a_malformed_fault_rewrites_the_count_and_needs_v2() -> None:
     assert recording["schema"] == SCHEMA_V2
 
 
+@pytest.mark.slow
 def test_v2_extras_only_add_to_the_seed_and_reach_the_new_paths() -> None:
     kinds, ramps, malformed = set(), 0, 0
     for seed in range(30):

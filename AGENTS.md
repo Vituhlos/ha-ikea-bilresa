@@ -77,7 +77,10 @@ guardrails the task touches.
 
 - **One command for the gates:** `python tools/check.py` runs format, lint, mypy
   (two known errors), the frontend tests and pytest in parallel and prints one
-  line each, with the tail only for a gate that failed. `--fast` skips pytest.
+  line each, with the tail only for a gate that failed. By default pytest leaves
+  out the tests marked `slow` (about half the run time); `--full` runs every test
+  and is what to run before a pull request (CI runs the full suite). `--fast`
+  skips pytest.
   Use it instead of running the five tools by hand and reading their output.
 - **One command for a pull request:** `python tools/pr_watch.py <number>` waits
   for the checks and the review bots and prints the checks and only the review

@@ -280,6 +280,7 @@ def test_a_wheel_still_scrolls_correctly_during_the_flood(world) -> None:
 # -- mutations: the old behaviour must fail the scenario ----------------------
 
 
+@pytest.mark.slow
 def test_mutation_looking_the_paths_up_on_every_update_is_caught(
     world, monkeypatch
 ) -> None:

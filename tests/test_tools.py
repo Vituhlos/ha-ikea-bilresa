@@ -58,6 +58,13 @@ def test_every_documented_gate_runs() -> None:
     assert "pytest" not in [n for n, _c in check._gates(fast=True)]
 
 
+def test_the_default_run_skips_slow_tests_and_full_runs_them() -> None:
+    default = dict(check._gates(fast=False))["pytest"]
+    full = dict(check._gates(fast=False, full=True))["pytest"]
+    assert "not slow" in default
+    assert "not slow" not in full
+
+
 def _thread(body: str, *, resolved: bool = False, login: str = "devin-ai-bot") -> dict:
     return {
         "isResolved": resolved,

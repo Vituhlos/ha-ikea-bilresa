@@ -1,7 +1,8 @@
 """Run every local gate once and print one line each; details only on failure.
 
-    python tools/check.py            # all gates, in parallel
-    python tools/check.py --fast     # skip the full pytest run
+    python tools/check.py            # all gates, in parallel; pytest without `slow`
+    python tools/check.py --full     # the same with every test: run it before a PR
+    python tools/check.py --fast     # skip pytest
 
 It prints what a person (or an agent) needs to decide "is this green": a status
 and the summary line per gate, and the tail of the output for a gate that
@@ -42,15 +43,17 @@ JSON_FILES = [
 TAIL_LINES = 25
 
 
-def _pytest_command() -> list[str]:
+def _pytest_command(full: bool = False) -> list[str]:
     command = [PY, "-m", "pytest", "-q", "-p", "no:cacheprovider"]
+    if not full:
+        command += ["-m", "not slow"]  # CI runs them; --full does here
     # The Windows-only plugin keeps the suite runnable on a developer machine.
     if importlib.util.find_spec("bilresa_windows_local") is not None:
         command += ["-p", "bilresa_windows_local"]
     return command
 
 
-def _gates(fast: bool) -> list[tuple[str, list[str]]]:
+def _gates(fast: bool, full: bool = False) -> list[tuple[str, list[str]]]:
     targets = ["custom_components", "tests", "tools"]
     gates = [
         (
@@ -81,7 +84,7 @@ def _gates(fast: bool) -> list[tuple[str, list[str]]]:
         ),
     ]
     if not fast:
-        gates.append(("pytest", _pytest_command()))
+        gates.append(("pytest", _pytest_command(full)))
     return gates
 
 
@@ -135,10 +138,14 @@ def _run(gate: tuple[str, list[str]]) -> tuple[str, bool, str, str, float]:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    parser.add_argument("--fast", action="store_true", help="skip the full pytest run")
+    runs = parser.add_mutually_exclusive_group()
+    runs.add_argument("--fast", action="store_true", help="skip pytest")
+    runs.add_argument(
+        "--full", action="store_true", help="pytest with the slow tests (before a PR)"
+    )
     args = parser.parse_args()
 
-    gates = _gates(args.fast)
+    gates = _gates(args.fast, args.full)
     with ThreadPoolExecutor(max_workers=len(gates)) as pool:
         results = list(pool.map(_run, gates))
 

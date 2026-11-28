@@ -34,6 +34,7 @@ def test_faults_are_only_generated_when_asked() -> None:
         validate(rec)
 
 
+@pytest.mark.slow
 def test_a_fuzz_range_is_deterministic_and_never_a_lab_failure() -> None:
     first, second = fuzz(0, 12), fuzz(0, 12)
     assert first == second
@@ -41,6 +42,7 @@ def test_a_fuzz_range_is_deterministic_and_never_a_lab_failure() -> None:
     assert first["not_a_finding"] == {"refused": 0, "budget": 0, "unsettled": 0}
 
 
+@pytest.mark.slow
 def test_the_known_group_switch_defect_is_found_without_faults() -> None:
     found = fuzz(0, 40)["findings"]
     assert C_OPEN in found
@@ -48,6 +50,7 @@ def test_the_known_group_switch_defect_is_found_without_faults() -> None:
         assert evaluate(generate(seed))["kind"] == "violated"
 
 
+@pytest.mark.slow
 def test_the_minimizer_keeps_the_violation_and_drops_the_rest() -> None:
     seed = fuzz(0, 40)["findings"][C_OPEN]["seeds"][0]
     big = generate(seed)
@@ -83,6 +86,7 @@ def test_units_group_macros() -> None:
     assert all(len({rec["ops"][i].get("group") for i in g}) == 1 for g in groups)
 
 
+@pytest.mark.slow
 def test_the_corpus_stores_and_replays_a_finding(tmp_path: Path) -> None:
     seed = fuzz(0, 40)["findings"][C_OPEN]["seeds"][0]
     entry = corpus.add(generate(seed), tmp_path)
@@ -119,6 +123,7 @@ def test_a_finding_the_corpus_knows_does_not_fail_the_cli_unless_strict(
     }
 
 
+@pytest.mark.slow
 def test_the_cli_fuzzes_minimizes_and_lists(tmp_path: Path, capsys) -> None:
     assert cli.main(["fuzz", "--seeds", "0:6"]) in (0, 1)
     assert json.loads(capsys.readouterr().out)["count"] == 6

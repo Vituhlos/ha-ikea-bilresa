@@ -468,6 +468,7 @@ def test_reports_count_what_they_judged() -> None:
     assert "ramp_stops_on_release" in report.data["not_applicable"]
 
 
+@pytest.mark.slow
 def test_a_campaign_counts_applicability_and_runs_relations() -> None:
     result = fuzz(0, 3, Options(version=2), metamorphic=True)
     assert set(result["judged"]) == set(FUZZ_INVARIANTS)
