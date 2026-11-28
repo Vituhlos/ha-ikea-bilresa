@@ -51,6 +51,10 @@ A lab result can make a hardware experiment sharper; it never replaces one.
 
 ## Method
 
+Starting from a GitHub issue or preparing a pull request: follow "Development cycle"
+at the top of [references/workflows.md](references/workflows.md) (issue analysis,
+root cause, candidate fix, regression check, independent review, PR evidence).
+
 1. Write the question and a falsifiable **prediction** (which expectation holds or
    is violated, with numbers) before running anything. Never rewrite a prediction
    after the run; record what happened next to it.

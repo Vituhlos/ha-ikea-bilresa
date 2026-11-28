@@ -6,6 +6,50 @@ violated, 2 invalid input or a firmware model refusal, 3 a safety guard fired, 4
 internal error, 5 tick budget exhausted, 6 the run did not settle (draw no verdict
 from it).
 
+## Development cycle: from an issue to a pull request
+
+Use these steps around the numbered workflows below.
+
+1. **Read the issue.** `gh issue view <n> --comments` (read only). Extract the device
+   (E2490/E2489), firmware, integration version, binding configuration (mode, step,
+   curve, transition, button response) and the gesture sequence from the text,
+   diagnostics or log. Check which line has the reported behaviour (stable `main`, the
+   development line, a tag) before reproducing; it may already be fixed. Use placeholder
+   entity ids, never household names. State every detail you had to guess.
+2. **Pick the evidence.** The lab covers counting, attribution, bindings and service
+   calls. It does not cover the panel, the config flow, repairs and connection handling,
+   or the Matter transport: use unit tests (`tests/`) or the frontend tests for those. If
+   neither can express the report, stop at a hardware or reporter procedure.
+3. **Reproduce and minimise** (workflows 1-3). Write the prediction first.
+4. **Root cause.** From the minimal recording find the first timeline tick where
+   `decoded` or `service_intent` departs from what the firmware requested. Name the
+   function and the state that produced it. Confirm with a one-line change in a scratch
+   copy and `tools/lab_diff.py --a HEAD --b <scratch> --minimize`; never commit the
+   probe. Until then the cause is a hypothesis.
+5. **Candidate fix** on its own branch from the right base (see `CONTRIBUTING.md`:
+   fixes of the stable release go to `main`, features to the development line). A strict
+   expected failure in `tests/lab/known_issues.py` must start passing: remove its marker
+   in the same commit and keep the minimal recording as a corpus entry.
+6. **Check for regressions** (workflows 6 and 7). For questions about final entity
+   states run the generator with `--v2 --effects` and read the `judged` counts: an oracle
+   that was never applicable proves nothing.
+7. **Independent review.** Before a pull request, a fresh agent with no access to this
+   conversation re-runs the minimal recording, the diff and `python tools/check.py` and
+   tries to refute the claim.
+8. **Pull request evidence** (opening the PR needs the owner): the issue, the minimal
+   recording (path and digest), the sweep class with its grid, the `lab_diff` counts
+   with their denominator, the corpus result (`same`/`changed`/`gone`), the check
+   result, the evidence class, `hardware_claim: none`, and the open hardware question.
+
+**Exit codes today:** `experiment run all` returns 1 (two predictions were refuted and
+stay as written) and `fuzz` returns 1 whenever it meets a known finding. Compare each
+experiment's `all_predictions_met` and the fuzz signatures against the corpus, not the
+exit code.
+
+**Other versions:** the lab needs the development line's constants and cannot run the
+stable `0.6.x` code; there `lab_diff` only reports side errors. Use unit tests for
+`main`. The `delivery` model cannot change a target's bounds during a run.
+
 ## 1. A new experiment, prediction first
 
 Write the question, the prediction and what would refute it before the run.
