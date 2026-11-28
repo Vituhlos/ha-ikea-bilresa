@@ -91,6 +91,20 @@ def load(directory: Path = DIR) -> list[dict[str, Any]]:
     ]
 
 
+def mark_known(
+    findings: dict[str, dict[str, Any]], directory: Path = DIR
+) -> dict[str, dict[str, Any]]:
+    """Mark each fuzz finding (keyed by violated set) ``known`` or ``new``.
+
+    shortcut: matched by the violated set, the signature's leading part; the full
+    signature needs the minimized recording, which fuzz does not make per seed.
+    """
+    stored = {"+".join(e["violated"]) for e in load(directory)}
+    for name, item in findings.items():
+        item["status"] = "known" if name in stored else "new"
+    return findings
+
+
 def replay(directory: Path = DIR) -> list[dict[str, Any]]:
     rows = []
     for entry in load(directory):

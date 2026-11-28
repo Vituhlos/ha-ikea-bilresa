@@ -79,6 +79,7 @@ def test_an_experiment_replays_and_its_outcome_is_the_pinned_one(name: str) -> N
     assert outcome(name, expectation)["observed"] == observed
     assert outcome(name, expectation)["prediction_met"] is met
     assert found["all_predictions_met"] is met
+    assert found["as_recorded"] is True
     # the checks the experiment did not predict anything about must hold
     others = [o for o in found["outcomes"] if o["name"] != expectation]
     assert all(o["observed"] == "held_everywhere" for o in others)
@@ -147,8 +148,15 @@ def test_the_cli_lists_and_runs_experiments(capsys, tmp_path) -> None:
         and printed[0]["hardware_claim"] == "none"
     )
     out = tmp_path / "late.json"
-    assert cli.main(["experiment", "run", "late_own_echo", "--out", str(out)]) == 1
-    assert json.loads(out.read_text(encoding="utf-8"))[0]["note"].startswith("Refuted")
+    # refuted as recorded: not a failure, except under --strict
+    assert cli.main(["experiment", "run", "late_own_echo", "--out", str(out)]) == 0
+    late = json.loads(out.read_text(encoding="utf-8"))[0]
+    assert late["note"].startswith("Refuted") and late["as_recorded"] is True
+    assert late["all_predictions_met"] is False
+    assert (
+        cli.main(["experiment", "run", "late_own_echo", "--strict", "--out", str(out)])
+        == 1
+    )
     assert cli.main(["experiment", "run", "nope"]) == 2
     assert cli.main(["experiment", "run"]) == 2
 

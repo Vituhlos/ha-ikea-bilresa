@@ -103,6 +103,22 @@ def test_every_stored_finding_still_replays_the_same() -> None:
     assert all(r["state"] == "same" for r in rows), rows
 
 
+def test_a_finding_the_corpus_knows_does_not_fail_the_cli_unless_strict(
+    tmp_path: Path, capsys
+) -> None:
+    # v1 seed 18 violates no_stale_engine_state, a stored corpus finding
+    assert cli.main(["fuzz", "--seeds", "18:1"]) == 0
+    found = json.loads(capsys.readouterr().out)["findings"]
+    assert found["no_stale_engine_state"]["status"] == "known"
+    assert cli.main(["fuzz", "--seeds", "18:1", "--strict"]) == 1
+    capsys.readouterr()
+    marked = corpus.mark_known({"x": {}, "no_stale_engine_state": {}}, tmp_path)
+    assert {k: v["status"] for k, v in marked.items()} == {
+        "x": "new",
+        "no_stale_engine_state": "new",  # an empty corpus knows nothing
+    }
+
+
 def test_the_cli_fuzzes_minimizes_and_lists(tmp_path: Path, capsys) -> None:
     assert cli.main(["fuzz", "--seeds", "0:6"]) in (0, 1)
     assert json.loads(capsys.readouterr().out)["count"] == 6

@@ -352,6 +352,9 @@ def run_experiment(experiment: Experiment) -> dict[str, Any]:
                 "detail": finding["detail"],
             }
         )
+    met = all(r["verdict"] != "unsettled" for r in result["runs"]) and all(
+        row["prediction_met"] for row in table
+    )
     return {
         "experiment": experiment.id,
         "title": experiment.title,
@@ -361,7 +364,8 @@ def run_experiment(experiment: Experiment) -> dict[str, Any]:
         "hardware_claim": "none",
         "outcomes": table,
         "settled": all(r["verdict"] != "unsettled" for r in result["runs"]),
-        "all_predictions_met": all(r["verdict"] != "unsettled" for r in result["runs"])
-        and all(row["prediction_met"] for row in table),
+        "all_predictions_met": met,
+        # The recorded outcome: a refuted prediction carries a ``note``, a met one none.
+        "as_recorded": met is not bool(experiment.note),
         "sweep": result,
     }

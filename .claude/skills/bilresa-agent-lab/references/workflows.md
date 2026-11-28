@@ -41,10 +41,12 @@ Use these steps around the numbered workflows below.
    with their denominator, the corpus result (`same`/`changed`/`gone`), the check
    result, the evidence class, `hardware_claim: none`, and the open hardware question.
 
-**Exit codes today:** `experiment run all` returns 1 (two predictions were refuted and
-stay as written) and `fuzz` returns 1 whenever it meets a known finding. Compare each
-experiment's `all_predictions_met` and the fuzz signatures against the corpus, not the
-exit code.
+**Exit codes:** `fuzz` marks each finding `known` (the corpus has its violated set) or
+`new` and returns 1 only for a new one; `experiment run` returns 1 only when an outcome
+differs from the recorded one (`as_recorded`; a refuted prediction with its `note`
+counts as recorded). `--strict` restores "1 on any finding / any refuted prediction".
+A `known` finding can still hide a new cause with the same violated set: minimize and
+compare signatures before calling it the stored one.
 
 **Other versions:** the lab needs the development line's constants and cannot run the
 stable `0.6.x` code; there `lab_diff` only reports side errors. Use unit tests for

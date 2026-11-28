@@ -48,9 +48,13 @@ python -m tests.lab.agentlab experiment list
 python -m tests.lab.agentlab experiment run <id|all>
 ```
 
-Exit codes: 0 expectations held (or every prediction came true), 1 violated, 2 invalid
-input (including a refusal by a firmware model), 3 a safety guard fired, 4 internal
-error, 5 tick budget exhausted, 6 the run did not settle (no verdict is drawn from it).
+Exit codes: 0 expectations held, 1 violated, 2 invalid input (including a refusal by
+a firmware model), 3 a safety guard fired, 4 internal error, 5 tick budget exhausted,
+6 the run did not settle (no verdict is drawn from it). `experiment run` gives 1 only
+when an outcome differs from the recorded one (`as_recorded`: a refuted prediction
+carries its `note`); `fuzz` gives 1 only for a finding marked `new` (its violated set
+is in no corpus entry; `known` otherwise). `--strict` on either gives 1 for any
+refuted prediction or any finding.
 
 `rotate(direction=1, ...)` is "down" (dims a light), 0 is "up". A recording carries
 `end_tick`, so a replay stops exactly where the recorded run stopped.

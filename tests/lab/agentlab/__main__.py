@@ -93,7 +93,9 @@ def _emit(text: str, out: str | None) -> None:
 
 
 def _experiment(args: argparse.Namespace) -> int:
-    """``experiment list`` or ``run <id|all>``; exit 0 if every prediction came true."""
+    """``experiment list`` or ``run <id|all>``; exit 0 if every outcome is the
+    recorded one (a refuted prediction with its note counts), with ``--strict``
+    only if every prediction came true."""
     if args.action == "list":
         listing = [
             {
@@ -130,14 +132,14 @@ def _experiment(args: argparse.Namespace) -> int:
     except OSError as err:
         _fail("invalid", str(err))
         return EXIT["invalid"]
-    return EXIT[
-        "held" if all(r["all_predictions_met"] for r in results) else "violated"
-    ]
+    key = "all_predictions_met" if args.strict else "as_recorded"
+    return EXIT["held" if all(r[key] for r in results) else "violated"]
 
 
 def _tools(args: argparse.Namespace) -> int:
-    """fuzz / minimize / corpus: exit 0 nothing found or all stored findings same,
-    1 findings, 2 invalid input, 3 safety, 4 internal, 5 budget."""
+    """fuzz / minimize / corpus: exit 0 no new finding (none at all with
+    ``--strict``) or all stored findings same, 1 otherwise, 2 invalid input,
+    3 safety, 4 internal, 5 budget."""
     try:
         if args.command == "fuzz":
             first, _, count = args.seeds.partition(":")
@@ -149,6 +151,7 @@ def _tools(args: argparse.Namespace) -> int:
             result = fuzz(
                 int(first), int(count or 50), options, metamorphic=args.metamorphic
             )
+            corpus_module.mark_known(result["findings"])
             if args.add_to_corpus:
                 result["stored"] = []
                 for name, item in result["findings"].items():
@@ -161,7 +164,12 @@ def _tools(args: argparse.Namespace) -> int:
                         }
                     )
             _emit(json.dumps(result, indent=1), args.out)
-            return EXIT["violated"] if result["findings"] else EXIT["held"]
+            counted = [
+                f
+                for f in result["findings"].values()
+                if args.strict or f["status"] == "new"
+            ]
+            return EXIT["violated"] if counted else EXIT["held"]
         if args.command == "minimize":
             small = minimize(
                 json.loads(Path(args.recording).read_text(encoding="utf-8")),
@@ -232,6 +240,11 @@ def main(argv: list[str] | None = None) -> int:
     lab.add_argument("action", choices=("list", "run"))
     lab.add_argument("target", nargs="?", help="an experiment id, or 'all'")
     lab.add_argument("--out", help="write the result here instead of stdout")
+    lab.add_argument(
+        "--strict",
+        action="store_true",
+        help="exit 1 on every refuted prediction, not only on a change from the record",
+    )
     fuzzer = commands.add_parser(
         "fuzz", help="run seeded random recordings, report findings"
     )
@@ -259,6 +272,11 @@ def main(argv: list[str] | None = None) -> int:
         "--add-to-corpus",
         action="store_true",
         help="minimize and store one repro per signature",
+    )
+    fuzzer.add_argument(
+        "--strict",
+        action="store_true",
+        help="exit 1 on every finding, not only on one the corpus does not know",
     )
     fuzzer.add_argument("--out", help="write the result here instead of stdout")
     shrink = commands.add_parser("minimize", help="shrink a failing recording")
