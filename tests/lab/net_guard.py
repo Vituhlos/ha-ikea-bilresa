@@ -114,7 +114,8 @@ class NetworkGuard:
         # guard and prove the probes notice (see ``uncovered``).
         self.attempts = attempts
         self._skip = skip
-        self._saved: list[tuple[Any, str, Any]] = []
+        # (owner, name, what was there, what the guard put there)
+        self._saved: list[tuple[Any, str, Any, Any]] = []
         # While probing, a call that gets past the guard returns at once instead
         # of reaching the real function: a probe can never cause network I/O.
         self._probing = False
@@ -138,7 +139,7 @@ class NetworkGuard:
     # -- install / restore ----------------------------------------------
 
     def _swap(self, owner: Any, name: str, value: Any) -> None:
-        self._saved.append((owner, name, getattr(owner, name)))
+        self._saved.append((owner, name, getattr(owner, name), value))
         setattr(owner, name, value)
 
     def install(self) -> None:
@@ -148,13 +149,21 @@ class NetworkGuard:
         self._install_datagram_transports()
 
     def uninstall(self) -> list[str]:
-        """Restore everything; return the names that did not come back."""
-        for owner, name, original in reversed(self._saved):
-            setattr(owner, name, original)
+        """Restore what is still the guard's; return the names that stayed guarded.
+
+        A name that someone else replaced after the guard was installed is left as
+        they set it. ``pytest-socket`` removes its own restrictions before the
+        fixtures are torn down: putting the saved value back would reinstate its
+        blocking ``socket.socket``, and the next test would subclass it again, one
+        level deeper each time, until a socket could no longer be created.
+        """
+        for owner, name, original, installed in reversed(self._saved):
+            if getattr(owner, name) is installed:
+                setattr(owner, name, original)
         broken = [
             f"{getattr(owner, '__name__', owner)}.{name}"
-            for owner, name, original in self._saved
-            if getattr(owner, name) is not original
+            for owner, name, _original, installed in self._saved
+            if getattr(owner, name) is installed
         ]
         self._saved.clear()
         return broken

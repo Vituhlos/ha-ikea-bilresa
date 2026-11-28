@@ -385,3 +385,25 @@ async def test_asyncio_raw_socket_calls_are_checked_when_the_address_is_a_keywor
         "sock_connect:" + NAME,
     ]
     network_attempts.clear()
+
+
+def test_uninstall_leaves_a_name_that_someone_else_restored() -> None:
+    """pytest-socket restores the real class before the lab fixture is torn down.
+
+    Putting the saved class back would leak its guard into the next test, which
+    subclasses it again: on Linux about a thousand lab tests ended in
+    ``RecursionError`` when a socket was created.
+    """
+    before = socket.socket
+    guard = NetworkGuard([])
+    guard.install()
+    try:
+
+        class RestoredElsewhere(before):  # type: ignore[valid-type, misc]
+            pass
+
+        socket.socket = RestoredElsewhere  # what the other plugin's teardown does
+        assert guard.uninstall() == []
+        assert socket.socket is RestoredElsewhere
+    finally:
+        socket.socket = before
