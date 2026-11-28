@@ -11,13 +11,15 @@ The method is maintained as a project skill. Agents that load skills use
    when to use the lab, which tool answers which question (virtual lab, ARM
    emulation, or a physical experiment by the owner), the method and the rules.
 2. [`references/workflows.md`](../.claude/skills/bilresa-agent-lab/references/workflows.md):
-   commands for experiments, recordings, fuzz/minimize/corpus, sweeps, version
-   diffs (`tools/lab_diff.py`), ARM comparison and reading reports.
+   the method for experiments, recordings, fuzz/minimize/corpus, sweeps, version
+   diffs, ARM comparison and reading reports.
 3. [`references/evidence.md`](../.claude/skills/bilresa-agent-lab/references/evidence.md):
    evidence classes and how to word a lab result.
 4. [`references/safety.md`](../.claude/skills/bilresa-agent-lab/references/safety.md),
    [`references/limits.md`](../.claude/skills/bilresa-agent-lab/references/limits.md)
    and [`references/oracles.md`](../.claude/skills/bilresa-agent-lab/references/oracles.md).
 
-The lab's own reference is `tests/lab/agentlab/README.md` (and `ARM.md` next to
-it); the firmware models are described in `tests/lab/firmware/README.md`.
+The reference for every command, option, schema and exit code (including
+`tools/lab_diff.py`) is `tests/lab/agentlab/README.md` (and `ARM.md` next to it);
+the firmware models are described in `tests/lab/firmware/README.md`. The
+environment is set up as in `docs/DEVELOPMENT.md`.
