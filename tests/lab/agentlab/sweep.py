@@ -4,10 +4,12 @@ The delivery model needs a tick length and the firmware model has a policy for
 events that share a tick. Neither is measured. A run is therefore repeated under
 every combination of a few plausible values, and each expectation is classified:
 
-* ``held_everywhere``: it held under every combination tried;
+* ``held_everywhere``: it applied and held under every combination tried;
+* ``not_applicable``: it applied under no combination (it judged nothing);
 * ``violated_in_grid``: it was violated under every assumption combination of the
   grid tried (named ``violated_robust`` before AL-03; it never meant robustness);
-* ``model_dependent``: it held under some and not under others.
+* ``model_dependent``: anything else: it held, failed or applied under some
+  combinations and not under others.
 
 Both "everywhere" and "in grid" mean the combinations tried here and nothing more.
 Neither is a confirmation of how a physical device behaves: the firmware profile and
@@ -40,11 +42,13 @@ CAVEAT = (
 )
 
 
-def classify(outcomes: list[bool]) -> str:
-    """``held`` per combination -> the class of the expectation."""
-    if all(outcomes):
+def classify(outcomes: list[bool | None]) -> str:
+    """``held`` per combination (None: it did not apply) -> the class."""
+    if all(o is None for o in outcomes):
+        return "not_applicable"
+    if all(o is True for o in outcomes):
         return "held_everywhere"
-    if not any(outcomes):
+    if all(o is False for o in outcomes):
         return "violated_in_grid"
     return "model_dependent"
 
@@ -58,6 +62,8 @@ def sweep(
     checks: dict[str, Check] | None = None,
 ) -> dict[str, Any]:
     """Run the recording under every (tick, tie order) and classify each expectation."""
+    if not ticks or not ties:
+        raise ValueError("a sweep needs at least one tick length and one tie order")
     base = dict(recording["assumptions"])
     runs: list[dict[str, Any]] = []
     outcomes: dict[str, list[dict[str, Any]]] = {}
@@ -100,7 +106,9 @@ def sweep(
         findings.append(
             {
                 "name": name,
-                "classification": classify([i["held"] for i in items]),
+                "classification": classify(
+                    [i["held"] if i["applicable"] else None for i in items]
+                ),
                 "violated_under": [
                     {k: i[k] for k in ("seconds_per_tick", "tie_order")}
                     for i in items
@@ -132,9 +140,6 @@ def sweep(
         "findings": findings,
         "verdict": "unsettled"
         if any(r["verdict"] == "unsettled" for r in runs)
-        else (
-            "held"
-            if all(f["classification"] == "held_everywhere" for f in findings)
-            else "violated"
-        ),
+        # a check that did not apply held vacuously, as in a single run's verdict
+        else ("violated" if any(f["violated_under"] for f in findings) else "held"),
     }

@@ -32,7 +32,8 @@ class Delivery:
     """Turns firmware requests into timed deliveries under the run's assumptions.
 
     An ``outage`` fault loses every delivery whose tick lies in ``from``..``to``: the
-    link was down, so nothing was queued for later."""
+    link was down, so nothing was queued for later. It is global: a selector
+    (``device``, ``event``, ``endpoint``) on an outage is refused by validation."""
 
     def __init__(self, assumptions: Assumptions) -> None:
         self._latency = assumptions.latency_ticks

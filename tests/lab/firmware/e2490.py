@@ -78,8 +78,8 @@ lands on); a hold beyond 65535 passes (``hold_beyond_pass_counter``).
 Shown by the data, so not flagged: the decoder starting with no accepted phase (the
 logs record the first stable sample), the group-contact window of 2 passes, a
 release exactly at a stage boundary, a press seen in the pass that closes the window
-joining the clicks, the centre on groups 2 and 3. A FIFO of exactly 256 pairs is a
-refusal, not a guess. ``unmodelled`` is kept for callers and stays empty.
+joining the clicks, the centre on groups 2 and 3. A 257th FIFO pair is a refusal,
+not a guess (256 fit). ``unmodelled`` is kept for callers and stays empty.
 
 Conventions of the emulation host that the model copies: sampling starts at tick 1,
 button scans start at tick 0, an input at a tick is applied before that

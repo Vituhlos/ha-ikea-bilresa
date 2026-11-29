@@ -7,6 +7,10 @@ as ``gone``; a changed result as ``changed``). Whether a fuzz finding is known i
 decided by the campaign's baseline (``compare``), never by the corpus: a different
 defect can violate the same set. Everything here is a simulation result:
 ``hardware_claim`` is ``none``.
+
+An entry's ``sweep.classification`` is a note made when it was added and is never
+replayed. Entries added before ``not_applicable`` existed show ``held_everywhere``
+for a check that applied in no cell; re-run ``sweep`` for the current classes.
 """
 
 from __future__ import annotations

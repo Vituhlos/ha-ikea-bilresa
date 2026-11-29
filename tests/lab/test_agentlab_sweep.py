@@ -79,6 +79,25 @@ def test_the_classes_follow_the_outcomes() -> None:
     assert classify([True, True, True]) == "held_everywhere"
     assert classify([False, False]) == "violated_in_grid"
     assert classify([True, False, True]) == "model_dependent"
+    assert classify([None, None]) == "not_applicable"  # None: it did not apply
+    assert classify([True, None]) == "model_dependent"
+
+
+def test_a_check_that_never_applied_is_not_held_everywhere() -> None:
+    def never(_session: LabSession) -> dict[str, Any]:
+        return {"held": True, "applicable": False, "detail": {}}
+
+    result = sweep(clean_recording(), checks={"never": never})
+    finding = next(f for f in result["findings"] if f["name"] == "never")
+    assert finding["classification"] == "not_applicable"
+    assert finding["not_applicable_runs"] == 6
+    assert result["verdict"] == "held"  # vacuous, as in one run; never "violated"
+
+
+@pytest.mark.parametrize("axis", ["ticks", "ties"])
+def test_an_empty_grid_axis_is_refused(axis: str) -> None:
+    with pytest.raises(ValueError, match="at least one"):
+        sweep(clean_recording(), **{axis: ()})
 
 
 def test_a_clean_run_holds_under_every_assumption() -> None:

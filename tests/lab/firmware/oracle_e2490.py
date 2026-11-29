@@ -198,7 +198,8 @@ def electrical_stimulus(
     """The scenario as inputs for ``advance_to``, or None if it is not regular.
 
     A scenario qualifies when it only uses encoder edges, samples, consumer passes
-    and button scans, every tick between its first and last sample has a sample
+    and button scans, its first sample is not at tick 0, every tick between its
+    first and last sample has a sample
     followed by a consumer pass, the button scans fall on the 20-tick grid from 0
     without a gap, and the encoder is sampled at least twice after its last edge
     (so that dense sampling cannot add an impulse the scenario never sampled).
@@ -214,6 +215,8 @@ def electrical_stimulus(
         if not _REGULAR_TICK.match("".join(f"{n} " for n in names)):
             return None
     sample_ticks = [t for t, names in by_tick if "sample" in names]
+    if sample_ticks and int(sample_ticks[0]) < 1:
+        return None  # the automatic runner samples from tick 1, never at tick 0
     if sample_ticks and sample_ticks != list(
         range(int(sample_ticks[0]), int(sample_ticks[-1]) + 1)
     ):

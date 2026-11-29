@@ -52,7 +52,8 @@ class Unsupported(ValueError):
 
 
 def _check_ticks(recording: dict[str, Any]) -> None:
-    for op in recording.get("ops", []) if isinstance(recording, dict) else []:
+    ops = recording.get("ops") if isinstance(recording, dict) else None
+    for op in ops if isinstance(ops, list) else []:  # validate refuses the rest
         at = op.get("at") if isinstance(op, dict) else None
         if type(at) is not int:
             raise Unsupported(f"the harness takes integer ticks only: {op!r}")

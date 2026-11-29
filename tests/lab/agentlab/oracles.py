@@ -884,7 +884,11 @@ def _ramp_stops(session: LabSession) -> dict[str, Any]:
 
 def _call_rate(session: LabSession) -> dict[str, Any]:
     """At most ``1 + floor(1 / MIN_COMMAND_INTERVAL)`` value calls per binding that
-    moves an entity reach it within any one second."""
+    moves an entity reach it within any one second.
+
+    The bound is summed over the entity's movers: a service call names no binding,
+    so with two movers one binding over its own limit passes while the other is
+    quiet. Exact only for an entity one binding moves."""
     world = world_of(session)
     per_binding = 1 + math.floor(1 / MIN_COMMAND_INTERVAL)
     bad, judged = [], 0

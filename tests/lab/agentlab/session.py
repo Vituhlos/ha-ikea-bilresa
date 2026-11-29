@@ -86,6 +86,7 @@ class DeviceHandle:
         self.session, self.name, self.model = session, name, model
         self.cursor = 0  # the next tick this device's macros start at
         self._phase = 0  # position in the encoder cycle (E2490)
+        self._rotated_to = 0  # the tick after this device's last rotation
 
     def _start(self, at: int | None) -> int:
         return max(self.cursor, self.session.next_tick) if at is None else at
@@ -117,12 +118,18 @@ class DeviceHandle:
                 "rotate: an E2490, direction 0/1, impulses >= 1, step >= 2"
             )
         at = self._start(at)
+        if at < self._rotated_to:
+            # the phase follows call order, the run follows tick order: they must agree
+            raise InvalidRecording(
+                f"rotate at {at}: before the end ({self._rotated_to}) of this "
+                "device's previous rotation"
+            )
         group = f"rotate#{next(self.session._macro)}"
         move = 1 if direction == 1 else -1
         for k in range(2 * impulses):
             self._phase = (self._phase + move) % 4
             self._queue(at + step * k, "ab", group, level=CYCLE[self._phase])
-        self.cursor = at + step * 2 * impulses
+        self.cursor = self._rotated_to = at + step * 2 * impulses
         return self.cursor
 
     def press(self, line: str, at: int | None = None, hold: int = 60) -> int:

@@ -14,7 +14,8 @@
   seconds_per_tick="1/950"))` yourself.
 * Fault rules (lab delivery model only): `{"kind": "drop"|"duplicate"|"delay"|
   "outage"|..., "event": "initial_press" (snake_case), "endpoint": n, "nth": n,
-  "ticks": n}`; see `tests/lab/agentlab/recording.py` for the accepted keys.
+  "ticks": n}`; an `outage` is global and takes only `from`/`to` (a selector is
+  refused); see `tests/lab/agentlab/recording.py` for the accepted keys.
 * `tools/lab_diff.py --recordings <dir>` diffs your own repro files between two
   versions, often the quickest way to judge a change.
 * Fuzz generators cap rotations well below the batch cap: silence from fuzz does not

@@ -19,7 +19,9 @@ python tools/lab_coverage.py --v1 0:200 --v2 0:300 --corpus --experiments --base
 One process under branch coverage of `custom_components/ikea_bilresa`: fuzz v1 and
 v2 seed ranges, the corpus replay and the experiment pack. It prints a per-file
 table, the functions with gaps and the largest uncovered regions with a hint each
-(only `faults (observed)`, from `--probe-faults`, is measured; the other hints are
+(only `fault probe (observed)`, from `--probe-faults`, is measured, and it says the
+probe ran the region, not that a fault caused it: the probe's seeds and generator
+versions are not the campaign's; the other hints are
 read from the source). Regions outside the lab by design are not ranked.
 `--baseline` lists the lines and branches gained or lost against an earlier `--out`.
 

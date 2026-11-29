@@ -83,7 +83,8 @@ replay it with `run`: a replay reproduces the digest. Pass
 ## 4. Sweep classification
 
 Sweep every finding. `held_everywhere`, `violated_in_grid` ("violated under every
-grid point tried") or `model_dependent` (report under which assumption). When
+grid point tried"), `not_applicable` (the check judged nothing in any cell) or
+`model_dependent` (report under which assumption). When
 `tie_order_exercised` is false only the tick length (about 8 %) varied.
 
 ## 5. ARM comparison of the firmware model

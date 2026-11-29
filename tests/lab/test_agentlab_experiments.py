@@ -200,6 +200,58 @@ def test_an_unsettled_sweep_is_never_as_recorded(monkeypatch) -> None:
     assert experiments.run_experiment(refuted)["as_recorded"] is False
 
 
+def test_a_refutation_with_a_failed_control_is_not_as_recorded(monkeypatch) -> None:
+    from tests.lab.agentlab import experiments
+
+    def swept(*_args: Any, **_kwargs: Any) -> dict[str, Any]:
+        return {
+            "runs": [{"verdict": "violated"}],
+            "findings": [  # the refutation reproduces, but a control check fails
+                {
+                    "name": "final_brightness_matches",
+                    "classification": "held_everywhere",
+                    "detail": {},
+                },
+                {
+                    "name": "all_idle",
+                    "classification": "violated_in_grid",
+                    "detail": {},
+                },
+            ],
+        }
+
+    monkeypatch.setattr(experiments, "sweep", swept)
+    late = experiments.run_experiment(EXPERIMENTS["late_own_echo"])
+    assert late["as_recorded"] is False
+
+
+def test_a_recorded_class_goes_with_every_note() -> None:
+    for experiment in EXPERIMENTS.values():
+        assert bool(experiment.note) is bool(experiment.recorded), experiment.id
+        assert set(experiment.recorded) <= set(experiment.prediction), experiment.id
+
+
+class _Timeline:
+    def __init__(self, ticks: list[int]) -> None:
+        data = {"service": "toggle", "status": "accepted"}
+        self.timeline = [
+            {"layer": "service_intent", "tick": t, "data": data} for t in ticks
+        ]
+
+
+@pytest.mark.parametrize(
+    ("ticks", "held"),
+    [([1150], True), ([600], False), ([600, 1150], False), ([], False)],
+)
+def test_only_a_toggle_after_the_single_press_counts(
+    ticks: list[int], held: bool
+) -> None:
+    from tests.lab.agentlab.experiments import _only_the_single_acts
+
+    found = _only_the_single_acts(_Timeline(ticks))  # type: ignore[arg-type]
+    assert found["held"] is held
+
+
 def test_a_violated_relation_fails_the_fuzz_run(monkeypatch, capsys) -> None:
     def broken(*_args: Any, **_kwargs: Any) -> dict[str, Any]:
         return {

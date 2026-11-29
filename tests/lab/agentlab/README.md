@@ -35,8 +35,9 @@ with LabSession(id="my-run") as lab:
   are expanded to primitive operations.
 * `run(recording)` replays it to the same digest. A report embeds its recording.
 * `sweep(recording)` repeats a run under tick lengths 1/1024, 1/1000, 1/950 s and
-  both tie orders and classifies every expectation: `held_everywhere`,
-  `violated_in_grid` or `model_dependent`.
+  both tie orders and classifies every expectation: `held_everywhere` (applied
+  and held in every cell), `violated_in_grid`, `not_applicable` (applied in no
+  cell) or `model_dependent`. An empty tick or tie-order axis is refused.
 * `experiments.EXPERIMENTS` is the experiment pack: each one states its prediction
   before it runs, and the report compares it with the outcome.
 

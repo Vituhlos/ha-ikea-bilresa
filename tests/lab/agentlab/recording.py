@@ -132,6 +132,11 @@ class Assumptions:
             if "endpoint" in fault and type(fault["endpoint"]) is not int:
                 raise InvalidRecording(f"endpoint is an integer in {fault!r}")
             if fault["kind"] == "outage":
+                if set(fault) - {"kind", "from", "to"}:
+                    # an outage loses every delivery in its span: nothing selects
+                    raise InvalidRecording(
+                        f"an outage takes only from and to, no selector: {fault!r}"
+                    )
                 begin, end = fault.get("from"), fault.get("to")
                 if (
                     type(begin) is not int

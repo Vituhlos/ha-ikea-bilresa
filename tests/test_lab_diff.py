@@ -346,3 +346,29 @@ def test_equal_side_errors_do_not_exit_clean(monkeypatch, capsys) -> None:
     monkeypatch.setattr(lab_diff, "recordings", lambda *_a: [("r", "file", {})])
     assert lab_diff.main(["--a", "x", "--b", "y", "--corpus"]) == 1
     capsys.readouterr()
+
+
+def test_a_pair_that_failed_alike_is_not_identical() -> None:
+    items = [("ok", "file", {}), ("both-refused", "file", {}), ("diff", "file", {})]
+    errors = [
+        {"id": "both-refused", "side": side, "error": "refused", "detail": "same"}
+        for side in ("A", "B")
+    ]
+    assert lab_diff.identical(items, [{"id": "diff"}], errors) == 1
+
+
+@pytest.mark.parametrize(
+    ("field", "a", "b"), [("endpoint_id", 1, 2), ("observed_duration_ms", 400, 900)]
+)
+def test_the_endpoint_and_the_hold_duration_are_compared(
+    field: str, a: int, b: int
+) -> None:
+    def report(value: int) -> dict[str, Any]:
+        action = {"node_id": 9001, "channel": None, "type": "release", field: value}
+        row = {"layer": "decoded", "tick": 5, "data": action}
+        return {"timeline": [row], "verdict": "held", "expectations": []}
+
+    found = lab_diff.diff_traces(
+        lab_diff.canonical_trace(report(a)), lab_diff.canonical_trace(report(b))
+    )
+    assert found is not None and found["first_layer"] == "decoded"

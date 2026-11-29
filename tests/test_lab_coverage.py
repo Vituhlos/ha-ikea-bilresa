@@ -96,7 +96,7 @@ def test_the_table_names_functions_ranges_and_hints() -> None:
     assert hints == {
         "used": "error path",
         "unused": "function never called",
-        "faulty": "faults (observed)",
+        "faulty": "fault probe (observed)",
     }
     assert summary["regions"][0]["function"] == "used"  # largest first
     text = lab_coverage.table(summary)
@@ -131,6 +131,21 @@ def test_the_baseline_comparison_shows_what_was_added() -> None:
         "branches_lost": 0,
     }
     assert "+lines 10" in lab_coverage.compare_table(diff)
+
+
+@pytest.mark.parametrize("content", ["[]", '{"files": {}}', '{"schema": "x"}'])
+def test_an_unsupported_baseline_is_invalid_input_before_any_run(
+    content: str, tmp_path: Path, monkeypatch, capsys
+) -> None:
+    baseline = tmp_path / "old.json"
+    baseline.write_text(content, encoding="utf-8")
+
+    def measured(*_args: Any) -> Any:
+        raise AssertionError("the campaign ran")
+
+    monkeypatch.setattr(lab_coverage, "measure", measured)
+    assert lab_coverage.main(["--corpus", "--baseline", str(baseline)]) == 2
+    assert "not a bilresa-lab-coverage/1 report" in capsys.readouterr().err
 
 
 @pytest.mark.skipif(

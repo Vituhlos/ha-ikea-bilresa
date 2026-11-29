@@ -100,6 +100,10 @@ def _faults(rng: random.Random) -> tuple[list[dict[str, Any]], bool]:
 def generate(seed: int, options: Options | None = None) -> dict[str, Any]:
     """A valid recording that is a pure function of ``seed`` and ``options``."""
     options = options or Options()
+    if options.max_gestures < 2:
+        raise ValueError("Options.max_gestures is at least 2")
+    if not (options.wheel or options.pair):
+        raise ValueError("Options with neither wheel nor pair generate nothing")
     if options.version == 2:
         return _generate_v2(seed, options)
     if options.version != 1:
@@ -483,7 +487,10 @@ def _extras(recording: dict[str, Any], seed: int, faults: bool) -> None:
     for name, model in models.items():
         if rng.random() < 0.3:
             starts = [op["at"] for op in ops if op.get("device") == name] or [3]
-            at = max(rng.choice(starts) - 1, 0)  # the device is idle: released
+            # shortcut: the tick can fall inside a hold (released while pressed);
+            # harmless while the integration ignores attribute 1, draw an idle tick
+            # once it follows it (that changes every v2 seed).
+            at = max(rng.choice(starts) - 1, 0)
             endpoint = rng.choice((1, 2) if model == "E2489" else range(1, 10))
             added.append(_attr(name, SWITCH_POSITION.format(endpoint), 0, at))
         if rng.random() < 0.2:

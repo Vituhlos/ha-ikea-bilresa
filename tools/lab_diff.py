@@ -72,7 +72,16 @@ LAB_MARKER = Path("tests/lab/agentlab/session.py")
 PACKAGE = Path("custom_components/ikea_bilresa")
 TIMELINE_LAYERS = ("decoded", "service_intent", "target_state")
 LAYER_ORDER = ("error", *TIMELINE_LAYERS, "final_states", "verdict", "expectations")
-DECODED_FIELDS = ("node_id", "channel", "type", "direction", "notches", "presses")
+DECODED_FIELDS = (
+    "node_id",
+    "channel",
+    "endpoint_id",
+    "type",
+    "direction",
+    "notches",
+    "presses",
+    "observed_duration_ms",
+)
 Trace = dict[str, Any]
 SIDE_ERRORS_SHOWN = 10
 
@@ -542,6 +551,16 @@ def compare(
     return rows, errors
 
 
+def identical(
+    items: list[tuple[str, str, dict]],
+    differing: list[dict[str, Any]],
+    errors: list[dict[str, Any]],
+) -> int:
+    """Recordings both sides replayed to equal traces; a failed pair is not one."""
+    out = {e["id"] for e in errors} | {d["id"] for d in differing}
+    return sum(1 for name, _, _ in items if name not in out)
+
+
 def run_cli(args: argparse.Namespace) -> int:
     root = repo_root()
     if str(root) not in sys.path:
@@ -566,7 +585,7 @@ def run_cli(args: argparse.Namespace) -> int:
             "integrations_differ": a.identity["integration_sha256"]
             != b.identity["integration_sha256"],
             "recordings": len(items),
-            "identical": len(items) - len(differing),
+            "identical": identical(items, differing, errors),
             "differing_count": len(differing),
             "side_errors": len(errors),
             "side_error_details": errors,

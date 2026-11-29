@@ -15,7 +15,9 @@ what this campaign covers that the baseline did not, and what it lost.
 
 Hints are heuristics, except one: ``--probe-faults`` runs fuzz v1 and v2 with lab
 delivery faults under a separate measurement, and a region the campaign misses but
-the probe executes is labelled ``faults (observed)``. Every other hint is read from
+the probe executes is labelled ``fault probe (observed)``: the probe ran it, which
+does not show that a fault is the cause (its seeds and generator versions differ
+from the campaign's). Every other hint is read from
 the source text of the region (what it names) and from whether its function ran:
 
 * ``function never called``: no line of the function ran; the lab drives no caller.
@@ -234,7 +236,7 @@ def hint(
     text: str, function_ran: bool, lines: set[int], probe_lines: set[int] | None
 ) -> str:
     if probe_lines is not None and lines and lines <= probe_lines:
-        return "faults (observed)"
+        return "fault probe (observed)"
     if not function_ran:
         return "function never called"
     low = text.lower()
@@ -496,7 +498,7 @@ def parser() -> argparse.ArgumentParser:
     cli.add_argument(
         "--probe-faults",
         help="first:count: fuzz v1+v2 WITH faults, measured apart, to label regions"
-        " that only faults reach",
+        " only that probe reaches (its seeds differ: not proof a fault is the cause)",
     )
     cli.add_argument("--baseline", help="an earlier --out to compare with")
     cli.add_argument("--out", help="write the JSON report here")
@@ -525,6 +527,13 @@ def main(argv: list[str] | None = None) -> int:
             if args.baseline
             else None
         )
+        if baseline is not None and not (
+            isinstance(baseline, dict)
+            and baseline.get("schema") == SCHEMA
+            and isinstance(baseline.get("files"), dict)
+            and isinstance(baseline.get("reached_totals"), dict)
+        ):
+            raise ValueError(f"{args.baseline} is not a {SCHEMA} report (--out)")
     except (ValueError, OSError) as err:
         sys.stderr.write(json.dumps({"error": "invalid", "detail": str(err)}) + "\n")
         return 2

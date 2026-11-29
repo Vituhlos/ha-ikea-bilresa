@@ -137,7 +137,9 @@ def _rotations(recording: dict[str, Any]) -> list[list[int]]:
     return [
         u
         for u in units(ops)
-        if str(ops[u[0]].get("group", "")).startswith("rotate#") and len(u) >= 4
+        if str(ops[u[0]].get("group", "")).startswith("rotate#")
+        and len(u) >= 4
+        and all(ops[i]["op"] == "ab" for i in u)  # a hand-made group may hold others
     ]
 
 

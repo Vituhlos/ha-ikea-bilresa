@@ -49,6 +49,9 @@ class Experiment:
     # What the run showed, for a prediction that did not come true. The prediction
     # itself is never rewritten.
     note: str = ""
+    # With a note: the class each refuted expectation was recorded with. Every other
+    # expectation must still come out as predicted to be "as recorded".
+    recorded: dict[str, str] = field(default_factory=dict)
 
 
 # -- checks -------------------------------------------------------------------
@@ -107,8 +110,22 @@ def _both_gestures_act(session: LabSession) -> dict[str, Any]:
     return _equal("toggles", _toggles(session), 2)
 
 
+SINGLE_AT = 1100  # the deliberate single press of ``_after_overflow``
+
+
 def _only_the_single_acts(session: LabSession) -> dict[str, Any]:
-    return _equal("toggles", _toggles(session), 1)
+    """One toggle, and it comes from the single press: none before it was pressed."""
+    ticks = [
+        row["tick"]
+        for row in session.timeline
+        if row["layer"] == "service_intent"
+        and row["data"]["status"] == "accepted"
+        and row["data"]["service"] == "toggle"
+    ]
+    return {
+        "held": len(ticks) == 1 and ticks[0] >= SINGLE_AT,
+        "detail": {"toggle_ticks": ticks, "single_press_at": SINGLE_AT},
+    }
 
 
 def _light_followed_rotation(session: LabSession) -> dict[str, Any]:
@@ -197,7 +214,7 @@ def _after_overflow(response: str) -> Callable[[], dict[str, Any]]:
         session = _pair(response)
         pair = session.handles["pair"]
         pair.click("ep1", at=50, count=3)  # three presses: past MultiPressMax
-        pair.click("ep1", at=1100)  # one deliberate press right after
+        pair.click("ep1", at=SINGLE_AT)  # one deliberate press right after
         return _finish(session)
 
     return build
@@ -302,6 +319,7 @@ EXPERIMENTS: dict[str, Experiment] = {
             "first impulse and a press completes at least 520 ticks after its release, "
             "so under the modelled timing no such rotation is still pending. The "
             "branch may be unreachable here; a real device could still reach it.",
+            recorded={"light_followed_rotation": "held_everywhere"},
         ),
         Experiment(
             "reverse_inside_batches",
@@ -328,6 +346,7 @@ EXPERIMENTS: dict[str, Experiment] = {
             note="Refuted for this timing: the light ended within one unit of the "
             "notches (146 against 145.9) with the echo 2 s late. Other delays, "
             "transitions and group echoes are untried.",
+            recorded={"final_brightness_matches": "held_everywhere"},
         ),
     )
 }
@@ -352,10 +371,15 @@ def run_experiment(experiment: Experiment) -> dict[str, Any]:
                 "detail": finding["detail"],
             }
         )
-    met = all(r["verdict"] != "unsettled" for r in result["runs"]) and all(
-        row["prediction_met"] for row in table
-    )
     settled = all(r["verdict"] != "unsettled" for r in result["runs"])
+    met = settled and all(row["prediction_met"] for row in table)
+    # The recorded outcome: the class a refuted expectation was recorded with, the
+    # predicted one for every other. A run that did not settle is never as recorded.
+    as_recorded = settled and all(
+        row["observed"]
+        == experiment.recorded.get(row["name"], expected_class[row["predicted"]])
+        for row in table
+    )
     return {
         "experiment": experiment.id,
         "title": experiment.title,
@@ -366,8 +390,6 @@ def run_experiment(experiment: Experiment) -> dict[str, Any]:
         "outcomes": table,
         "settled": settled,
         "all_predictions_met": met,
-        # The recorded outcome: a refuted prediction carries a ``note``, a met one none.
-        # A run that did not settle shows neither, so it is never as recorded.
-        "as_recorded": settled and met is not bool(experiment.note),
+        "as_recorded": as_recorded,
         "sweep": result,
     }

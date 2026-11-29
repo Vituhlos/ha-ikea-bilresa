@@ -10,7 +10,6 @@
 
 from __future__ import annotations
 
-import ast
 from pathlib import Path
 import re
 import shlex
@@ -25,7 +24,9 @@ ROOT = Path(__file__).parents[1]
 SKILL = ROOT / ".claude" / "skills" / "bilresa-agent-lab"
 sys.path.insert(0, str(ROOT / "tools"))
 
+import lab_coverage  # noqa: E402
 import lab_diff  # noqa: E402
+import lab_mutate  # noqa: E402
 
 FILES = [
     SKILL / "SKILL.md",
@@ -129,8 +130,25 @@ def test_every_lab_diff_command_parses() -> None:
         assert args.corpus or args.seeds or args.recordings, command
 
 
+@pytest.mark.parametrize(
+    ("prefix", "tool"),
+    [
+        ("python tools/lab_coverage.py", lab_coverage),
+        ("python tools/lab_mutate.py", lab_mutate),
+    ],
+)
+def test_every_coverage_and_mutation_command_parses(prefix: str, tool) -> None:
+    commands = _commands(prefix)
+    assert commands
+    for command in commands:
+        try:
+            tool.parser().parse_args(shlex.split(command)[2:])
+        except SystemExit as err:  # argparse rejected it
+            pytest.fail(f"{command!r} does not parse: exit {err.code}")
+
+
 def test_every_python_snippet_compiles() -> None:
     snippets = _blocks("python")
     assert snippets
     for path, code in snippets:
-        ast.parse(code, filename=str(path))
+        compile(code, str(path), "exec")  # compiles, as a module would; runs nothing

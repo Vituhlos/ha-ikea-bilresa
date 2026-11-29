@@ -93,11 +93,11 @@ def test_the_sample_is_spread_evenly_over_the_modules() -> None:
     counts = [sum(s.module == m for s in picked) for m in lab_mutate.DEFAULT_MODULES]
     assert counts == [4, 3, 3]
     ranges = lab_mutate._ranges(["engine.py:100-130"])
-    assert all(
-        100 <= s.line <= 130
-        for s in sites["engine.py"]
-        if lab_mutate.in_ranges(s, ranges)
-    )
+    expected = {s.id for s in sites["engine.py"] if 100 <= s.line <= 130}
+    assert expected
+    assert {
+        s.id for s in sites["engine.py"] if lab_mutate.in_ranges(s, ranges)
+    } == expected
 
 
 def test_a_mutant_changes_one_span_and_keeps_every_line_where_it_was() -> None:
@@ -194,3 +194,40 @@ def test_a_module_outside_the_package_is_refused(name: str) -> None:
     )
     with pytest.raises(ValueError, match="no module"):
         lab_mutate.selected_sites(args, root)
+
+
+def test_a_logging_call_inside_an_expression_is_not_mutated() -> None:
+    source = 'def f():\n    result = _LOGGER.debug("step %s", 3)\n    return 1\n'
+    sites = lab_mutate.enumerate_sites(source, "toy.py")
+    assert [s.op for s in sites if s.start[0] == 2] == []  # not the 3 either
+    assert {s.start[0] for s in sites} == {3}
+
+
+def test_a_slot_that_cannot_be_restored_stops_the_campaign(
+    tmp_path: Path, monkeypatch
+) -> None:
+    import queue
+
+    slot = tmp_path / "slot0"
+    (slot / lab_mutate.PACKAGE).mkdir(parents=True)
+    (slot / lab_mutate.PACKAGE / "toy.py").write_text(TOY, encoding="utf-8")
+    slots: queue.Queue[Path | None] = queue.Queue()
+    slots.put(slot)
+    write = Path.write_bytes
+
+    def restore_fails(self: Path, data: bytes) -> int:
+        if data == TOY.encode("utf-8"):
+            raise OSError("locked")
+        return write(self, data)
+
+    monkeypatch.setattr(Path, "write_bytes", restore_fails)
+    site = _site(lab_mutate.enumerate_sites(TOY, "toy.py"), 11, "negate_condition")
+    context = {"executed": {}, "unit": {}}
+    with pytest.raises(OSError, match="locked"):
+        lab_mutate.evaluate_mutant(site, {"toy.py": TOY}, slots, context)
+    # the mutated slot is never handed out again, and a waiter is not left blocked
+    assert slots.get_nowait() is None
+    slots.put(None)
+    with pytest.raises(RuntimeError, match="could not be restored"):
+        lab_mutate.evaluate_mutant(site, {"toy.py": TOY}, slots, context)
+    assert slots.get_nowait() is None

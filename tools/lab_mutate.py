@@ -39,7 +39,8 @@ activity feed (``report.data["diagnostics"]``). The unmutated baseline is run on
 * ``not_reached`` if no check executes the mutated line (it cannot be killed; the
   worker is not even started): a generator or target gap, not an oracle gap;
 * ``survived`` if the line runs and every trace is identical: an oracle gap, or an
-  equivalent mutant;
+  equivalent mutant, or a site that never ran itself (coverage is per statement:
+  the other arm of a conditional expression, a later operand of ``and``/``or``);
 * ``equivalent-suspect`` if the mutant compiles to the same bytecode as the
   original (trivial compiler equivalence); left out of the score;
 * ``invalid`` if the mutated source does not compile; left out of the score.
@@ -176,6 +177,8 @@ class _Finder:
         if isinstance(node, ast.stmt):
             self.statement(node)
             return
+        if isinstance(node, ast.Call) and _is_log_call(node):
+            return  # nor its arguments, wherever the call stands
         if self.depth:
             self.expression(node)
         self.children(node)
@@ -259,8 +262,6 @@ class _Finder:
             self.add(node, node.operand, "remove_not")
         elif isinstance(node, ast.IfExp):
             self.add(node.test, ast.UnaryOp(ast.Not(), node.test), "negate_condition")
-        elif isinstance(node, ast.Call) and _is_log_call(node):
-            return
         elif (
             isinstance(node, ast.Constant)
             and isinstance(node.value, int | float)
@@ -552,7 +553,7 @@ def _line(source: str, number: int) -> str:
 def evaluate_mutant(
     site: Site,
     sources: dict[str, str],
-    slots: queue.Queue[Path],
+    slots: queue.Queue[Path | None],
     context: dict[str, Any],
 ) -> dict[str, Any]:
     original = sources[site.module]
@@ -574,6 +575,9 @@ def evaluate_mutant(
     if same_bytecode(original, mutated):
         return {**row, "status": "equivalent-suspect", "detail": "same bytecode"}
     slot = slots.get()
+    if slot is None:  # a slot could not be restored: the campaign is over
+        slots.put(None)  # wake the next waiter too
+        raise RuntimeError("a job slot could not be restored; campaign aborted")
     target = slot / PACKAGE / site.module
     started = time.monotonic()
     try:
@@ -587,7 +591,11 @@ def evaluate_mutant(
         if test:
             result["unit"] = run_unit(slot, test, context["unit_timeout"])
     finally:
-        target.write_bytes(original.encode("utf-8"))
+        try:
+            target.write_bytes(original.encode("utf-8"))
+        except OSError:
+            slots.put(None)  # never reuse the mutated slot; stop every waiter
+            raise
         slots.put(slot)
     result.pop("seconds", None)
     status = result.pop("lab")
@@ -689,7 +697,7 @@ def run_cli(args: argparse.Namespace) -> int:
     started = time.monotonic()
     scratch = Path(tempfile.mkdtemp(prefix="bilresa-lab-mutate-"))
     try:
-        slots: queue.Queue[Path] = queue.Queue()
+        slots: queue.Queue[Path | None] = queue.Queue()
         for i in range(args.jobs):
             slots.put(make_slot(root, scratch, i, args.also_unit_tests))
         first = slots.get()

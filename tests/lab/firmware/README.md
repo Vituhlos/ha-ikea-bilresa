@@ -150,7 +150,7 @@ indicator pattern of a group change, a centre press held after a click, the grou
 contact used other than by one click (`unmodelled` is kept for callers and stays
 empty). Also not flagged: the decoder starting with no accepted phase and the
 group-contact window of 2 passes (the log of `D-group-rotary` has the group change
-at tick 120). A FIFO of exactly 256 pairs is a refusal, not a guess. None of the 53
+at tick 120). A 257th FIFO pair is a refusal, not a guess (256 fit). None of the 53
 stored F5 cases uses an assumption.
 
 Order at a shared tick is a policy, not a fact: a timer deadline on a tick that
