@@ -174,7 +174,11 @@ python tests/lab/firmware/extract_f5.py <research>/Faze-5/BILRESA-firmware-faze-
 
 `fixtures/e2490_f5_decoder.json` was derived once from the RAM write records of the
 logs. The script is not kept: it names RAM addresses of the original binary. The
-file records the hash of every log it came from.
+file records the hash of every log it came from. A later check matched all 48 log
+hashes and reproduced each column from the research logs; the check and the logs are
+kept outside the repository. The repository's MIT licence covers this project's own
+work only. It grants no rights to IKEA's firmware, whose code is not included, and
+the publication of these experimental data has not been legally reviewed.
 
 ### C-open
 
