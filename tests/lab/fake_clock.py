@@ -126,6 +126,11 @@ class FakeScheduler:
         """Labels of the timers still waiting, for the cleanup assertions."""
         return sorted(t.label or "?" for t in self._heap if not t.cancelled)
 
+    def next_due(self) -> float | None:
+        """The time of the earliest timer that is still live, or None."""
+        due = [t.due for t in self._heap if not t.cancelled]
+        return min(due) if due else None
+
     def cancel_all(self) -> None:
         for timer in self._heap:
             timer.cancelled = True

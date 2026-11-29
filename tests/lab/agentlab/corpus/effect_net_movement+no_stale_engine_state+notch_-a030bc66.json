@@ -1,0 +1,158 @@
+{
+ "schema": "bilresa-lab-corpus-entry/1",
+ "hardware_claim": "none",
+ "signature": "effect_net_movement+no_stale_engine_state+notch_-a030bc66",
+ "violated": [
+  "effect_net_movement",
+  "no_stale_engine_state",
+  "notch_conservation",
+  "notch_conservation_by_channel"
+ ],
+ "digest": "1ce81950debc13f9ce8552f3e0264e0ab79453a59fe4c507349df9a262346d90",
+ "needs_lab_fault": false,
+ "lab_model_needs": [],
+ "ops": 8,
+ "sweep": {
+  "tie_order_exercised": false,
+  "classification": {
+   "notch_conservation": "violated_in_grid",
+   "no_stale_engine_state": "violated_in_grid",
+   "no_leak": "held_everywhere",
+   "all_idle": "held_everywhere",
+   "notch_conservation_by_channel": "violated_in_grid",
+   "completion_conservation": "held_everywhere",
+   "hold_pairing": "held_everywhere",
+   "no_rejected_intent": "held_everywhere",
+   "effect_in_range": "held_everywhere",
+   "effect_monotone": "held_everywhere",
+   "effect_net_movement": "violated_in_grid",
+   "effect_attribution": "held_everywhere",
+   "press_supported": "held_everywhere",
+   "toggle_parity": "held_everywhere",
+   "ramp_stops_on_release": "held_everywhere",
+   "call_rate_bounded": "held_everywhere",
+   "multi_target_aligned": "held_everywhere"
+  }
+ },
+ "recording": {
+  "schema": "bilresa-lab-run/1",
+  "id": "fuzz-150",
+  "seed": 150,
+  "code": {
+   "integration_sha256": "d6470976d5c1f3bfa72c892d9c34689e4ff2503197009c4a6270f18f3fd244f6",
+   "lab_sha256": "2ebe16a137b75c6e49b97f6708b9ac78b0fee02a34fed4c171cd093c1d34fbf6"
+  },
+  "assumptions": {
+   "seconds_per_tick": "1/1024",
+   "tick_basis": "assumed",
+   "tie_order": "input-first",
+   "latency_ticks": 0,
+   "faults": []
+  },
+  "devices": [
+   {
+    "name": "wheel",
+    "model": "E2490",
+    "node_id": 14,
+    "active_groups": [
+     true,
+     true,
+     true
+    ]
+   }
+  ],
+  "targets": [
+   {
+    "type": "light",
+    "entity_id": "light.b",
+    "on": true,
+    "brightness": 100
+   }
+  ],
+  "bindings": [
+   {
+    "node_id": 14,
+    "channel": 1,
+    "target": "light.b",
+    "mode": "brightness",
+    "step": 10,
+    "step_curve": "linear",
+    "transition": 0.0
+   }
+  ],
+  "ops": [
+   {
+    "at": 1503,
+    "device": "wheel",
+    "op": "ab",
+    "level": 2,
+    "group": "rotate#3"
+   },
+   {
+    "at": 1506,
+    "device": "wheel",
+    "op": "ab",
+    "level": 0,
+    "group": "rotate#3"
+   },
+   {
+    "at": 2005,
+    "device": "wheel",
+    "op": "ab",
+    "level": 1,
+    "group": "rotate#8"
+   },
+   {
+    "at": 2007,
+    "device": "wheel",
+    "op": "ab",
+    "level": 3,
+    "group": "rotate#8"
+   },
+   {
+    "at": 2009,
+    "device": "wheel",
+    "op": "ab",
+    "level": 2,
+    "group": "rotate#8"
+   },
+   {
+    "at": 2011,
+    "device": "wheel",
+    "op": "ab",
+    "level": 0,
+    "group": "rotate#8"
+   },
+   {
+    "at": 2012,
+    "device": "wheel",
+    "op": "button",
+    "line": "group",
+    "pressed": true,
+    "group": "press#10"
+   },
+   {
+    "at": 2312,
+    "device": "wheel",
+    "op": "button",
+    "line": "group",
+    "pressed": false,
+    "group": "press#10"
+   }
+  ],
+  "fuzz": {
+   "seed": 150,
+   "faults": false
+  },
+  "minimized": {
+   "target": [
+    "effect_net_movement",
+    "no_stale_engine_state",
+    "notch_conservation",
+    "notch_conservation_by_channel"
+   ],
+   "runs": 56
+  }
+ },
+ "stored": true
+}

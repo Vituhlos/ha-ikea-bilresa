@@ -1,0 +1,111 @@
+{
+ "schema": "bilresa-lab-corpus-entry/1",
+ "hardware_claim": "none",
+ "signature": "no_stale_engine_state+notch_conservation+notch_c-ab4950ab",
+ "violated": [
+  "no_stale_engine_state",
+  "notch_conservation",
+  "notch_conservation_by_channel"
+ ],
+ "digest": "0dba442a9ffa756ac6d135fe028cde3b9d7403abef590a9d066bee3b4a876066",
+ "needs_lab_fault": false,
+ "lab_model_needs": [],
+ "ops": 6,
+ "sweep": {
+  "tie_order_exercised": false,
+  "classification": {
+   "notch_conservation": "violated_in_grid",
+   "no_stale_engine_state": "violated_in_grid",
+   "no_leak": "held_everywhere",
+   "all_idle": "held_everywhere"
+  }
+ },
+ "recording": {
+  "schema": "bilresa-lab-run/1",
+  "id": "fuzz-1028",
+  "seed": 1028,
+  "code": {
+   "integration_sha256": "d6470976d5c1f3bfa72c892d9c34689e4ff2503197009c4a6270f18f3fd244f6",
+   "lab_sha256": "189add6fd27dd8a7dccb6732af517d304b6ea4c95fe0c7d7dd67aa5ca24c80f8"
+  },
+  "assumptions": {
+   "seconds_per_tick": "1/1024",
+   "tick_basis": "assumed",
+   "tie_order": "input-first",
+   "latency_ticks": 0,
+   "faults": []
+  },
+  "devices": [
+   {
+    "name": "wheel",
+    "model": "E2490",
+    "node_id": 14,
+    "active_groups": [
+     true,
+     true,
+     true
+    ]
+   }
+  ],
+  "targets": [],
+  "bindings": [],
+  "ops": [
+   {
+    "at": 1343,
+    "device": "wheel",
+    "op": "ab",
+    "level": 2,
+    "group": "rotate#12"
+   },
+   {
+    "at": 1345,
+    "device": "wheel",
+    "op": "ab",
+    "level": 3,
+    "group": "rotate#12"
+   },
+   {
+    "at": 1347,
+    "device": "wheel",
+    "op": "ab",
+    "level": 1,
+    "group": "rotate#12"
+   },
+   {
+    "at": 1349,
+    "device": "wheel",
+    "op": "ab",
+    "level": 0,
+    "group": "rotate#12"
+   },
+   {
+    "at": 1350,
+    "device": "wheel",
+    "op": "button",
+    "line": "group",
+    "pressed": true,
+    "group": "press#17"
+   },
+   {
+    "at": 1410,
+    "device": "wheel",
+    "op": "button",
+    "line": "group",
+    "pressed": false,
+    "group": "press#17"
+   }
+  ],
+  "fuzz": {
+   "seed": 1028,
+   "faults": true
+  },
+  "minimized": {
+   "target": [
+    "no_stale_engine_state",
+    "notch_conservation",
+    "notch_conservation_by_channel"
+   ],
+   "runs": 8
+  }
+ }
+}

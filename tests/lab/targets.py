@@ -1,4 +1,5 @@
-"""In-memory targets: a light, a number, a thermostat and a media player.
+"""In-memory targets: lights, a light group, covers, fans, media players,
+thermostats and numbers.
 
 A target models the *device and its service validation*, not the binding. It
 accepts a service call, remembers what was requested and reports it back after
@@ -17,29 +18,58 @@ Three different things are kept apart:
 An outside change (``TargetRegistry.external_change``) moves both. An echo that
 was already in flight when it happened is, by default, superseded and dropped:
 the device reports in order, and its newest state supersedes older reports.
-``stale_echoes="deliver"`` models the opposite, a reordered stale report that
+``stale_echoes="drop"`` models the opposite, a reordered stale report that
 arrives after the change and leaves reported and device disagreeing.
+
+How the service data is treated follows Home Assistant core 2026.9 (the
+version in the test environment): the service schema of each domain, then what
+the entity base class does (``light.filter_turn_on_params`` drops what a light
+does not support, ``number``/``climate`` refuse a value outside the range, a fan
+``set_percentage`` of 0 turns it off, ...). Where a value is changed further it
+is the *device* doing it (a bulb clamps a colour temperature to its range and
+may store mireds, a fan has a few speeds, a speaker has volume steps); each
+such model is an option and is named where it is made. Every refusal raises
+``TargetRejected`` with a short reason; nothing is silently accepted that Home
+Assistant would refuse. Simplifications are marked ``SIMPLIFICATION``.
 """
 
 from __future__ import annotations
 
 from collections.abc import Callable
 from datetime import UTC, datetime
+import math
 from types import SimpleNamespace
 from typing import Any
 
 from homeassistant.core import State
+from homeassistant.util import color as color_util
+from homeassistant.util.percentage import (
+    percentage_to_ranged_value,
+    ranged_value_to_percentage,
+)
 
 from .fake_clock import FakeClock, FakeScheduler
 from .service_spy import LabSafetyViolation, SafetyLog, TargetRejected
 
 _STAMP = datetime(2026, 1, 1, tzinfo=UTC)
+_SWITCH = ("turn_on", "turn_off", "toggle")
+# gesture_verbs sends a switchable entity's toggle/on/off through ``homeassistant``.
+_SHARED = frozenset(("homeassistant", name) for name in _SWITCH)
 
 
 class Target:
     """One simulated entity. ``apply`` returns (snapshot, extra report delay)."""
 
+    # The fields an outside change (``external_change`` op) may set.
+    EXTERNAL_FIELDS: frozenset[str] = frozenset()
+    # ``homeassistant.<service>`` calls the entity's own domain has no service for.
+    # Core logs "does not support entities" and does nothing; so does the lab
+    # (the call succeeds, the history shows an ``unsupported`` row).
+    NOOP_SERVICES: frozenset[str] = frozenset()
+
     def __init__(self, entity_id: str, *, echo_delay: float | None = 0.0) -> None:
+        if echo_delay is not None and echo_delay < 0:
+            raise ValueError("echo_delay is None or >= 0")
         self.entity_id = entity_id
         self.echo_delay = echo_delay
         self.available = True
@@ -53,7 +83,7 @@ class Target:
 
     def device_snapshot(self) -> Any:
         """The device state before a command (for reports that depend on it)."""
-        return None
+        return self._applied  # type: ignore[attr-defined]
 
     def extra_reports(self, before: Any, after: Any) -> list[tuple[float, Any]]:
         """Further reports a command causes besides its echo: (delay, snapshot)."""
@@ -64,10 +94,15 @@ class Target:
 
     def publish(self, snapshot: Any) -> None:
         """A report arrived: only what Home Assistant sees changes."""
-        raise NotImplementedError
+        self._reported = snapshot
 
     def set_device(self, snapshot: Any) -> None:
         """Somebody else changed the device: it is that now, and it says so."""
+        self._applied = snapshot
+        self._reported = snapshot
+
+    def snapshot_from(self, fields: dict[str, Any]) -> Any:
+        """The device state an outside change with these fields leaves."""
         raise NotImplementedError
 
     def reported_state(self) -> tuple[str, dict[str, Any]]:
@@ -94,8 +129,52 @@ def _only(data: dict[str, Any], allowed: set[str]) -> None:
         raise TargetRejected(f"unsupported_attribute:{sorted(extra)[0]}")
 
 
+def _fields(fields: dict[str, Any], allowed: frozenset[str]) -> None:
+    extra = set(fields) - allowed
+    if extra or not fields:
+        raise ValueError(f"an outside change sets some of {sorted(allowed)}")
+
+
+def _clamp(value: float, low: float, high: float) -> float:
+    return min(high, max(low, value))
+
+
+# -- lights -----------------------------------------------------------------
+
+LIGHT_COLOR_MODES = ("brightness", "color_temp", "hs", "rgb")
+_COLOUR_KEYS = ("color_temp_kelvin", "hs_color", "rgb_color")
+
+
 class LightTarget(Target):
-    """A dimmable light; ``transition`` delays the report, as a real fade does."""
+    """A light; ``transition`` delays the report, as a real fade does.
+
+    ``color_modes`` is the light's ``supported_color_modes`` (default
+    ``["brightness"]``, a plain dimmer; ``"brightness"`` cannot be combined, as in
+    Home Assistant). The snapshot is ``(on, brightness, color_mode, kelvin, hs)``;
+    an outside change may still pass the old ``(on, brightness)`` pair.
+
+    Service data, as Home Assistant core treats it: ``brightness`` is coerced to
+    an integer and clamped to 0..255, and 0 turns the light off; ``transition``
+    is clamped to 0..6553 s and dropped if ``transition_supported`` is False;
+    ``hs_color`` outside 0..360 / 0..100 and an ``rgb_color`` that is not three
+    bytes are refused; a colour the light has no mode for is converted the way
+    ``process_turn_on_params`` does (kelvin -> hs on a colour light, hs -> rgb
+    on an rgb light, hs/rgb -> kelvin through xy on a white-only light) or, with
+    no mode to take it, dropped; any other key is refused (the schema is closed).
+
+    The device then clamps a colour temperature to ``min_kelvin``..``max_kelvin``
+    (core does not; a real bulb does) and, with ``kelvin_in_mireds``, stores it
+    in whole mireds as Zigbee bulbs do, so 2701 K comes back as 2702 K. An rgb
+    light stores bytes, so its hue comes back quantized.
+
+    SIMPLIFICATION: turning on a light that is off without a brightness sets 255
+    (a real light often restores its last level); ``toggle`` acts on the device
+    state, not on the reported one; a fade is one report at its end.
+    """
+
+    EXTERNAL_FIELDS = frozenset(
+        {"on", "brightness", "color_mode", "color_temp_kelvin", "hs_color"}
+    )
 
     def __init__(
         self,
@@ -104,63 +183,478 @@ class LightTarget(Target):
         on: bool = True,
         brightness: int = 128,
         echo_delay: float | None = 0.0,
+        color_modes: list[str] | None = None,
+        color_temp_kelvin: int | None = None,
+        min_kelvin: int = 2000,
+        max_kelvin: int = 6500,
+        hs_color: list[float] | None = None,
+        kelvin_in_mireds: bool = False,
+        transition_supported: bool = True,
     ) -> None:
         super().__init__(entity_id, echo_delay=echo_delay)
-        self._applied = (on, brightness)
-        self._reported = (on, brightness)
+        modes = list(color_modes or ["brightness"])
+        if (
+            len(set(modes)) != len(modes)
+            or set(modes) - set(LIGHT_COLOR_MODES)
+            or ("brightness" in modes and len(modes) > 1)
+        ):
+            raise ValueError(
+                f"color_modes is one of {LIGHT_COLOR_MODES} or a mix of colour modes"
+            )
+        if not 0 < min_kelvin <= max_kelvin:
+            raise ValueError("0 < min_kelvin <= max_kelvin")
+        self.color_modes = modes
+        self.min_kelvin, self.max_kelvin = int(min_kelvin), int(max_kelvin)
+        self.kelvin_in_mireds = kelvin_in_mireds
+        self.transition_supported = transition_supported
+        self._legacy = modes == ["brightness"]
+        kelvin = hs = None
+        mode = "brightness"
+        if "color_temp" in modes:
+            kelvin = self._device_kelvin(
+                color_temp_kelvin or (self.min_kelvin + self.max_kelvin) // 2
+            )
+            mode = "color_temp"
+        if self._colour_modes():
+            hs = tuple(hs_color or (30.0, 60.0))
+            if hs_color is not None or mode == "brightness":
+                mode = self._colour_modes()[0]
+                hs = self._device_hs(hs)  # type: ignore[arg-type]
+        self._applied = (on, brightness, mode, kelvin, hs)
+        self._reported = self._applied
+        self._colour0 = self._applied[2:]
 
-    def device_snapshot(self) -> Any:
-        return self._applied
+    def _colour_modes(self) -> list[str]:
+        return [m for m in self.color_modes if m in ("hs", "rgb")]
+
+    def _device_kelvin(self, kelvin: float) -> int:
+        kelvin = int(_clamp(kelvin, self.min_kelvin, self.max_kelvin))
+        if self.kelvin_in_mireds:
+            mired = color_util.color_temperature_kelvin_to_mired(kelvin)
+            kelvin = color_util.color_temperature_mired_to_kelvin(mired)
+        return kelvin
+
+    def _device_hs(self, hs: tuple[float, float]) -> tuple[float, float]:
+        if "hs" in self.color_modes:
+            return (float(hs[0]), float(hs[1]))
+        return color_util.color_RGB_to_hs(*color_util.color_hs_to_RGB(*hs))
+
+    def _coerce(self, snapshot: Any) -> tuple[Any, ...]:
+        if len(snapshot) == 2:  # the old (on, brightness) form
+            device = (
+                self._applied if len(self._applied) == 5 else (0, 0, *self._colour0)
+            )
+            return (*snapshot, *device[2:])
+        return tuple(snapshot)
 
     def services(self) -> frozenset[tuple[str, str]]:
-        own = {("light", name) for name in ("turn_on", "turn_off", "toggle")}
-        # gesture_verbs sends toggle/on/off through the ``homeassistant`` domain.
-        shared = {("homeassistant", name) for name in ("turn_on", "turn_off", "toggle")}
-        return frozenset(own | shared)
+        return frozenset({("light", name) for name in _SWITCH} | _SHARED)
+
+    def _colour(self, data: dict[str, Any]) -> tuple[str, Any] | None:
+        """(mode, value) the request asks the device for, after core's conversions."""
+        modes = self.color_modes
+        if "color_temp_kelvin" in data:
+            kelvin = int(_number(data, "color_temp_kelvin"))
+            if kelvin < 0:
+                raise TargetRejected("color_temp_kelvin_out_of_range")
+            if "color_temp" in modes:
+                return "color_temp", kelvin
+            if self._colour_modes():
+                return "hs", color_util.color_temperature_to_hs(kelvin)
+            return None
+        hs = None
+        if "hs_color" in data:
+            raw = data["hs_color"]
+            if not isinstance(raw, list | tuple) or len(raw) != 2:
+                raise TargetRejected("hs_color_invalid")
+            hs = (_number({"h": raw[0]}, "h"), _number({"s": raw[1]}, "s"))
+            if not (0 <= hs[0] <= 360 and 0 <= hs[1] <= 100):
+                raise TargetRejected("hs_color_out_of_range")
+        elif "rgb_color" in data:
+            raw = data["rgb_color"]
+            if (
+                not isinstance(raw, list | tuple)
+                or len(raw) != 3
+                or not all(type(c) is int and 0 <= c <= 255 for c in raw)
+            ):
+                raise TargetRejected("rgb_color_invalid")
+            hs = color_util.color_RGB_to_hs(*raw)
+        if hs is None:
+            return None
+        if self._colour_modes():
+            return "hs", hs
+        if "color_temp" in modes:
+            xy = color_util.color_hs_to_xy(*hs)
+            return "color_temp", color_util.color_xy_to_temperature(*xy)
+        return None
 
     def apply(self, service: str, data: dict[str, Any]) -> tuple[Any, float]:
-        _only(data, {"brightness", "transition"})
-        transition = float(data["transition"]) if "transition" in data else 0.0
-        on, brightness = self._applied
+        on, brightness, mode, kelvin, hs = self._coerce(self._applied)
+        turn_on_keys = {"brightness", "transition", *_COLOUR_KEYS}
+        _only(data, {"transition"} if service == "turn_off" else turn_on_keys)
         if service == "turn_off" or (service == "toggle" and on):
-            on = False
-        else:
-            if "brightness" in data:
-                brightness = int(_number(data, "brightness"))
-                if not 1 <= brightness <= 255:
-                    raise TargetRejected("brightness_out_of_range")
-            elif not on:
-                brightness = 255
-            on = True
-        self._applied = (on, brightness)
-        return self._applied, max(transition, 0.0)
+            transition = self._transition(data)
+            self._applied = (False, brightness, mode, kelvin, hs)
+            return self._applied, transition
+        if sum(k in data for k in _COLOUR_KEYS) > 1:
+            raise TargetRejected("two_colours")  # vol.Exclusive in the schema
+        transition = self._transition(data)
+        colour = self._colour(data)
+        if "brightness" in data:
+            brightness = int(_clamp(int(_number(data, "brightness")), 0, 255))
+            if brightness == 0:  # core turns the light off
+                self._applied = (False, self._applied[1], mode, kelvin, hs)
+                return self._applied, transition
+        elif not on:
+            brightness = 255
+        if colour is not None:
+            mode = colour[0] if colour[0] == "color_temp" else self._colour_modes()[0]
+            if colour[0] == "color_temp":
+                kelvin = self._device_kelvin(colour[1])
+            else:
+                hs = self._device_hs(colour[1])
+        self._applied = (True, brightness, mode, kelvin, hs)
+        return self._applied, transition
+
+    def _transition(self, data: dict[str, Any]) -> float:
+        if "transition" not in data or not self.transition_supported:
+            return 0.0
+        return _clamp(_number(data, "transition"), 0.0, 6553.0)
 
     def publish(self, snapshot: Any) -> None:
-        self._reported = snapshot
+        self._reported = self._coerce(snapshot)
 
     def set_device(self, snapshot: Any) -> None:
-        self._applied = snapshot
-        self._reported = snapshot
+        self._applied = self._reported = self._coerce(snapshot)
+
+    def snapshot_from(self, fields: dict[str, Any]) -> Any:
+        _fields(fields, self.EXTERNAL_FIELDS)
+        on, brightness, mode, kelvin, hs = self._coerce(self._applied)
+        on = bool(fields.get("on", on))
+        if "brightness" in fields:
+            brightness = int(_clamp(int(fields["brightness"]), 1, 255))
+        if "color_temp_kelvin" in fields and "color_temp" in self.color_modes:
+            kelvin, mode = (
+                self._device_kelvin(fields["color_temp_kelvin"]),
+                "color_temp",
+            )
+        if "hs_color" in fields and self._colour_modes():
+            hs, mode = (
+                self._device_hs(tuple(fields["hs_color"])),
+                self._colour_modes()[0],
+            )
+        if fields.get("color_mode", mode) not in self.color_modes:
+            raise ValueError(f"color_mode is one of {self.color_modes}")
+        return (on, brightness, fields.get("color_mode", mode), kelvin, hs)
 
     def reported_state(self) -> tuple[str, dict[str, Any]]:
-        on, brightness = self._reported
+        on, brightness, mode, kelvin, hs = self._coerce(self._reported)
         attributes: dict[str, Any] = {
-            "supported_color_modes": ["brightness"],
+            "supported_color_modes": list(self.color_modes),
             "brightness": brightness if on else None,
         }
+        if self._legacy:
+            return ("on" if on else "off"), attributes
+        attributes["color_mode"] = mode if on else None
+        if "color_temp" in self.color_modes:
+            attributes["min_color_temp_kelvin"] = self.min_kelvin
+            attributes["max_color_temp_kelvin"] = self.max_kelvin
+        shown = None
+        if on and mode == "color_temp":
+            shown = color_util.color_temperature_to_hs(kelvin)
+        elif on and mode in ("hs", "rgb"):
+            shown = hs
+        attributes["color_temp_kelvin"] = (
+            kelvin if on and mode == "color_temp" else None
+        )
+        attributes["hs_color"] = (
+            (round(shown[0], 3), round(shown[1], 3)) if shown is not None else None
+        )
+        attributes["rgb_color"] = (
+            color_util.color_hs_to_RGB(*shown) if shown is not None else None
+        )
         return ("on" if on else "off"), attributes
 
     def requested(self) -> dict[str, Any]:
-        on, brightness = self._applied
-        return {"state": "on" if on else "off", "brightness": brightness}
+        on, brightness, mode, kelvin, hs = self._coerce(self._applied)
+        out: dict[str, Any] = {"state": "on" if on else "off", "brightness": brightness}
+        if not self._legacy:
+            out.update(
+                color_mode=mode,
+                color_temp_kelvin=kelvin,
+                hs_color=None if hs is None else [round(hs[0], 3), round(hs[1], 3)],
+            )
+        return out
 
     def value(self) -> Any:
-        on, brightness = self._reported
+        on, brightness = self._coerce(self._reported)[:2]
         return brightness if on else 0
 
 
+class GroupLightTarget(LightTarget):
+    """A Zigbee2MQTT-style light group (issue #9).
+
+    The group does not report an average. It passes up whichever member reported
+    last, so while the bulbs fade its reported brightness wanders: for each
+    command the group first reports the *old* level (a member that had not moved
+    yet), then a much *brighter* unrelated level (another member), and only then
+    the new level. All three are reports; the device itself is only ever at the
+    new level.
+
+    ``members`` is reported as the ``entity_id`` attribute, as a group entity
+    does. SIMPLIFICATION: a command to the group is not forwarded to member
+    targets (a Zigbee group is one device for Home Assistant); the members only
+    matter to code that reads the attribute.
+    """
+
+    def __init__(
+        self,
+        entity_id: str,
+        *,
+        brightness: int = 128,
+        stale_after: float = 0.15,
+        bright_after: float = 0.35,
+        bright_jump: int = 60,
+        echo_delay: float | None = 0.6,
+        members: list[str] | None = None,
+    ) -> None:
+        super().__init__(entity_id, brightness=brightness, echo_delay=echo_delay)
+        self._stale_after = stale_after
+        self._bright_after = bright_after
+        self._bright_jump = bright_jump
+        self.members = list(members or [])
+
+    def extra_reports(self, before: Any, after: Any) -> list[tuple[float, Any]]:
+        on, brightness, *rest = after
+        return [
+            (self._stale_after, before),
+            (self._bright_after, (on, min(255, brightness + self._bright_jump), *rest)),
+        ]
+
+    def reported_state(self) -> tuple[str, dict[str, Any]]:
+        state, attributes = super().reported_state()
+        if self.members:
+            attributes["entity_id"] = list(self.members)
+        return state, attributes
+
+
+# -- cover ------------------------------------------------------------------
+
+
+class CoverTarget(Target):
+    """A cover with a position 0..100 (``current_position``; 0 is closed).
+
+    ``set_cover_position`` takes an integer 0..100 (core: ``vol.Coerce(int)`` and
+    ``vol.Range``; outside is refused) and is refused as unsupported when
+    ``set_position`` is False. ``open_cover``/``close_cover`` go to 100/0,
+    ``stop_cover`` stops, ``toggle`` follows ``CoverEntity._get_toggle_function``
+    (stop while moving, open when closed, else close).
+
+    ``travel_seconds`` is the time for a full 0..100 run: the final report comes
+    after ``echo_delay`` plus the share of it the move takes, with one report of
+    the half-way position in between, and while the reported position differs
+    from the device's the state is ``opening``/``closing``.
+
+    SIMPLIFICATION: the device is at its target at once (only the reports
+    travel), so ``stop_cover`` stops at the last *reported* position.
+    """
+
+    EXTERNAL_FIELDS = frozenset({"position"})
+    NOOP_SERVICES = frozenset({"turn_on", "turn_off"})  # there is no cover.turn_on
+
+    def __init__(
+        self,
+        entity_id: str,
+        *,
+        position: int = 50,
+        travel_seconds: float = 0.0,
+        set_position: bool = True,
+        echo_delay: float | None = 0.0,
+    ) -> None:
+        super().__init__(entity_id, echo_delay=echo_delay)
+        if type(position) is not int or not 0 <= position <= 100 or travel_seconds < 0:
+            raise ValueError("position is an integer 0..100, travel_seconds >= 0")
+        self.travel_seconds = float(travel_seconds)
+        self.set_position = set_position
+        self._applied = self._reported = position
+
+    def services(self) -> frozenset[tuple[str, str]]:
+        names = ("set_cover_position", "open_cover", "close_cover", "stop_cover")
+        # homeassistant.toggle reaches cover.toggle; turn_on/off reach nothing.
+        return frozenset({("cover", name) for name in (*names, "toggle")} | _SHARED)
+
+    def apply(self, service: str, data: dict[str, Any]) -> tuple[Any, float]:
+        before = self._applied
+        if service == "set_cover_position":
+            if not self.set_position:  # core: ServiceNotSupported
+                raise TargetRejected("service_not_supported")
+            _only(data, {"position"})
+            target = int(_number(data, "position"))
+            if not 0 <= target <= 100:
+                raise TargetRejected("position_out_of_range")
+        else:
+            _only(data, set())
+            moving = self._applied != self._reported
+            if service == "toggle":
+                service = (
+                    "stop_cover"
+                    if moving
+                    else ("open_cover" if self._reported == 0 else "close_cover")
+                )
+            target = {"open_cover": 100, "close_cover": 0}.get(service, self._reported)
+        self._applied = target
+        return target, self.travel_seconds * abs(target - before) / 100
+
+    def extra_reports(self, before: Any, after: Any) -> list[tuple[float, Any]]:
+        if not self.travel_seconds or abs(after - before) < 2:
+            return []
+        half = self.travel_seconds * abs(after - before) / 200
+        return [((self.echo_delay or 0.0) + half, (before + after) // 2)]
+
+    def snapshot_from(self, fields: dict[str, Any]) -> Any:
+        _fields(fields, self.EXTERNAL_FIELDS)
+        return int(_clamp(int(fields["position"]), 0, 100))
+
+    def reported_state(self) -> tuple[str, dict[str, Any]]:
+        position = self._reported
+        if self._applied != position:
+            state = "opening" if self._applied > position else "closing"
+        else:
+            state = "closed" if position == 0 else "open"
+        features = 1 | 2 | 8 | (4 if self.set_position else 0)
+        return state, {
+            "current_position": position,
+            "is_closed": position == 0,
+            "supported_features": features,
+        }
+
+    def requested(self) -> dict[str, Any]:
+        return {"position": self._applied}
+
+    def value(self) -> Any:
+        return self._reported
+
+
+# -- fan --------------------------------------------------------------------
+
+
+class FanTarget(Target):
+    """A fan with ``speed_count`` speeds (``percentage_step`` = 100 / count).
+
+    ``set_percentage`` takes an integer 0..100 (outside is refused) and 0 turns
+    the fan off, as ``FanEntity.async_set_percentage`` does. The device runs at a
+    whole speed, ``ceil(percentage_to_ranged_value)``, and reports that speed's
+    percentage, so with 3 speeds 50 % comes back as 66 %. ``increase_speed`` /
+    ``decrease_speed`` follow ``FanEntity._async_adjust_speed``. ``turn_on``
+    without a percentage resumes the last speed. A fan that is off reports
+    percentage 0.
+    """
+
+    EXTERNAL_FIELDS = frozenset({"on", "percentage"})
+
+    def __init__(
+        self,
+        entity_id: str,
+        *,
+        on: bool = True,
+        percentage: int = 50,
+        speed_count: int = 100,
+        echo_delay: float | None = 0.0,
+    ) -> None:
+        super().__init__(entity_id, echo_delay=echo_delay)
+        if type(speed_count) is not int or not 1 <= speed_count <= 100:
+            raise ValueError("speed_count is an integer 1..100")
+        self.speed_count = speed_count
+        level = self._device(percentage) or self._device(1)
+        self._applied = self._reported = (on, level)
+
+    def _device(self, percentage: float) -> int:
+        if percentage <= 0:
+            return 0
+        speed = math.ceil(percentage_to_ranged_value((1, self.speed_count), percentage))
+        return ranged_value_to_percentage((1, self.speed_count), speed)
+
+    def services(self) -> frozenset[tuple[str, str]]:
+        names = (*_SWITCH, "set_percentage", "increase_speed", "decrease_speed")
+        return frozenset({("fan", name) for name in names} | _SHARED)
+
+    def _set(self, percentage: int) -> tuple[Any, float]:
+        on, level = self._applied
+        self._applied = (
+            (False, level) if percentage == 0 else (True, self._device(percentage))
+        )
+        return self._applied, 0.0
+
+    def apply(self, service: str, data: dict[str, Any]) -> tuple[Any, float]:
+        on, level = self._applied
+        if service in ("set_percentage", "turn_on") and "percentage" in data:
+            _only(data, {"percentage"})
+            percentage = int(_number(data, "percentage"))
+            if not 0 <= percentage <= 100:
+                raise TargetRejected("percentage_out_of_range")
+            return self._set(percentage)
+        if service == "set_percentage":
+            raise TargetRejected("percentage_missing")
+        if service in ("increase_speed", "decrease_speed"):
+            _only(data, {"percentage_step"})
+            sign = 1 if service == "increase_speed" else -1
+            current = level if on else 0
+            if "percentage_step" in data:
+                step = int(_number(data, "percentage_step"))
+                if not 0 <= step <= 100:
+                    raise TargetRejected("percentage_step_out_of_range")
+                new = current + sign * step
+            else:
+                speed = math.ceil(
+                    percentage_to_ranged_value((1, self.speed_count), current)
+                )
+                new = ranged_value_to_percentage((1, self.speed_count), speed + sign)
+            return self._set(int(_clamp(new, 0, 100)))
+        _only(data, set())
+        if service == "turn_off" or (service == "toggle" and on):
+            self._applied = (False, level)
+        else:
+            self._applied = (True, level)
+        return self._applied, 0.0
+
+    def snapshot_from(self, fields: dict[str, Any]) -> Any:
+        _fields(fields, self.EXTERNAL_FIELDS)
+        on, level = self._applied
+        if "percentage" in fields:
+            level = self._device(int(_clamp(fields["percentage"], 1, 100)))
+        return (bool(fields.get("on", on)), level)
+
+    def reported_state(self) -> tuple[str, dict[str, Any]]:
+        on, level = self._reported
+        return ("on" if on else "off"), {
+            "percentage": level if on else 0,
+            "percentage_step": 100 / self.speed_count,
+            "preset_mode": None,
+        }
+
+    def requested(self) -> dict[str, Any]:
+        on, level = self._applied
+        return {"state": "on" if on else "off", "percentage": level}
+
+    def value(self) -> Any:
+        on, level = self._reported
+        return level if on else 0
+
+
+# -- number, climate, media player ---------------------------------------------
+
+
 class NumberTarget(Target):
-    """``number`` / ``input_number`` with a range; out-of-range is refused."""
+    """``number`` / ``input_number`` with a range; out-of-range is refused.
+
+    Both core platforms refuse a value outside min..max and neither checks the
+    step. ``input_number.increment``/``decrement`` move one step, clamped. With
+    ``rounds_to_step`` the device stores the value on its step grid (some
+    devices do; core does not).
+    """
+
+    EXTERNAL_FIELDS = frozenset({"value"})
+    NOOP_SERVICES = frozenset(_SWITCH)  # number/input_number have no turn_on/off
 
     def __init__(
         self,
@@ -171,29 +665,49 @@ class NumberTarget(Target):
         step: float,
         value: float,
         echo_delay: float | None = 0.0,
+        rounds_to_step: bool = False,
     ) -> None:
         super().__init__(entity_id, echo_delay=echo_delay)
+        if not minimum < maximum or step <= 0:
+            raise ValueError("minimum < maximum and step > 0")
         self.minimum, self.maximum, self.step = minimum, maximum, step
+        self.rounds_to_step = rounds_to_step
         self._applied = float(value)
         self._reported = float(value)
 
     def services(self) -> frozenset[tuple[str, str]]:
-        return frozenset({(self.entity_id.partition(".")[0], "set_value")})
+        domain = self.entity_id.partition(".")[0]
+        own = ("set_value", "increment", "decrement")
+        names = own if domain == "input_number" else ("set_value",)
+        return frozenset({(domain, name) for name in names} | _SHARED)
+
+    def _device(self, value: float) -> float:
+        if not self.rounds_to_step:
+            return value
+        steps = round((value - self.minimum) / self.step)
+        return round(self.minimum + steps * self.step, 10)
 
     def apply(self, service: str, data: dict[str, Any]) -> tuple[Any, float]:
-        _only(data, {"value"})
-        value = _number(data, "value")
-        if not self.minimum <= value <= self.maximum:
-            raise TargetRejected("value_out_of_range")
-        self._applied = value
-        return value, 0.0
-
-    def publish(self, snapshot: Any) -> None:
-        self._reported = snapshot
+        if service in ("increment", "decrement"):
+            _only(data, set())
+            sign = 1 if service == "increment" else -1
+            value = _clamp(
+                self._reported + sign * self.step, self.minimum, self.maximum
+            )
+        else:
+            _only(data, {"value"})
+            value = _number(data, "value")
+            if not self.minimum <= value <= self.maximum:
+                raise TargetRejected("value_out_of_range")
+        self._applied = self._device(value)
+        return self._applied, 0.0
 
     def set_device(self, snapshot: Any) -> None:
-        self._applied = float(snapshot)
-        self._reported = float(snapshot)
+        self._applied = self._reported = float(snapshot)
+
+    def snapshot_from(self, fields: dict[str, Any]) -> Any:
+        _fields(fields, self.EXTERNAL_FIELDS)
+        return float(_clamp(float(fields["value"]), self.minimum, self.maximum))
 
     def reported_state(self) -> tuple[str, dict[str, Any]]:
         return str(self._reported), {
@@ -211,7 +725,17 @@ class NumberTarget(Target):
 
 
 class ClimateTarget(Target):
-    """A thermostat: ``set_temperature`` inside ``min_temp``..``max_temp``."""
+    """A thermostat: ``set_temperature`` inside ``min_temp``..``max_temp``.
+
+    Core refuses a temperature outside the range (``temp_out_of_range``) and does
+    not round to ``target_temp_step``; with ``rounds_to_step`` the device does.
+    ``hvac_mode`` (``off``/``heat``) is changed by ``set_hvac_mode``, by
+    ``set_temperature`` with an ``hvac_mode`` and by ``homeassistant.turn_on`` /
+    ``turn_off`` / ``toggle``; it is reported at once, not echoed.
+    """
+
+    EXTERNAL_FIELDS = frozenset({"temperature"})
+    HVAC_MODES = ("off", "heat")
 
     def __init__(
         self,
@@ -222,30 +746,59 @@ class ClimateTarget(Target):
         temperature: float,
         target_temp_step: float | None = 0.5,
         echo_delay: float | None = 0.0,
+        hvac_mode: str = "heat",
+        rounds_to_step: bool = False,
     ) -> None:
         super().__init__(entity_id, echo_delay=echo_delay)
+        if not min_temp < max_temp or hvac_mode not in self.HVAC_MODES:
+            raise ValueError("min_temp < max_temp, hvac_mode off/heat")
         self.min_temp, self.max_temp = min_temp, max_temp
         self.target_temp_step = target_temp_step
+        self.hvac_mode = hvac_mode
+        self.rounds_to_step = rounds_to_step
         self._applied = float(temperature)
         self._reported = float(temperature)
 
     def services(self) -> frozenset[tuple[str, str]]:
-        return frozenset({("climate", "set_temperature")})
+        own = {("climate", "set_temperature"), ("climate", "set_hvac_mode")}
+        return frozenset(own | _SHARED)
+
+    def _mode(self, data: dict[str, Any]) -> None:
+        if data.get("hvac_mode") not in self.HVAC_MODES:
+            raise TargetRejected("hvac_mode_not_supported")
+        self.hvac_mode = data["hvac_mode"]
 
     def apply(self, service: str, data: dict[str, Any]) -> tuple[Any, float]:
-        _only(data, {"temperature"})
+        if service in _SWITCH:
+            _only(data, set())
+            on = service == "turn_on" or (
+                service == "toggle" and self.hvac_mode == "off"
+            )
+            self.hvac_mode = "heat" if on else "off"
+            return self._applied, 0.0
+        if service == "set_hvac_mode":
+            _only(data, {"hvac_mode"})
+            self._mode(data)
+            return self._applied, 0.0
+        _only(data, {"temperature", "hvac_mode"})
         value = _number(data, "temperature")
         if not self.min_temp <= value <= self.max_temp:
             raise TargetRejected("temperature_out_of_range")
+        if "hvac_mode" in data:
+            self._mode(data)
+        if self.rounds_to_step and self.target_temp_step:
+            value = round(
+                round(value / self.target_temp_step) * self.target_temp_step, 4
+            )
         self._applied = value
         return value, 0.0
 
-    def publish(self, snapshot: Any) -> None:
-        self._reported = snapshot
-
     def set_device(self, snapshot: Any) -> None:
-        self._applied = float(snapshot)
-        self._reported = float(snapshot)
+        self._applied = self._reported = float(snapshot)
+
+    def snapshot_from(self, fields: dict[str, Any]) -> Any:
+        _fields(fields, self.EXTERNAL_FIELDS)
+        return float(_clamp(float(fields["temperature"]), self.min_temp, self.max_temp))
 
     def reported_state(self) -> tuple[str, dict[str, Any]]:
         attributes: dict[str, Any] = {
@@ -253,11 +806,11 @@ class ClimateTarget(Target):
             "current_temperature": self._reported,
             "min_temp": self.min_temp,
             "max_temp": self.max_temp,
-            "hvac_modes": ["off", "heat"],
+            "hvac_modes": list(self.HVAC_MODES),
         }
         if self.target_temp_step is not None:
             attributes["target_temp_step"] = self.target_temp_step
-        return "heat", attributes
+        return self.hvac_mode, attributes
 
     def requested(self) -> dict[str, Any]:
         return {"temperature": self._applied}
@@ -269,9 +822,17 @@ class ClimateTarget(Target):
 class MediaPlayerTarget(Target):
     """A media player: ``volume_level`` 0.0-1.0, mute, play/pause and power.
 
+    ``volume_set`` outside 0..1 is refused (core: ``cv.small_float``).
+    ``volume_up``/``volume_down`` move by ``volume_step`` (core's default 0.1)
+    from the *reported* level and clamp, as ``MediaPlayerEntity`` does. With
+    ``volume_steps`` the device has that many discrete levels and reports the
+    nearest one (a speaker with 0..100 or 0..30 levels).
+
     Mute, play/pause and power change the device and are reported at once; only a
     volume command is reported after ``echo_delay``.
     """
+
+    EXTERNAL_FIELDS = frozenset({"volume_level"})
 
     def __init__(
         self,
@@ -279,8 +840,16 @@ class MediaPlayerTarget(Target):
         *,
         volume: float,
         echo_delay: float | None = 0.0,
+        volume_step: float = 0.1,
+        volume_steps: int | None = None,
     ) -> None:
         super().__init__(entity_id, echo_delay=echo_delay)
+        if volume_steps is not None and (
+            type(volume_steps) is not int or volume_steps < 1
+        ):
+            raise ValueError("volume_steps is None or a positive integer")
+        self.volume_step = volume_step
+        self.volume_steps = volume_steps
         self._applied = float(volume)
         self._reported = float(volume)
         self.muted = False
@@ -288,12 +857,19 @@ class MediaPlayerTarget(Target):
         self.power = True
 
     def services(self) -> frozenset[tuple[str, str]]:
-        shared = {("homeassistant", name) for name in ("turn_on", "turn_off", "toggle")}
-        own = {
-            ("media_player", name)
-            for name in ("volume_set", "volume_mute", "media_play_pause")
-        }
-        return frozenset(own | shared)
+        names = (
+            "volume_set",
+            "volume_up",
+            "volume_down",
+            "volume_mute",
+            "media_play_pause",
+        )
+        return frozenset({("media_player", name) for name in names} | _SHARED)
+
+    def _device(self, value: float) -> float:
+        if self.volume_steps is None:
+            return value
+        return round(value * self.volume_steps) / self.volume_steps
 
     def apply(self, service: str, data: dict[str, Any]) -> tuple[Any, float]:
         if service == "volume_mute":
@@ -304,23 +880,28 @@ class MediaPlayerTarget(Target):
             _only(data, set())
             self.playing = not self.playing
             return self._applied, 0.0
-        if service in ("turn_on", "turn_off", "toggle"):
+        if service in _SWITCH:
             _only(data, set())
             self.power = not self.power if service == "toggle" else service == "turn_on"
             return self._applied, 0.0
-        _only(data, {"volume_level"})
-        value = _number(data, "volume_level")
-        if not 0.0 <= value <= 1.0:
-            raise TargetRejected("volume_out_of_range")
-        self._applied = value
-        return value, 0.0
-
-    def publish(self, snapshot: Any) -> None:
-        self._reported = snapshot
+        if service in ("volume_up", "volume_down"):
+            _only(data, set())
+            sign = 1 if service == "volume_up" else -1
+            value = _clamp(self._reported + sign * self.volume_step, 0.0, 1.0)
+        else:
+            _only(data, {"volume_level"})
+            value = _number(data, "volume_level")
+            if not 0.0 <= value <= 1.0:
+                raise TargetRejected("volume_out_of_range")
+        self._applied = self._device(value)
+        return self._applied, 0.0
 
     def set_device(self, snapshot: Any) -> None:
-        self._applied = float(snapshot)
-        self._reported = float(snapshot)
+        self._applied = self._reported = float(snapshot)
+
+    def snapshot_from(self, fields: dict[str, Any]) -> Any:
+        _fields(fields, self.EXTERNAL_FIELDS)
+        return self._device(float(_clamp(float(fields["volume_level"]), 0.0, 1.0)))
 
     def reported_state(self) -> tuple[str, dict[str, Any]]:
         state = "off" if not self.power else ("playing" if self.playing else "paused")
@@ -334,40 +915,6 @@ class MediaPlayerTarget(Target):
 
     def value(self) -> Any:
         return self._reported
-
-
-class GroupLightTarget(LightTarget):
-    """A Zigbee2MQTT-style light group (issue #9).
-
-    The group does not report an average. It passes up whichever member reported
-    last, so while the bulbs fade its reported brightness wanders: for each
-    command the group first reports the *old* level (a member that had not moved
-    yet), then a much *brighter* unrelated level (another member), and only then
-    the new level. All three are reports; the device itself is only ever at the
-    new level.
-    """
-
-    def __init__(
-        self,
-        entity_id: str,
-        *,
-        brightness: int = 128,
-        stale_after: float = 0.15,
-        bright_after: float = 0.35,
-        bright_jump: int = 60,
-        echo_delay: float | None = 0.6,
-    ) -> None:
-        super().__init__(entity_id, brightness=brightness, echo_delay=echo_delay)
-        self._stale_after = stale_after
-        self._bright_after = bright_after
-        self._bright_jump = bright_jump
-
-    def extra_reports(self, before: Any, after: Any) -> list[tuple[float, Any]]:
-        on, brightness = after
-        return [
-            (self._stale_after, before),
-            (self._bright_after, (on, min(255, brightness + self._bright_jump))),
-        ]
 
 
 class TargetRegistry:
@@ -433,6 +980,27 @@ class TargetRegistry:
 
     def apply(self, entity_id: str, service: str, data: dict[str, Any]) -> None:
         target = self._targets[entity_id]
+        if not target.available:
+            # Core's entity service call skips an unavailable entity silently.
+            self.history.append(
+                {
+                    "t": self._clock.elapsed(),
+                    "entity_id": entity_id,
+                    "event": "skipped_unavailable",
+                    "service": service,
+                }
+            )
+            return
+        if service in target.NOOP_SERVICES:
+            self.history.append(
+                {
+                    "t": self._clock.elapsed(),
+                    "entity_id": entity_id,
+                    "event": "unsupported",
+                    "service": service,
+                }
+            )
+            return
         before = target.device_snapshot()
         snapshot, extra = target.apply(service, data)
         self.history.append(
@@ -499,9 +1067,21 @@ class TargetRegistry:
         self._notify(entity_id, before)
 
     def set_available(self, entity_id: str, available: bool) -> None:
+        """The entity drops out (``unavailable``) or comes back with what it
+        last reported; the device state itself does not change."""
         target = self._targets[entity_id]
+        if target.available == available:
+            return
+        before = self.get(entity_id)
         target.available = available
-        self._notify(entity_id, None)
+        self.history.append(
+            {
+                "t": self._clock.elapsed(),
+                "entity_id": entity_id,
+                "event": "available" if available else "unavailable",
+            }
+        )
+        self._notify(entity_id, before)
 
     # -- internals ------------------------------------------------------
 
@@ -521,6 +1101,9 @@ class TargetRegistry:
 
     def _notify(self, entity_id: str, before: State | None) -> None:
         after = self.get(entity_id)
+        # core writes no state change while the entity stays unavailable
+        if all(s is not None and s.state == "unavailable" for s in (before, after)):
+            return
         event = SimpleNamespace(
             data={"entity_id": entity_id, "old_state": before, "new_state": after}
         )

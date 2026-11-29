@@ -1,0 +1,141 @@
+{
+ "schema": "bilresa-lab-corpus-entry/1",
+ "hardware_claim": "none",
+ "signature": "no_stale_engine_state+press_supported-2b40ae99",
+ "violated": [
+  "no_stale_engine_state",
+  "press_supported"
+ ],
+ "digest": "efc58484db207b07e197cede606b8cf5166366b20fbcbc2d9eb829b968c2cbc6",
+ "needs_lab_fault": false,
+ "lab_model_needs": [],
+ "ops": 4,
+ "sweep": {
+  "tie_order_exercised": false,
+  "classification": {
+   "notch_conservation": "held_everywhere",
+   "no_stale_engine_state": "violated_in_grid",
+   "no_leak": "held_everywhere",
+   "all_idle": "held_everywhere",
+   "notch_conservation_by_channel": "held_everywhere",
+   "completion_conservation": "held_everywhere",
+   "hold_pairing": "held_everywhere",
+   "no_rejected_intent": "held_everywhere",
+   "effect_in_range": "held_everywhere",
+   "effect_monotone": "held_everywhere",
+   "effect_net_movement": "held_everywhere",
+   "effect_attribution": "held_everywhere",
+   "press_supported": "violated_in_grid",
+   "toggle_parity": "held_everywhere",
+   "ramp_stops_on_release": "held_everywhere",
+   "call_rate_bounded": "held_everywhere",
+   "multi_target_aligned": "held_everywhere"
+  }
+ },
+ "recording": {
+  "schema": "bilresa-lab-run/2",
+  "id": "fuzz2-15",
+  "seed": 15,
+  "code": {
+   "integration_sha256": "d6470976d5c1f3bfa72c892d9c34689e4ff2503197009c4a6270f18f3fd244f6",
+   "lab_sha256": "2ebe16a137b75c6e49b97f6708b9ac78b0fee02a34fed4c171cd093c1d34fbf6"
+  },
+  "assumptions": {
+   "seconds_per_tick": "1/1024",
+   "tick_basis": "assumed",
+   "tie_order": "input-first",
+   "latency_ticks": 0,
+   "faults": []
+  },
+  "devices": [
+   {
+    "name": "wheel1",
+    "model": "E2490",
+    "node_id": 15,
+    "active_groups": [
+     true,
+     true,
+     true
+    ]
+   }
+  ],
+  "targets": [
+   {
+    "type": "number",
+    "entity_id": "number.t2",
+    "minimum": 0.0,
+    "maximum": 10.0,
+    "step": 0.5,
+    "value": 0.0,
+    "rounds_to_step": false,
+    "echo_delay": 0.6
+   }
+  ],
+  "bindings": [
+   {
+    "node_id": "15",
+    "channel": "2",
+    "target": "number.t2",
+    "mode": "number",
+    "step": 25.0,
+    "step_curve": "perceptual",
+    "acceleration": 50.0,
+    "min_brightness": 10.0,
+    "max_brightness": 80.0,
+    "transition": 0.0,
+    "click_action": "off",
+    "button_response": "fast",
+    "double_press_action": "toggle",
+    "triple_press_action": "toggle",
+    "hold_target_action": "toggle",
+    "hold_action": "toggle"
+   }
+  ],
+  "ops": [
+   {
+    "at": 4143,
+    "device": "wheel1",
+    "op": "button",
+    "line": "group",
+    "pressed": true,
+    "group": "press#5"
+   },
+   {
+    "at": 4943,
+    "device": "wheel1",
+    "op": "button",
+    "line": "group",
+    "pressed": false,
+    "group": "press#5"
+   },
+   {
+    "at": 4944,
+    "device": "wheel1",
+    "op": "button",
+    "line": "center",
+    "pressed": true,
+    "group": "press#10"
+   },
+   {
+    "at": 5244,
+    "device": "wheel1",
+    "op": "button",
+    "line": "center",
+    "pressed": false,
+    "group": "press#10"
+   }
+  ],
+  "fuzz": {
+   "seed": 15,
+   "faults": false,
+   "version": 2
+  },
+  "minimized": {
+   "target": [
+    "press_supported"
+   ],
+   "runs": 35
+  }
+ },
+ "stored": true
+}

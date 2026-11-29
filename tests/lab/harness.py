@@ -37,6 +37,8 @@ from .fake_clock import START, FakeClock, FakeScheduler, fake_time_module
 from .service_spy import (
     FailClosedHass,
     FakeBus,
+    FakeDeviceLinks,
+    FakeIssues,
     ForbiddenScript,
     LabSafetyViolation,
     SafetyLog,
@@ -158,6 +160,7 @@ class LabHarness:
         self.spy = ServiceSpy(self.registry, self.clock, self.safety)
         self.bus = FakeBus(self.clock, self.safety)
         self.dispatcher = FakeDispatcher(self.clock)
+        self.issues = FakeIssues(self.safety)
         self.hass = FailClosedHass(
             states=self.registry,
             services=self.spy,
@@ -172,6 +175,10 @@ class LabHarness:
             self.hass,  # type: ignore[arg-type]
             "ws://lab.invalid/ws",
         )
+        # The trace stamps rows with its own clock, bound when the module was
+        # imported; give it the lab clock or an export would carry real time.
+        self.coordinator.rotation_trace._clock = self.clock
+        self.coordinator._device_links = FakeDeviceLinks()  # type: ignore[assignment]
 
     # -- wiring ---------------------------------------------------------
 
@@ -214,6 +221,7 @@ class LabHarness:
             coordinator_module, "async_dispatcher_send", self.dispatcher.send
         )
         monkeypatch.setattr(coordinator_module, "async_call_later", call_later)
+        monkeypatch.setattr(coordinator_module, "ir", self.issues)
         # The engine takes its clock as an argument; the coordinator builds it
         # without one, so hand it the lab clock at construction.
         monkeypatch.setattr(
@@ -290,6 +298,7 @@ class LabHarness:
         self.leftovers_at_close = self.leftovers()
         # What is still queued is the lab's own (device echoes), not production's.
         self.scheduler.cancel_all()
+        ForbiddenScript.safety = None  # a class attribute must not outlive the run
 
     # -- what happened ---------------------------------------------------
 

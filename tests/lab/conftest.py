@@ -58,6 +58,7 @@ _PRISTINE = {
     ),
     (coordinator_module, "async_call_later"): coordinator_module.async_call_later,
     (coordinator_module, "GestureEngine"): coordinator_module.GestureEngine,
+    (coordinator_module, "ir"): coordinator_module.ir,
     (matter_core_module, "time"): matter_core_module.time,
     (matter_core_module, "async_track_time_interval"): (
         matter_core_module.async_track_time_interval

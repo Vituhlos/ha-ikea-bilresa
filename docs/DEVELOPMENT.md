@@ -41,7 +41,10 @@ losing changes. Do not commit or push unless the owner requests it.
 `python tools/check.py` runs all of Gate A (JSON, compileall, `node --check`,
 `git diff --check`, format, lint, mypy, the frontend tests; not the optional
 preview) and, unless `--fast`, the pytest run of Gate B, in parallel, and prints
-one line each. `python tools/pr_watch.py <number>` waits for a pull request's
+one line each. That pytest run leaves out the tests marked `slow` (over about
+5 s each: fuzz campaigns, minimizers, `lab_diff`, the lab's child-pytest safety
+checks); `python tools/check.py --full` includes them and is required before a
+pull request. CI always runs the full suite. `python tools/pr_watch.py <number>` waits for a pull request's
 checks and review bots and prints the open review threads; it exits 0 only when
 the checks passed, no thread is open and Codex and CodeRabbit have both
 reviewed (Devin is no longer required; its comments still count). The commands below are what they run.

@@ -35,7 +35,7 @@ from .service_spy import LabSafetyViolation
 from .targets import LightTarget, MediaPlayerTarget
 
 LAB = Path(__file__).parent
-SOURCES = sorted(p for p in LAB.glob("*.py") if p.name != "test_audit.py")
+SOURCES = sorted(p for p in LAB.rglob("*.py") if p.name != "test_audit.py")
 UP1 = E2490_ENDPOINTS[1]["up"]
 
 
@@ -136,11 +136,11 @@ def test_the_lab_requests_no_real_home_assistant_socket_or_clock_fixture() -> No
     # classified; that child has the same guards as the parent.
     exempt = {("test_meta_safety.py", "subprocess")}
     hits = [
-        f"{path.name}: {token}"
+        f"{name}: {token}"
         for path in SOURCES
+        for name in [path.relative_to(LAB).as_posix()]
         for token in forbidden
-        if token in path.read_text(encoding="utf-8")
-        and (path.name, token) not in exempt
+        if token in path.read_text(encoding="utf-8") and (name, token) not in exempt
     ]
     assert hits == []
 
