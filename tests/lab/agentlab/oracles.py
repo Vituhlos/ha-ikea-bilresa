@@ -886,23 +886,31 @@ def _call_rate(session: LabSession) -> dict[str, Any]:
     """At most ``1 + floor(1 / MIN_COMMAND_INTERVAL)`` value calls per binding that
     moves an entity reach it within any one second.
 
-    The bound is summed over the entity's movers: a service call names no binding,
-    so with two movers one binding over its own limit passes while the other is
-    quiet. Exact only for an entity one binding moves."""
+    A service call names no binding. With several movers, more than the summed
+    bound is a violation; more than one binding's limit but within the sum cannot
+    be told apart from one binding over its limit, so it is not judged."""
     world = world_of(session)
     per_binding = 1 + math.floor(1 / MIN_COMMAND_INTERVAL)
-    bad, judged = [], 0
+    bad, judged, unattributed = [], 0, []
     for entity, events in world.events.items():
         times = [e.t for e in events if e.value_call]
         if len(times) < 2:
             continue
         judged += 1
-        limit = per_binding * max(1, len(world.movers(entity)))
+        movers = max(1, len(world.movers(entity)))
+        limit = per_binding * movers
         worst = max(sum(1 for u in times if t <= u <= t + 1.0 + EPS) for t in times)
         if worst > limit:
             bad.append({"entity": entity, "calls_in_one_second": worst, "limit": limit})
+        elif worst > per_binding and movers > 1:
+            unattributed.append(entity)
     if not judged:
         return _na("no entity received two value calls")
+    if unattributed and not bad:
+        return _na(
+            "calls of several movers cannot be attributed to one of them",
+            entities=unattributed,
+        )
     return _judged(bad, entities=judged)
 
 

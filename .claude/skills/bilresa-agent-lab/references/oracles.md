@@ -23,7 +23,7 @@ counts before calling a campaign quiet.
 | `press_supported` | target fact | a press call was made | none: a history `unsupported` row is a violation |
 | `toggle_parity` | input-side fold | a target only presses switch (no outside change, no rotation that can switch it), every presser `multi_press`, switch verbs only, not a multi-light press | none: final on/off and one call per completed press |
 | `ramp_stops_on_release` | timing | a binding ramps on hold and a release was decoded | one coalesced send within 0.25 s |
-| `call_rate_bounded` | rate | an entity got two value calls | 1 + floor(1 / 0.18 s) per moving binding in any second, summed over the entity's movers (calls carry no binding, so one binding over its own limit can hide behind another's quiet) |
+| `call_rate_bounded` | rate | an entity got two value calls | 1 + floor(1 / 0.18 s) per moving binding in any second; calls carry no binding, so with several movers a rate over one binding's limit but within their sum is `not_applicable` |
 | `multi_target_aligned` | relation | a multi-light binding made a value call; no outside change; no light pressed or moved alone; every light has the mode | each light's own storage grid |
 
 Every oracle is killed by a monkeypatched integration function in

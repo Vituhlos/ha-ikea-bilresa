@@ -10,6 +10,7 @@ the oracle proves nothing.
 from __future__ import annotations
 
 from collections.abc import Callable
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -17,7 +18,7 @@ import pytest
 from custom_components.ikea_bilresa import binding as binding_module
 from custom_components.ikea_bilresa.binding import LightBinding
 from tests.lab.agentlab import __main__ as cli
-from tests.lab.agentlab import metamorphic
+from tests.lab.agentlab import metamorphic, oracles
 from tests.lab.agentlab.fuzz import Options, fuzz, generate
 from tests.lab.agentlab.oracles import EFFECT_INVARIANTS, FUZZ_INVARIANTS, status
 from tests.lab.agentlab.session import LabSession
@@ -376,6 +377,27 @@ def test_call_rate_holds_not_applicable_and_kills(monkeypatch) -> None:
 
     monkeypatch.setattr(LightBinding, "_dispatch_call", burst)
     _killed(_outcome(number_wheel(impulses=9), "call_rate_bounded"))
+
+
+@pytest.mark.parametrize(
+    ("calls", "movers", "applicable", "held"),
+    [
+        (6, 2, True, True),  # within one binding's limit, so every binding is
+        (7, 2, False, True),  # one binding may be over its limit: cannot be told
+        (13, 2, True, False),  # over the summed bound
+        (7, 1, True, False),
+    ],
+)
+def test_call_rate_never_passes_what_it_cannot_attribute(
+    calls: int, movers: int, applicable: bool, held: bool, monkeypatch
+) -> None:
+    events = [SimpleNamespace(value_call=True, t=i * 0.01) for i in range(calls)]
+    world = SimpleNamespace(
+        events={"light.l": events}, movers=lambda _entity: [None] * movers
+    )
+    monkeypatch.setattr(oracles, "world_of", lambda _session: world)
+    outcome = oracles._call_rate(None)
+    assert (outcome["applicable"], outcome["held"]) == (applicable, held)
 
 
 # -- multi_target_aligned ----------------------------------------------------------
