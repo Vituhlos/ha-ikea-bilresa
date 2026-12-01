@@ -120,7 +120,7 @@
         "multiple_targets_require_light_mode": "Several targets work only for lights in brightness, colour temperature or colour mode. Choose a single target or a light mode.",
         "target_required": "Choose a target for this action, or set the action to Do nothing.",
         "scene_cannot_turn_off": "A scene can only be run, not turned off. Choose Toggle or Turn on for that gesture.",
-        "ramp_requires_light": "Hold-to-ramp requires a light target.",
+        "ramp_requires_light": "Hold-to-ramp requires a light or a cover target.",
         "action_not_supported": "This target cannot do that. Choose one of the actions listed for it.",
         "actions_required": "Set the actions to run in the BILRESA panel first, or choose another action.",
         "scenes_replace_short_press": "Cycling scenes replaces the short press, so it cannot run actions. Turn scene cycling off or choose another action."
@@ -245,8 +245,8 @@
     "ramp_direction": {
       "options": {
         "alternate": "Alternate after each hold",
-        "up": "Always brighten",
-        "down": "Always dim"
+        "up": "Always up (brighten or open)",
+        "down": "Always down (dim or close)"
       }
     },
     "step_curve": {

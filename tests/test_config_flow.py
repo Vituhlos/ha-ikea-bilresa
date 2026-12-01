@@ -320,7 +320,7 @@ def test_copying_wheel_defaults_to_button_drops_unsupported_rotary_options() -> 
     assert CONF_STEP not in normalized
 
 
-def test_button_ramp_requires_a_light_and_keeps_fixed_direction() -> None:
+def test_button_ramp_requires_a_light_or_a_cover() -> None:
     normalized, errors = BindingSubentryFlowHandler._normalize_and_validate(
         {
             CONF_NODE_ID: "101",
@@ -334,6 +334,23 @@ def test_button_ramp_requires_a_light_and_keeps_fixed_direction() -> None:
     )
     assert normalized is None
     assert errors == {CONF_HOLD_TARGET: "ramp_requires_light"}
+
+
+def test_button_ramp_accepts_a_cover_and_keeps_fixed_direction() -> None:
+    normalized, errors = BindingSubentryFlowHandler._normalize_and_validate(
+        {
+            CONF_NODE_ID: "101",
+            CONF_ENDPOINT: "1",
+            CONF_CLICK_ACTION: CLICK_NONE,
+            CONF_BUTTON_RESPONSE: BUTTON_RESPONSE_MULTI_PRESS,
+            CONF_HOLD_ACTION: HOLD_RAMP,
+            CONF_HOLD_TARGET: "cover.blind",
+            CONF_RAMP_DIRECTION: RAMP_DIRECTION_DOWN,
+        }
+    )
+    assert errors == {}
+    assert normalized[CONF_HOLD_TARGET] == "cover.blind"
+    assert normalized[CONF_RAMP_DIRECTION] == RAMP_DIRECTION_DOWN
 
     normalized, errors = BindingSubentryFlowHandler._normalize_and_validate(
         {

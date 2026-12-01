@@ -120,7 +120,7 @@
         "multiple_targets_require_light_mode": "Více cílů lze použít jen pro světla v režimu jasu, teploty bílé nebo barvy. Vyberte jeden cíl nebo režim pro světla.",
         "target_required": "Vyberte cíl této akce, nebo nastavte Nedělat nic.",
         "scene_cannot_turn_off": "Scénu lze jen spustit, ne vypnout. Pro toto gesto zvolte Přepnout nebo Zapnout.",
-        "ramp_requires_light": "Plynulá změna při podržení vyžaduje jako cíl světlo.",
+        "ramp_requires_light": "Plynulá změna při podržení vyžaduje jako cíl světlo nebo žaluzie.",
         "action_not_supported": "Tento cíl to neumí. Zvolte některou z nabízených akcí.",
         "actions_required": "Akce ke spuštění nastavte nejdřív v panelu BILRESA, nebo zvolte jinou akci.",
         "scenes_replace_short_press": "Procházení scén nahrazuje krátký stisk, takže nemůže spouštět akce. Vypněte procházení scén, nebo zvolte jinou akci."
@@ -245,8 +245,8 @@
     "ramp_direction": {
       "options": {
         "alternate": "Po každém podržení směr vystřídat",
-        "up": "Vždy zesvětlovat",
-        "down": "Vždy stmívat"
+        "up": "Vždy nahoru (zesvětlit nebo otevřít)",
+        "down": "Vždy dolů (stmívat nebo zavřít)"
       }
     },
     "step_curve": {

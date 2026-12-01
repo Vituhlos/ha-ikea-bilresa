@@ -236,6 +236,26 @@ podržení/uvolnění. Nejsou tam pole pro otáčení, scény ani trojitý stisk
 může směr jasu střídat nebo ho držet pevně nahoru/dolů, takže dvě tlačítka mohou
 pro jedno světlo vytvořit softwarový pár ve stylu DIRIGERA.
 
+### Žaluzie, rolety a další cover entity
+
+Dvoutlačítko ovládá cover dvěma způsoby, u každého gesta zvlášť:
+
+| Gesto | Příklad |
+|---|---|
+| Jednoduchý stisk | *Otevřít*, *zavřít*, *zastavit* nebo *přepnout* |
+| Dvojitý stisk | *Zastavit* |
+| Podržení | **Při podržení plynule měnit nebo posouvat cíl**: cover se hýbe, dokud tlačítko držíte, a po puštění se zastaví |
+
+U podržení vyberte cover jako cíl podržení a směr: *Vždy nahoru* na tlačítku 1 a
+*Vždy dolů* na tlačítku 2 tvoří dvojici, *Střídat směr* obslouží obojí jedním
+tlačítkem a u plně otevřené nebo zavřené rolety začne opačným směrem. Cover musí
+umět zastavit. Kdyby se puštění ztratilo, dostane po dvou minutách povel
+k zastavení.
+
+Na pevnou polohu nastavte gesto na **Spustit akce** a přidejte
+akci Home Assistantu pro nastavení polohy coveru. Kolečko mění polohu režimem
+otáčení *Poloha krytu*.
+
 Zapnuté zrychlení vychází z počtu dekódovaných cvaknutí za uplynulý čas, ne z
 velikosti jedné Matter dávky. Resetuje se po pauze, změně směru, dokončení gesta
 a reconnectu; výchozí hodnota zůstává vypnutá do fyzického doladění. Ochrana po

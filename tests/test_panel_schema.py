@@ -66,7 +66,7 @@ def test_the_panel_schema_is_plain_json_and_covers_every_mode() -> None:
     assert schema["gesture_verbs"]["scene"] == ["on"]
     assert "play_pause" in schema["gesture_verbs"]["media_player"]
     assert "unlock" not in schema["gesture_verbs"]["lock"]
-    assert schema["ramp_target_domains"] == ["light"]
+    assert schema["ramp_target_domains"] == ["light", "cover"]
     assert schema["multi_target_modes"] == ["brightness", "color_temp", "color"]
 
 

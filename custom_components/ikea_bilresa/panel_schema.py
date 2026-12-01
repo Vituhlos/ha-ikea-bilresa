@@ -32,7 +32,7 @@ from .gesture_verbs import schema_verbs
 SCHEMA_VERSION = 1
 
 # A hold that ramps changes brightness, so it needs a light.
-RAMP_TARGET_DOMAINS = ("light",)
+RAMP_TARGET_DOMAINS = ("light", "cover")
 
 
 @dataclass(frozen=True, slots=True)

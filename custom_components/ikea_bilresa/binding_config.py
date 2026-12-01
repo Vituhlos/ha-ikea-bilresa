@@ -384,7 +384,9 @@ def binding_errors(data: dict[str, Any]) -> dict[str, str]:
         hold_target = data.get(CONF_HOLD_TARGET)
         if hold_action not in (HOLD_NONE, HOLD_RUN) and not hold_target:
             errors[CONF_HOLD_TARGET] = "target_required"
-        elif hold_action == HOLD_RAMP and not str(hold_target).startswith("light."):
+        elif hold_action == HOLD_RAMP and not str(hold_target).startswith(
+            ("light.", "cover.")
+        ):
             errors[CONF_HOLD_TARGET] = "ramp_requires_light"
     else:
         targets = binding_targets(data[CONF_TARGET])

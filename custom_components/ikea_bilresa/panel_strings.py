@@ -238,7 +238,7 @@ STRINGS: dict[str, dict[str, str]] = {
         "click_step_up": "Increase",
         "click_step_down": "Decrease",
         "cover_open_warning": (
-            "A garage door or a gate opens when this is pressed, with nobody watching."
+            "This button opens a garage door or a gate, with nobody watching."
         ),
         "script_run_help": (
             "Starts the script and tells it which gesture started it, in the "
@@ -250,11 +250,11 @@ STRINGS: dict[str, dict[str, str]] = {
         ),
         "gesture_hold_effect": "Effect on the target",
         "hold_toggle": "Act on the hold target",
-        "hold_ramp": "Ramp rotation target",
+        "hold_ramp": "Ramp or move the target while held",
         "hold_none": "No action",
         "ramp_direction_alternate": "Alternate up and down",
-        "ramp_direction_up": "Always brighten",
-        "ramp_direction_down": "Always dim",
+        "ramp_direction_up": "Always up (brighten or open)",
+        "ramp_direction_down": "Always down (dim or close)",
         "button_response_instant": "Run on initial press",
         "button_response_fast": "Run after the first short release",
         "button_response_multi_press": "Wait for single/double/triple press",
@@ -301,7 +301,9 @@ STRINGS: dict[str, dict[str, str]] = {
         ),
         "validation_invalid_value": "Choose or enter a valid value.",
         "validation_target_required": "Choose a target.",
-        "validation_ramp_requires_light": "Ramping needs a light as the hold target.",
+        "validation_ramp_requires_light": (
+            "Ramping needs a light or a cover as the hold target."
+        ),
         "validation_scene_cannot_turn_off": (
             "A scene can only be run, not turned off. "
             "Choose Toggle target or Turn target on."
@@ -381,6 +383,10 @@ STRINGS: dict[str, dict[str, str]] = {
         "action_ramp_up": "Brighten",
         "action_ramp_down": "Dim",
         "action_stop_ramp": "Stop ramp",
+        "action_cover_ramp_alternate": "Open or close while held",
+        "action_cover_ramp_up": "Open while held",
+        "action_cover_ramp_down": "Close while held",
+        "action_stop_cover": "Stop the cover",
         "action_play_pause": "Play / pause",
         "action_play": "Play",
         "action_pause": "Pause",
@@ -757,7 +763,7 @@ STRINGS: dict[str, dict[str, str]] = {
         "click_step_up": "Zvýšit",
         "click_step_down": "Snížit",
         "cover_open_warning": (
-            "Garážová vrata nebo brána se po stisku otevřou, i když se nikdo nedívá."
+            "Tímto tlačítkem se otevřou garážová vrata nebo brána, i když se nikdo nedívá."
         ),
         "script_run_help": (
             "Spustí skript a předá mu, které gesto ho spustilo, v proměnných "
@@ -769,11 +775,11 @@ STRINGS: dict[str, dict[str, str]] = {
         ),
         "gesture_hold_effect": "Účinek na cíl",
         "hold_toggle": "Provést akci na cíli podržení",
-        "hold_ramp": "Plynule měnit cíl otáčení",
+        "hold_ramp": "Při podržení plynule měnit nebo posouvat cíl",
         "hold_none": "Bez akce",
-        "ramp_direction_alternate": "Střídat zesílení a zeslabení",
-        "ramp_direction_up": "Vždy zesílit",
-        "ramp_direction_down": "Vždy zeslabit",
+        "ramp_direction_alternate": "Střídat směr nahoru a dolů",
+        "ramp_direction_up": "Vždy nahoru (zesílit nebo otevřít)",
+        "ramp_direction_down": "Vždy dolů (zeslabit nebo zavřít)",
         "button_response_instant": "Spustit už při prvním stisku",
         "button_response_fast": "Spustit po prvním krátkém uvolnění",
         "button_response_multi_press": "Počkat, jestli nepřijde další stisk",
@@ -820,7 +826,7 @@ STRINGS: dict[str, dict[str, str]] = {
         "validation_invalid_value": "Vyberte nebo zadejte platnou hodnotu.",
         "validation_target_required": "Vyberte cíl.",
         "validation_ramp_requires_light": (
-            "Pro plynulou změnu musí být cílem podržení světlo."
+            "Pro plynulou změnu musí být cílem podržení světlo nebo žaluzie."
         ),
         "validation_scene_cannot_turn_off": (
             "Scénu lze jen spustit, ne vypnout. Zvolte Přepnout cíl nebo Zapnout cíl."
@@ -901,6 +907,10 @@ STRINGS: dict[str, dict[str, str]] = {
         "action_ramp_up": "Zesílit",
         "action_ramp_down": "Zeslabit",
         "action_stop_ramp": "Zastavit změnu",
+        "action_cover_ramp_alternate": "Otevírat nebo zavírat při podržení",
+        "action_cover_ramp_up": "Otevírat při podržení",
+        "action_cover_ramp_down": "Zavírat při podržení",
+        "action_stop_cover": "Zastavit žaluzie",
         "action_play_pause": "Přehrát / pozastavit",
         "action_play": "Přehrát",
         "action_pause": "Pozastavit",

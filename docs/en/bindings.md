@@ -240,6 +240,26 @@ hold/release. There are no rotary, scene or triple-press fields. A hold ramp can
 alternate direction or stay fixed to brighten/dim, so two buttons can form a
 software DIRIGERA-style pair for one light.
 
+### Blinds, shutters and other covers
+
+A dual button runs a cover in either of two ways, per gesture:
+
+| Gesture | Example |
+|---|---|
+| Single press | *Open*, *close*, *stop* or *toggle* |
+| Double press | *Stop* |
+| Hold | **Ramp or move the target while held**: the cover moves while you hold the button and stops when you let go |
+
+For the hold, choose the cover as the hold target and a direction: *Always up*
+on button 1 and *Always down* on button 2 make a pair, *Alternate* uses one button
+for both and starts the other way when the cover is fully open or closed. The
+cover must support stopping. Without a release (a lost event) the cover is told
+to stop after two minutes.
+
+To move to a fixed position, set a gesture to **Run actions** and add
+Home Assistant's *set cover position* action with the position you want. A wheel turns a cover's
+position with the rotation mode *Cover position*.
+
 Acceleration, when enabled, is based on decoded notches per elapsed time rather
 than the size of one Matter batch. It resets after idle, direction changes,
 gesture completion and reconnect; the default remains disabled until physical

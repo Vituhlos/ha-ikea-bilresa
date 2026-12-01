@@ -639,17 +639,24 @@ def _button_gesture_summaries(
     hold_target_action = data.get(CONF_HOLD_TARGET_ACTION, DEFAULT_TARGET_ACTION)
     if hold_action == HOLD_RAMP:
         direction = str(data.get(CONF_RAMP_DIRECTION, "alternate"))
+        cover = str(hold_target).startswith("cover.")
         summaries.append(
             _gesture_summary(
                 hass,
                 language,
                 "hold",
-                f"action_ramp_{direction}",
+                f"action_{'cover_' if cover else ''}ramp_{direction}",
                 hold_target,
             )
         )
         summaries.append(
-            _gesture_summary(hass, language, "release", "action_stop_ramp", hold_target)
+            _gesture_summary(
+                hass,
+                language,
+                "release",
+                "action_stop_cover" if cover else "action_stop_ramp",
+                hold_target,
+            )
         )
     elif hold_action == HOLD_TOGGLE and hold_target:
         summaries.append(

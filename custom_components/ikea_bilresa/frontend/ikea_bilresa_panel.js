@@ -4131,7 +4131,14 @@ class IkeaBilresaPanel extends HTMLElement {
             value: direction,
             label: this._t(`ramp_direction_${direction}`),
           })),
-          { wide: true },
+          {
+            wide: true,
+            // Holding a button must not open a garage or a gate unnoticed.
+            help:
+              this._editorData.ramp_direction === "down"
+                ? undefined
+                : this._actionHelp(this._editorData.hold_target, "open"),
+          },
         ),
       );
     }

@@ -54,6 +54,7 @@ from custom_components.ikea_bilresa.const import (
     MODE_COLOR_TEMP,
     MODE_COVER,
     MODE_VOLUME,
+    RAMP_DIRECTION_ALTERNATE,
     RAMP_DIRECTION_DOWN,
     RAMP_DIRECTION_UP,
     ROLE_SCROLL_DOWN,
@@ -254,6 +255,105 @@ def test_two_button_hold_pair_ramps_shared_light_in_opposite_directions(
 
     up._rotate_by.assert_called_once_with(1, True)
     down._rotate_by.assert_called_once_with(1, False)
+
+
+def _cover_button(
+    monkeypatch, direction: str, *, position: int | None = 50, features: int = 15
+) -> tuple[LightBinding, Mock, Mock]:
+    binding, interval_unsub, watchdog_unsub = _button_binding(
+        monkeypatch,
+        node_id=101,
+        endpoint_id=1,
+        target="cover.blind",
+        **{
+            CONF_HOLD_ACTION: HOLD_RAMP,
+            CONF_HOLD_TARGET: "cover.blind",
+            CONF_RAMP_DIRECTION: direction,
+        },
+    )
+    binding.hass.states.get.return_value = SimpleNamespace(
+        state="open",
+        attributes={"current_position": position, "supported_features": features},
+    )
+    return binding, interval_unsub, watchdog_unsub
+
+
+def _cover_calls(binding: LightBinding) -> list[str]:
+    return [call.args[1] for call in binding.hass.services.async_call.call_args_list]
+
+
+@pytest.mark.parametrize(
+    ("direction", "service"),
+    [(RAMP_DIRECTION_UP, "open_cover"), (RAMP_DIRECTION_DOWN, "close_cover")],
+)
+def test_hold_moves_a_cover_and_release_stops_it(
+    monkeypatch, direction, service
+) -> None:
+    binding, interval_unsub, watchdog_unsub = _cover_button(monkeypatch, direction)
+
+    binding._handle_dispatched_action(_button_action(101, 1, ACTION_HOLD))
+    assert _cover_calls(binding) == [service]
+    binding._handle_dispatched_action(_button_action(101, 1, ACTION_RELEASE))
+
+    assert _cover_calls(binding) == [service, "stop_cover"]
+    assert binding.hass.services.async_call.call_args.args[:3] == (
+        "cover",
+        "stop_cover",
+        {"entity_id": "cover.blind"},
+    )
+    # nothing steps the position, and the watchdog is cancelled
+    binding._rotate_by.assert_not_called()
+    interval_unsub.assert_not_called()
+    watchdog_unsub.assert_called_once()
+
+
+@pytest.mark.parametrize(
+    ("position", "expected"),
+    [
+        (50, ["open_cover", "close_cover"]),
+        (0, ["open_cover", "open_cover"]),
+        (100, ["close_cover", "close_cover"]),
+        (None, ["open_cover", "close_cover"]),
+    ],
+)
+def test_an_alternating_hold_turns_around_or_leaves_an_end(
+    monkeypatch, position, expected
+) -> None:
+    binding, _, _ = _cover_button(
+        monkeypatch, RAMP_DIRECTION_ALTERNATE, position=position
+    )
+
+    for _hold in range(2):
+        binding._handle_dispatched_action(_button_action(101, 1, ACTION_HOLD))
+        binding._handle_dispatched_action(_button_action(101, 1, ACTION_RELEASE))
+
+    assert _cover_calls(binding)[::2] == expected
+
+
+def test_a_cover_without_stop_is_not_moved_by_a_hold(monkeypatch) -> None:
+    binding, _, _ = _cover_button(monkeypatch, RAMP_DIRECTION_UP, features=3)
+
+    binding._handle_dispatched_action(_button_action(101, 1, ACTION_HOLD))
+    binding._handle_dispatched_action(_button_action(101, 1, ACTION_RELEASE))
+
+    assert _cover_calls(binding) == []
+
+
+@pytest.mark.parametrize(
+    "interrupt", ["watchdog", "connection_change", "another_hold"]
+)
+def test_a_moving_cover_is_stopped_without_a_release(monkeypatch, interrupt) -> None:
+    binding, _, _ = _cover_button(monkeypatch, RAMP_DIRECTION_UP)
+    binding._handle_dispatched_action(_button_action(101, 1, ACTION_HOLD))
+
+    if interrupt == "watchdog":
+        binding._ramp_watchdog(None)
+    elif interrupt == "connection_change":
+        binding._handle_connection_change()
+    else:
+        binding._handle_dispatched_action(_button_action(101, 1, ACTION_HOLD))
+
+    assert _cover_calls(binding)[:2] == ["open_cover", "stop_cover"]
 
 
 def test_release_stops_ramp_and_changes_next_direction(monkeypatch) -> None:

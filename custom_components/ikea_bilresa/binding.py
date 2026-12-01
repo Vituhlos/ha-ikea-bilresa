@@ -25,12 +25,14 @@ import math
 import time
 from typing import Any
 
+from homeassistant.components.cover import CoverEntityFeature
 from homeassistant.const import (
     ATTR_AREA_ID,
     ATTR_DEVICE_ID,
     ATTR_ENTITY_ID,
     ATTR_FLOOR_ID,
     ATTR_LABEL_ID,
+    ATTR_SUPPORTED_FEATURES,
 )
 from homeassistant.core import Context, HomeAssistant, State, callback
 from homeassistant.exceptions import HomeAssistantError
@@ -238,6 +240,8 @@ _RAMP_INTERVAL = timedelta(seconds=0.2)
 _RAMP_NOTCHES = 1
 # A lost Matter LongRelease event must never leave a target changing forever.
 _RAMP_WATCHDOG_SECONDS = 30
+# A shutter or an awning can travel for well over half a minute.
+_COVER_WATCHDOG_SECONDS = 120
 
 
 def _pct_to_units(pct: float) -> int:
@@ -349,6 +353,15 @@ class LightBinding:
         if self._channel is not None and not self._target:
             raise ValueError("A wheel-channel binding requires a target")
         self._mode = data.get(CONF_MODE, DEFAULT_MODE)
+        # A button holding on a cover moves it and stops it on release, instead
+        # of stepping a value the way a ramped light is stepped.
+        self._ramp_cover = (
+            self._endpoint_id is not None
+            and self._hold_action == HOLD_RAMP
+            and self._target.startswith("cover.")
+        )
+        if self._ramp_cover:
+            self._mode = MODE_COVER
         self._multi = len(self._targets) > 1
         self._mode_target_valid = (
             bool(self._targets)
@@ -1354,6 +1367,9 @@ class LightBinding:
 
     @callback
     def _start_ramp(self) -> None:
+        if self._ramp_cover:
+            self._start_cover_ramp()
+            return
         if (
             self._ramp_active
             or not self._target
@@ -1373,6 +1389,42 @@ class LightBinding:
             )
         self._ramp_watchdog_unsub = async_call_later(
             self.hass, _RAMP_WATCHDOG_SECONDS, self._ramp_watchdog
+        )
+
+    @callback
+    def _start_cover_ramp(self) -> None:
+        """Move the cover while the button is held; ``_stop_ramp`` stops it."""
+        state = self._target_state()
+        if (
+            self._ramp_active
+            or state is None
+            # Without a stop, a release could not end the movement.
+            or not state.attributes.get(ATTR_SUPPORTED_FEATURES, 0)
+            & CoverEntityFeature.STOP
+        ):
+            self._report_activity("skipped", reason="ramp_unavailable")
+            return
+        if self._ramp_direction == RAMP_DIRECTION_ALTERNATE:
+            # At an end only one way is left, whatever the last hold did.
+            position = state.attributes.get("current_position")
+            if position in (0, 100):
+                self._ramp_up = position == 0
+        verb = "open" if self._ramp_up else "close"
+        if not self._call_entity(
+            "cover",
+            f"{verb}_cover",
+            self._target,
+            result={
+                "kind": "entity_action",
+                "action": result_label(self._target, verb),
+                "target": self._target,
+            },
+        ):
+            return
+        self._ramp_active = True
+        self._ramp_action = self._active_action
+        self._ramp_watchdog_unsub = async_call_later(
+            self.hass, _COVER_WATCHDOG_SECONDS, self._ramp_watchdog
         )
 
     @callback
@@ -1397,7 +1449,7 @@ class LightBinding:
     def _ramp_watchdog(self, _now) -> None:
         _LOGGER.warning(
             "Stopping hold-to-ramp after %s seconds without a release event",
-            _RAMP_WATCHDOG_SECONDS,
+            _COVER_WATCHDOG_SECONDS if self._ramp_cover else _RAMP_WATCHDOG_SECONDS,
         )
         self._ramp_watchdog_unsub = None
         self._stop_ramp(change_direction=False)
@@ -1419,8 +1471,20 @@ class LightBinding:
             self._ramp_watchdog_unsub = None
         if change_direction and self._ramp_direction == RAMP_DIRECTION_ALTERNATE:
             self._ramp_up = not self._ramp_up
+        moving = self._ramp_active and self._ramp_cover
         self._ramp_active = False
         self._ramp_action = None
+        if moving:
+            self._call_entity(
+                "cover",
+                "stop_cover",
+                self._target,
+                result={
+                    "kind": "entity_action",
+                    "action": result_label(self._target, "stop"),
+                    "target": self._target,
+                },
+            )
 
     def _accelerate(self, notches: int, direction: str | None = None) -> int:
         return self._accelerator.accelerate(notches, direction)
