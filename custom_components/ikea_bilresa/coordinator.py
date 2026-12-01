@@ -90,6 +90,8 @@ class BilresaCoordinator:
         self._event_counts: Counter[str] = Counter()
         self._ignored_counts: Counter[str] = Counter()
         self._recent_events: deque[dict[str, Any]] = deque(maxlen=20)
+        # Per node, the identities of the events seen last, to drop repeats.
+        self._seen_events: dict[Any, deque[tuple[Any, ...]]] = {}
         self._actions_dispatched = 0
         self._actions_suppressed = 0
         self._connection_count = 0
@@ -294,6 +296,9 @@ class BilresaCoordinator:
         elif event_type == "server_shutdown":
             self._set_connected(False)
         elif event_type == "node_event" and isinstance(data, dict):
+            if self._is_repeated_event(data):
+                self._ignored_counts["repeated_event"] += 1
+                return
             self._last_event_at = datetime.now(UTC)
             self._recent_events.append(
                 {
@@ -306,6 +311,32 @@ class BilresaCoordinator:
             self._handle_node_event(data)
         else:
             self._ignored_counts["unsupported_event"] += 1
+
+    @callback
+    def _is_repeated_event(self, data: dict) -> bool:
+        """Whether this very event was delivered before.
+
+        Matter numbers a node's events, so one delivered again (after a
+        resubscription, say) must not press a button or turn a wheel twice. The
+        timestamp is part of the identity: a node that starts numbering anew
+        sends new events, not repeats. An event without both cannot be told
+        apart and is let through.
+        """
+        number, stamp = data.get("event_number"), data.get("timestamp")
+        if not isinstance(number, int) or not stamp:
+            return False
+        identity = (
+            data.get("endpoint_id"),
+            data.get("cluster_id"),
+            data.get("event_id"),
+            number,
+            stamp,
+        )
+        seen = self._seen_events.setdefault(data.get("node_id"), deque(maxlen=64))
+        if identity in seen:
+            return True
+        seen.append(identity)
+        return False
 
     @callback
     def _handle_attribute_updated(self, data: Any) -> None:
@@ -471,6 +502,7 @@ class BilresaCoordinator:
         node_id = data if isinstance(data, int) else (data or {}).get("node_id")
         if node_id in self.wheels:
             wheel = self.wheels.pop(node_id)
+            self._seen_events.pop(node_id, None)
             if self._device_links is not None:
                 self._device_links.forget(node_id)
             _LOGGER.info("BILRESA wheel removed: node %s '%s'", node_id, wheel.name)
