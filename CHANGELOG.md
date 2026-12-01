@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 ## [Unreleased]
 
 ### Added
+- **A hold can change something else than turning does.** A wheel channel can
+  turn the colour temperature and dim the same light while held; a button can
+  ramp colour temperature or colour. (Issue #89.)
+- **The speed of a hold ramp is adjustable:** the time between steps (0.2 to
+  2 s) and the notches per step (1 to 10). Without the settings a hold ramps as
+  before. (Issue #88.)
 - **Hold a dual button to move a cover, let go to stop it.** The hold action
   *Ramp or move the target while held* now takes a cover as well as a light:
   up, down or alternating, with an alternating hold leaving a fully open or

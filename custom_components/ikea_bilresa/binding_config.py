@@ -42,6 +42,9 @@ from .const import (
     CONF_MODE,
     CONF_NODE_ID,
     CONF_RAMP_DIRECTION,
+    CONF_RAMP_INTERVAL,
+    CONF_RAMP_MODE,
+    CONF_RAMP_NOTCHES,
     CONF_SCENES,
     CONF_STEP,
     CONF_STEP_CURVE,
@@ -91,6 +94,9 @@ BINDING_OPTIONAL_FIELDS = (
     CONF_DOUBLE_SEQUENCE,
     CONF_TRIPLE_SEQUENCE,
     CONF_HOLD_SEQUENCE,
+    CONF_RAMP_INTERVAL,
+    CONF_RAMP_MODE,
+    CONF_RAMP_NOTCHES,
 )
 
 # Each gesture that can run an action sequence, with the field that says what it
@@ -130,6 +136,9 @@ BINDING_EDIT_FIELDS = (
     CONF_DOUBLE_SEQUENCE,
     CONF_TRIPLE_SEQUENCE,
     CONF_HOLD_SEQUENCE,
+    CONF_RAMP_INTERVAL,
+    CONF_RAMP_MODE,
+    CONF_RAMP_NOTCHES,
 )
 
 BUTTON_BINDING_EDIT_FIELDS = (
@@ -145,6 +154,9 @@ BUTTON_BINDING_EDIT_FIELDS = (
     CONF_CLICK_SEQUENCE,
     CONF_DOUBLE_SEQUENCE,
     CONF_HOLD_SEQUENCE,
+    CONF_RAMP_INTERVAL,
+    CONF_RAMP_MODE,
+    CONF_RAMP_NOTCHES,
 )
 
 _ENTITY_ID = vol.Match(r"^[a-z0-9_]+\.[a-z0-9_]+$")
@@ -228,6 +240,13 @@ _WHEEL_SCHEMA = vol.Schema(
             HOLD_ACTIONS
         ),
         vol.Optional(CONF_SCENES): vol.All([_ENTITY_ID], vol.Length(max=50)),
+        vol.Optional(CONF_RAMP_INTERVAL): BINDING_NUMBERS[
+            CONF_RAMP_INTERVAL
+        ].validator(),
+        vol.Optional(CONF_RAMP_NOTCHES): vol.All(
+            BINDING_NUMBERS[CONF_RAMP_NOTCHES].validator(), vol.Coerce(int)
+        ),
+        vol.Optional(CONF_RAMP_MODE): vol.In(MODES),
     },
     extra=vol.PREVENT_EXTRA,
 )
@@ -260,6 +279,13 @@ _BUTTON_SCHEMA = vol.Schema(
         vol.Required(CONF_RAMP_DIRECTION, default=DEFAULT_RAMP_DIRECTION): vol.In(
             RAMP_DIRECTIONS
         ),
+        vol.Optional(CONF_RAMP_INTERVAL): BINDING_NUMBERS[
+            CONF_RAMP_INTERVAL
+        ].validator(),
+        vol.Optional(CONF_RAMP_NOTCHES): vol.All(
+            BINDING_NUMBERS[CONF_RAMP_NOTCHES].validator(), vol.Coerce(int)
+        ),
+        vol.Optional(CONF_RAMP_MODE): vol.In(MODES),
     },
     extra=vol.PREVENT_EXTRA,
 )
@@ -396,6 +422,19 @@ def binding_errors(data: dict[str, Any]) -> dict[str, str]:
             errors[CONF_TARGET] = "mode_target_mismatch"
         if data[CONF_MIN_BRIGHTNESS] >= data[CONF_MAX_BRIGHTNESS]:
             errors[CONF_MAX_BRIGHTNESS] = "maximum_must_exceed_minimum"
+    ramp_mode = data.get(CONF_RAMP_MODE)
+    if ramp_mode and data.get(CONF_HOLD_ACTION) == HOLD_RAMP:
+        # A button ramps its hold target, a wheel what it rotates. A cover held
+        # on a button is moved, not ramped, so the mode does not apply to it.
+        ramped = binding_targets(
+            data.get(CONF_HOLD_TARGET) if is_button else data[CONF_TARGET]
+        )
+        if is_button and all(t.startswith("cover.") for t in ramped):
+            pass
+        elif len(ramped) > 1 and ramp_mode not in MULTI_TARGET_MODES:
+            errors[CONF_RAMP_MODE] = "multiple_targets_require_light_mode"
+        elif not all(mode_supports_target(ramp_mode, t) for t in ramped):
+            errors[CONF_RAMP_MODE] = "ramp_mode_target_mismatch"
     multi_press = bool(
         data.get(CONF_DOUBLE_TARGET)
         or data.get(CONF_TRIPLE_TARGET)

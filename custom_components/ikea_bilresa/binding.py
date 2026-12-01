@@ -86,6 +86,9 @@ from .const import (
     CONF_MODE,
     CONF_NODE_ID,
     CONF_RAMP_DIRECTION,
+    CONF_RAMP_INTERVAL,
+    CONF_RAMP_MODE,
+    CONF_RAMP_NOTCHES,
     CONF_SCENES,
     CONF_STEP,
     CONF_STEP_CURVE,
@@ -103,6 +106,8 @@ from .const import (
     DEFAULT_MIN_BRIGHTNESS,
     DEFAULT_MODE,
     DEFAULT_RAMP_DIRECTION,
+    DEFAULT_RAMP_INTERVAL,
+    DEFAULT_RAMP_NOTCHES,
     DEFAULT_STEP,
     DEFAULT_STEP_CURVE,
     DEFAULT_TARGET_ACTION,
@@ -236,8 +241,6 @@ _SHORT_RELEASE = SWITCH_EVENT_NAMES[EVT_SHORT_RELEASE]
 _MIN_COMMAND_INTERVAL = 0.18
 
 # Hold-to-ramp: how often and by how much to step while the button is held.
-_RAMP_INTERVAL = timedelta(seconds=0.2)
-_RAMP_NOTCHES = 1
 # A lost Matter LongRelease event must never leave a target changing forever.
 _RAMP_WATCHDOG_SECONDS = 30
 # A shutter or an awning can travel for well over half a minute.
@@ -360,14 +363,17 @@ class LightBinding:
             and self._hold_action == HOLD_RAMP
             and self._target.startswith("cover.")
         )
+        # What a hold changes. A wheel switches to it for the length of the hold;
+        # a button has no rotation, so it is simply its mode.
+        ramp_mode = data.get(CONF_RAMP_MODE) if self._hold_action == HOLD_RAMP else None
+        if self._endpoint_id is not None and ramp_mode:
+            self._mode = ramp_mode
         if self._ramp_cover:
             self._mode = MODE_COVER
+        self._rotation_mode = self._mode
+        self._ramp_mode = ramp_mode or self._mode
         self._multi = len(self._targets) > 1
-        self._mode_target_valid = (
-            bool(self._targets)
-            and (not self._multi or self._mode in MULTI_TARGET_MODES)
-            and all(mode_supports_target(self._mode, t) for t in self._targets)
-        )
+        self._mode_target_valid = self._mode_fits_targets()
         if not self._mode_target_valid and (
             self._channel is not None
             or (self._endpoint_id is not None and self._hold_action == HOLD_RAMP)
@@ -429,6 +435,10 @@ class LightBinding:
         self._scene_index = 0
         self._ramp_direction = data.get(CONF_RAMP_DIRECTION, DEFAULT_RAMP_DIRECTION)
         self._ramp_up = self._ramp_direction != RAMP_DIRECTION_DOWN
+        self._ramp_interval = timedelta(
+            seconds=float(data.get(CONF_RAMP_INTERVAL, DEFAULT_RAMP_INTERVAL))
+        )
+        self._ramp_notches = int(data.get(CONF_RAMP_NOTCHES, DEFAULT_RAMP_NOTCHES))
         self._ramp_active = False
         self._ramp_unsub: Callable[[], None] | None = None
         self._ramp_watchdog_unsub: Callable[[], None] | None = None
@@ -1370,25 +1380,44 @@ class LightBinding:
         if self._ramp_cover:
             self._start_cover_ramp()
             return
-        if (
-            self._ramp_active
-            or not self._target
-            or not self._mode_target_valid
-            or self._target_state() is None
-        ):
+        if self._ramp_active or not self._target or self._target_state() is None:
+            self._report_activity("skipped", reason="ramp_unavailable")
+            return
+        self._use_mode(self._ramp_mode)
+        if not self._mode_target_valid:
+            self._use_mode(self._rotation_mode)
             self._report_activity("skipped", reason="ramp_unavailable")
             return
         self._ramp_active = True
         self._ramp_action = self._active_action
-        changed = self._rotate_by(_RAMP_NOTCHES, self._ramp_up)
+        changed = self._rotate_by(self._ramp_notches, self._ramp_up)
         if not self._ramp_active:
             return
         if changed:
             self._ramp_unsub = async_track_time_interval(
-                self.hass, self._ramp_tick, _RAMP_INTERVAL
+                self.hass, self._ramp_tick, self._ramp_interval
             )
         self._ramp_watchdog_unsub = async_call_later(
             self.hass, _RAMP_WATCHDOG_SECONDS, self._ramp_watchdog
+        )
+
+    @callback
+    def _use_mode(self, mode: str) -> None:
+        """Switch what a step changes, between the rotation and the hold ramp."""
+        if mode == self._mode:
+            return
+        # A tracked brightness says nothing about a colour temperature.
+        self._forget_target("ramp_mode")
+        self._commanded.clear()
+        self._last_reported.clear()
+        self._mode = mode
+        self._mode_target_valid = self._mode_fits_targets()
+
+    def _mode_fits_targets(self) -> bool:
+        return (
+            bool(self._targets)
+            and (not self._multi or self._mode in MULTI_TARGET_MODES)
+            and all(mode_supports_target(self._mode, t) for t in self._targets)
         )
 
     @callback
@@ -1432,7 +1461,7 @@ class LightBinding:
         previous_action = self._active_action
         self._active_action = self._ramp_action
         try:
-            if not self._rotate_by(_RAMP_NOTCHES, self._ramp_up):
+            if not self._rotate_by(self._ramp_notches, self._ramp_up):
                 self._pause_ramp_at_limit()
         finally:
             self._active_action = previous_action
@@ -1474,6 +1503,7 @@ class LightBinding:
         moving = self._ramp_active and self._ramp_cover
         self._ramp_active = False
         self._ramp_action = None
+        self._use_mode(self._rotation_mode)
         if moving:
             self._call_entity(
                 "cover",

@@ -60,6 +60,9 @@
             "hold_target_action": "Akce podržení na jeho cíli (prázdné: přepnout, u skriptu nebo scény spustit)",
             "hold_action": "Akce při podržení tlačítka",
             "ramp_direction": "Směr plynulé změny při podržení",
+            "ramp_mode": "Plynulá změna: co mění (prázdné: totéž co otáčení, u tlačítka jas)",
+            "ramp_interval": "Plynulá změna: prodleva mezi kroky (prázdné: 0,2 s)",
+            "ramp_notches": "Plynulá změna: cvaknutí na krok (prázdné: 1)",
             "scenes": "Scény střídané jednoduchým stiskem (volitelné, nahradí jeho akci)",
             "step_curve": "Rozložení kroků"
           },
@@ -102,6 +105,9 @@
             "hold_target_action": "Akce podržení na jeho cíli (prázdné: přepnout, u skriptu nebo scény spustit)",
             "hold_action": "Akce při podržení tlačítka",
             "ramp_direction": "Směr plynulé změny při podržení",
+            "ramp_mode": "Plynulá změna: co mění (prázdné: totéž co otáčení, u tlačítka jas)",
+            "ramp_interval": "Plynulá změna: prodleva mezi kroky (prázdné: 0,2 s)",
+            "ramp_notches": "Plynulá změna: cvaknutí na krok (prázdné: 1)",
             "scenes": "Scény střídané jednoduchým stiskem (volitelné, nahradí jeho akci)",
             "step_curve": "Rozložení kroků"
           },
@@ -121,6 +127,7 @@
         "target_required": "Vyberte cíl této akce, nebo nastavte Nedělat nic.",
         "scene_cannot_turn_off": "Scénu lze jen spustit, ne vypnout. Pro toto gesto zvolte Přepnout nebo Zapnout.",
         "ramp_requires_light": "Plynulá změna při podržení vyžaduje jako cíl světlo nebo žaluzie.",
+        "ramp_mode_target_mismatch": "U cíle podržení to měnit nelze.",
         "action_not_supported": "Tento cíl to neumí. Zvolte některou z nabízených akcí.",
         "actions_required": "Akce ke spuštění nastavte nejdřív v panelu BILRESA, nebo zvolte jinou akci.",
         "scenes_replace_short_press": "Procházení scén nahrazuje krátký stisk, takže nemůže spouštět akce. Vypněte procházení scén, nebo zvolte jinou akci."

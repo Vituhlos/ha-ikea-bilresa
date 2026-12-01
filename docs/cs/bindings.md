@@ -236,6 +236,18 @@ podržení/uvolnění. Nejsou tam pole pro otáčení, scény ani trojitý stisk
 může směr jasu střídat nebo ho držet pevně nahoru/dolů, takže dvě tlačítka mohou
 pro jedno světlo vytvořit softwarový pár ve stylu DIRIGERA.
 
+### Co podržení mění a jak rychle
+
+U akce podržení **Při podržení plynule měnit nebo posouvat cíl** (světlo) jsou
+tři volitelná nastavení; bez nich se podržení chová jako dřív.
+
+- **Co podržení mění.** Kolečko plynule mění to, co otáčí, pokud nevyberete
+  jinak: otáčením lze nastavovat teplotu bílé a podržením stmívat stejné světlo.
+  Tlačítko stmívá, pokud nevyberete teplotu bílé nebo barvu.
+- **Prodleva mezi kroky** (0,2 až 2 s, výchozí 0,2) a **cvaknutí na krok**
+  (1 až 10, výchozí 1) určují rychlost. Více cvaknutí na krok je rychlejší,
+  delší prodleva pomalejší.
+
 ### Žaluzie, rolety a další cover entity
 
 Dvoutlačítko ovládá cover dvěma způsoby, u každého gesta zvlášť:

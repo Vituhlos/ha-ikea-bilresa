@@ -60,6 +60,9 @@
             "hold_target_action": "Hold action on its target (empty: toggle, or run a script or a scene)",
             "hold_action": "Button hold action",
             "ramp_direction": "Hold-ramp direction",
+            "ramp_mode": "Hold-ramp: what it changes (empty: as turning, brightness on a button)",
+            "ramp_interval": "Hold-ramp: time between steps (empty: 0.2 s)",
+            "ramp_notches": "Hold-ramp: notches per step (empty: 1)",
             "scenes": "Scenes cycled by single press (optional, overrides its action)",
             "step_curve": "Step placement"
           },
@@ -102,6 +105,9 @@
             "hold_target_action": "Hold action on its target (empty: toggle, or run a script or a scene)",
             "hold_action": "Button hold action",
             "ramp_direction": "Hold-ramp direction",
+            "ramp_mode": "Hold-ramp: what it changes (empty: as turning, brightness on a button)",
+            "ramp_interval": "Hold-ramp: time between steps (empty: 0.2 s)",
+            "ramp_notches": "Hold-ramp: notches per step (empty: 1)",
             "scenes": "Scenes cycled by single press (optional, overrides its action)",
             "step_curve": "Step placement"
           },
@@ -121,6 +127,7 @@
         "target_required": "Choose a target for this action, or set the action to Do nothing.",
         "scene_cannot_turn_off": "A scene can only be run, not turned off. Choose Toggle or Turn on for that gesture.",
         "ramp_requires_light": "Hold-to-ramp requires a light or a cover target.",
+        "ramp_mode_target_mismatch": "The target of the hold cannot change that.",
         "action_not_supported": "This target cannot do that. Choose one of the actions listed for it.",
         "actions_required": "Set the actions to run in the BILRESA panel first, or choose another action.",
         "scenes_replace_short_press": "Cycling scenes replaces the short press, so it cannot run actions. Turn scene cycling off or choose another action."

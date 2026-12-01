@@ -240,6 +240,18 @@ hold/release. There are no rotary, scene or triple-press fields. A hold ramp can
 alternate direction or stay fixed to brighten/dim, so two buttons can form a
 software DIRIGERA-style pair for one light.
 
+### What a hold changes and how fast
+
+With the hold action **Ramp or move the target while held** (a light), three
+settings are optional; left alone, a hold behaves as before.
+
+- **What the hold changes.** A wheel ramps what it turns unless you choose
+  something else: the dial can set the colour temperature while a hold dims the
+  same light. A button dims unless you choose colour temperature or colour.
+- **Time between steps** (0.2 to 2 s, default 0.2) and **notches per step**
+  (1 to 10, default 1) set the speed. More notches per step is faster, a longer
+  time is slower.
+
 ### Blinds, shutters and other covers
 
 A dual button runs a cover in either of two ways, per gesture:

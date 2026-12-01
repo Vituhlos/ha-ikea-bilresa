@@ -53,6 +53,9 @@ from .const import (
     CONF_MODE,
     CONF_NODE_ID,
     CONF_RAMP_DIRECTION,
+    CONF_RAMP_INTERVAL,
+    CONF_RAMP_MODE,
+    CONF_RAMP_NOTCHES,
     CONF_SCENES,
     CONF_STEP,
     CONF_STEP_CURVE,
@@ -96,6 +99,7 @@ from .device_link import resolve_matter_device
 from .gesture_verbs import default_verb
 from .matter_ws import MatterWSIncompatible, validate_server_info
 from .model import BilresaWheel
+from .panel_schema import BINDING_NUMBERS
 from .presentation import generated_binding_title, generated_button_binding_title
 
 
@@ -789,6 +793,34 @@ class BindingSubentryFlowHandler(ConfigSubentryFlow):
                 )
             ),
         }
+        # What a hold changes and how fast; left empty, it ramps as it used to.
+        fields[
+            vol.Optional(
+                CONF_RAMP_MODE,
+                description={"suggested_value": defaults.get(CONF_RAMP_MODE)},
+            )
+        ] = selector.SelectSelector(
+            selector.SelectSelectorConfig(
+                options=MODES,
+                mode=selector.SelectSelectorMode.DROPDOWN,
+                translation_key="mode",
+            )
+        )
+        for field in (CONF_RAMP_INTERVAL, CONF_RAMP_NOTCHES):
+            number = BINDING_NUMBERS[field]
+            fields[
+                vol.Optional(
+                    field, description={"suggested_value": defaults.get(field)}
+                )
+            ] = selector.NumberSelector(
+                selector.NumberSelectorConfig(
+                    min=number.min,
+                    max=number.max,
+                    step=number.step,
+                    mode=selector.NumberSelectorMode.BOX,
+                    **({"unit_of_measurement": number.unit} if number.unit else {}),
+                )
+            )
         if wheel:
             fields[
                 vol.Optional(

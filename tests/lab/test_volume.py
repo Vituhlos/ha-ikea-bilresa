@@ -16,8 +16,6 @@ from __future__ import annotations
 
 from typing import Any
 
-import pytest
-
 from .catalog import covers
 from .fake_matter import E2490_ENDPOINTS, Wire, e2490_node
 from .known_issues import MISSING_FEATURE_MAX_VOLUME
@@ -134,5 +132,3 @@ def test_a_fast_scroll_cannot_overshoot_the_limit(lab) -> None:
 
     assert _levels(lab) == [0.4]
     assert lab.registry.target(SPEAKER).value() == 0.4
-
-

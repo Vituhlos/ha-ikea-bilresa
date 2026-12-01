@@ -68,6 +68,8 @@ const FALLBACK_SCHEMA = {
     max_brightness: { min: 1, max: 100, step: 1, unit: "%" },
     max_volume: { min: 0, max: 100, step: 1, unit: "%" },
     transition: { min: 0, max: 5, step: 0.1, unit: "s" },
+    ramp_interval: { min: 0.2, max: 2, step: 0.1, unit: "s" },
+    ramp_notches: { min: 1, max: 10, step: 1, unit: null },
   },
   settings_numbers: {
     step: { min: 1, max: 25, step: 1, unit: null },
@@ -3469,13 +3471,14 @@ class IkeaBilresaPanel extends HTMLElement {
     return { wrap, control };
   }
 
-  _numberField(name, label, { help } = {}) {
+  _numberField(name, label, { help, fallback } = {}) {
     const { wrap, control } = this._numberControl({
       id: this._fieldId(name),
       label,
       help,
       range: this._numberRange("binding_numbers", name),
-      value: this._editorData[name],
+      // A setting nobody changed is not stored; the field still shows it.
+      value: this._editorData[name] ?? fallback,
       onChange: (next) => {
         this._editorData[name] = next;
         this._editorChanged(name);
@@ -4142,6 +4145,55 @@ class IkeaBilresaPanel extends HTMLElement {
         ),
       );
     }
+    if (holdAction === "ramp") this._rampFields(hold, isButton);
+  }
+
+  // What a hold changes and how fast. A cover held on a button is moved by the
+  // cover itself, so none of this applies to it.
+  _rampFields(hold, isButton) {
+    const chosen = isButton ? this._editorData.hold_target : this._editorData.target;
+    const targets = [chosen || []].flat();
+    if (isButton && domainOf(targets[0]) === "cover") return;
+    const schema = this._schema();
+    const multi = schema.multi_target_modes || [];
+    const modes = Object.entries(schema.mode_domains).filter(
+      ([mode, domains]) =>
+        // A button with nothing chosen yet is going to dim a light.
+        (targets.length
+          ? targets.every((target) => domains.includes(domainOf(target)))
+          : domains.includes("light")) &&
+        (targets.length < 2 || multi.includes(mode)),
+    );
+    const same = isButton ? "ramp_mode_default_button" : "ramp_mode_same";
+    hold.appendChild(
+      this._selectField(
+        "ramp_mode",
+        this._t("field_ramp_mode"),
+        [
+          { value: "same", label: this._t(same) },
+          ...modes.map(([mode]) => ({ value: mode, label: this._t(`mode_${mode}`) })),
+        ],
+        {
+          wide: true,
+          value: this._editorData.ramp_mode || "same",
+          onChoose: (next) => {
+            this._editorData.ramp_mode = next === "same" ? undefined : next;
+          },
+        },
+      ),
+    );
+    hold.appendChild(
+      this._numberField("ramp_interval", this._t("field_ramp_interval"), {
+        help: this._t("field_ramp_interval_help"),
+        fallback: 0.2,
+      }),
+    );
+    hold.appendChild(
+      this._numberField("ramp_notches", this._t("field_ramp_notches"), {
+        help: this._t("field_ramp_notches_help"),
+        fallback: 1,
+      }),
+    );
   }
 
   _channelDetail(wheel, channel) {

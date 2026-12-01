@@ -30,6 +30,9 @@ GAPS: dict[str, str] = {
     "conf:channel_external": (
         "OUT OF SCOPE: a note the panel shows, no runtime behaviour; tests/"
     ),
+    "conf:ramp_interval": "OUT OF SCOPE: unit tested in tests/test_binding.py",
+    "conf:ramp_notches": "OUT OF SCOPE: unit tested in tests/test_binding.py",
+    "conf:ramp_mode": "OUT OF SCOPE: unit tested in tests/test_binding.py",
     "conf:acceleration": (
         "LAB-01d: the v2 generator varies it, but no test asserts its effect"
         " (the effect oracles skip accelerated runs)"

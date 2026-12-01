@@ -5,9 +5,9 @@ from __future__ import annotations
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
-from custom_components.ikea_bilresa.binding_config import binding_revision
 import pytest
 
+from custom_components.ikea_bilresa.binding_config import binding_revision
 from custom_components.ikea_bilresa.channel_controls import DEFAULT_SETTINGS
 from custom_components.ikea_bilresa.const import (
     CONF_ACCELERATION,

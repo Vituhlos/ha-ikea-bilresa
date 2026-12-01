@@ -10,6 +10,8 @@ from custom_components.ikea_bilresa.const import (
     CONF_MAX_BRIGHTNESS,
     CONF_MAX_VOLUME,
     CONF_MIN_BRIGHTNESS,
+    CONF_RAMP_INTERVAL,
+    CONF_RAMP_NOTCHES,
     CONF_STEP,
     CONF_TRANSITION,
     MODES,
@@ -29,6 +31,8 @@ def test_every_numeric_binding_field_is_described() -> None:
         CONF_MAX_BRIGHTNESS,
         CONF_MAX_VOLUME,
         CONF_TRANSITION,
+        CONF_RAMP_INTERVAL,
+        CONF_RAMP_NOTCHES,
     }
 
 

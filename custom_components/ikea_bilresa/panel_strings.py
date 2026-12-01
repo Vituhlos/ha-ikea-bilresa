@@ -252,6 +252,15 @@ STRINGS: dict[str, dict[str, str]] = {
         "hold_toggle": "Act on the hold target",
         "hold_ramp": "Ramp or move the target while held",
         "hold_none": "No action",
+        "field_ramp_mode": "What the hold changes",
+        "ramp_mode_same": "The same as turning",
+        "ramp_mode_default_button": "Brightness",
+        "field_ramp_interval": "Time between steps",
+        "field_ramp_interval_help": "A shorter time changes faster.",
+        "field_ramp_notches": "Notches per step",
+        "field_ramp_notches_help": (
+            "Each step is this many notches of the change per notch."
+        ),
         "ramp_direction_alternate": "Alternate up and down",
         "ramp_direction_up": "Always up (brighten or open)",
         "ramp_direction_down": "Always down (dim or close)",
@@ -304,6 +313,7 @@ STRINGS: dict[str, dict[str, str]] = {
         "validation_ramp_requires_light": (
             "Ramping needs a light or a cover as the hold target."
         ),
+        "validation_ramp_mode_target_mismatch": ("The target cannot change that."),
         "validation_scene_cannot_turn_off": (
             "A scene can only be run, not turned off. "
             "Choose Toggle target or Turn target on."
@@ -763,7 +773,8 @@ STRINGS: dict[str, dict[str, str]] = {
         "click_step_up": "Zvýšit",
         "click_step_down": "Snížit",
         "cover_open_warning": (
-            "Tímto tlačítkem se otevřou garážová vrata nebo brána, i když se nikdo nedívá."
+            "Tímto tlačítkem se otevřou garážová vrata nebo brána,"
+            " i když se nikdo nedívá."
         ),
         "script_run_help": (
             "Spustí skript a předá mu, které gesto ho spustilo, v proměnných "
@@ -777,6 +788,15 @@ STRINGS: dict[str, dict[str, str]] = {
         "hold_toggle": "Provést akci na cíli podržení",
         "hold_ramp": "Při podržení plynule měnit nebo posouvat cíl",
         "hold_none": "Bez akce",
+        "field_ramp_mode": "Co podržení mění",
+        "ramp_mode_same": "Totéž co otáčení",
+        "ramp_mode_default_button": "Jas",
+        "field_ramp_interval": "Prodleva mezi kroky",
+        "field_ramp_interval_help": "Kratší prodleva mění rychleji.",
+        "field_ramp_notches": "Cvaknutí na krok",
+        "field_ramp_notches_help": (
+            "Každý krok odpovídá tolika cvaknutím změny na jedno cvaknutí."
+        ),
         "ramp_direction_alternate": "Střídat směr nahoru a dolů",
         "ramp_direction_up": "Vždy nahoru (zesílit nebo otevřít)",
         "ramp_direction_down": "Vždy dolů (zeslabit nebo zavřít)",
@@ -828,6 +848,7 @@ STRINGS: dict[str, dict[str, str]] = {
         "validation_ramp_requires_light": (
             "Pro plynulou změnu musí být cílem podržení světlo nebo žaluzie."
         ),
+        "validation_ramp_mode_target_mismatch": ("U tohoto cíle to měnit nelze."),
         "validation_scene_cannot_turn_off": (
             "Scénu lze jen spustit, ne vypnout. Zvolte Přepnout cíl nebo Zapnout cíl."
         ),

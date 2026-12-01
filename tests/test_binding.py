@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from datetime import timedelta
 import logging
 from types import SimpleNamespace
 from typing import Any
@@ -12,7 +13,6 @@ import pytest
 
 from custom_components.ikea_bilresa.binding import (
     _ACTIVE_SCROLL_TIMEOUT,
-    _RAMP_NOTCHES,
     _SCROLL_AUTHORITY_GRACE,
     _SMOOTHING_FULL_BATCH,
     LightBinding,
@@ -39,11 +39,15 @@ from custom_components.ikea_bilresa.const import (
     CONF_MODE,
     CONF_NODE_ID,
     CONF_RAMP_DIRECTION,
+    CONF_RAMP_INTERVAL,
+    CONF_RAMP_MODE,
+    CONF_RAMP_NOTCHES,
     CONF_STEP,
     CONF_STEP_CURVE,
     CONF_TARGET,
     CONF_TRANSITION,
     CONF_TRIPLE_TARGET,
+    DEFAULT_RAMP_NOTCHES,
     DIRECTION_DOWN,
     DIRECTION_UP,
     HOLD_NONE,
@@ -339,9 +343,7 @@ def test_a_cover_without_stop_is_not_moved_by_a_hold(monkeypatch) -> None:
     assert _cover_calls(binding) == []
 
 
-@pytest.mark.parametrize(
-    "interrupt", ["watchdog", "connection_change", "another_hold"]
-)
+@pytest.mark.parametrize("interrupt", ["watchdog", "connection_change", "another_hold"])
 def test_a_moving_cover_is_stopped_without_a_release(monkeypatch, interrupt) -> None:
     binding, _, _ = _cover_button(monkeypatch, RAMP_DIRECTION_UP)
     binding._handle_dispatched_action(_button_action(101, 1, ACTION_HOLD))
@@ -354,6 +356,93 @@ def test_a_moving_cover_is_stopped_without_a_release(monkeypatch, interrupt) -> 
         binding._handle_dispatched_action(_button_action(101, 1, ACTION_HOLD))
 
     assert _cover_calls(binding)[:2] == ["open_cover", "stop_cover"]
+
+
+def test_a_hold_ramps_at_the_configured_speed(monkeypatch) -> None:
+    binding, _, _ = _binding(
+        monkeypatch, **{CONF_RAMP_NOTCHES: 4, CONF_RAMP_INTERVAL: 0.5}
+    )
+    scheduled = Mock()
+    monkeypatch.setattr(
+        "custom_components.ikea_bilresa.binding.async_track_time_interval", scheduled
+    )
+
+    binding._handle_action(_action(ACTION_HOLD))
+    binding._ramp_tick(None)
+
+    assert scheduled.call_args.args[2] == timedelta(seconds=0.5)
+    assert [call.args for call in binding._rotate_by.call_args_list] == [(4, True)] * 2
+
+
+def test_without_the_settings_a_hold_ramps_as_before(monkeypatch) -> None:
+    binding, _, _ = _binding(monkeypatch)
+
+    assert binding._ramp_interval == timedelta(seconds=0.2)
+    assert binding._ramp_notches == 1
+    assert binding._ramp_mode == binding._mode == MODE_BRIGHTNESS
+
+
+def test_a_wheel_hold_changes_its_own_property_and_hands_back(monkeypatch) -> None:
+    """The dial turns the colour temperature, a hold dims the same light (#89)."""
+    binding, _, _ = _binding(
+        monkeypatch,
+        **{CONF_MODE: MODE_COLOR_TEMP, CONF_RAMP_MODE: MODE_BRIGHTNESS},
+    )
+    seen: list[str] = []
+    binding._rotate_by = Mock(side_effect=lambda *_: seen.append(binding._mode) or True)
+    binding._tracked = 3000.0
+
+    binding._handle_action(_action(ACTION_HOLD))
+    assert binding._tracked is None, "a colour temperature is not a brightness"
+    binding._ramp_tick(None)
+    binding._tracked = 120.0
+    binding._handle_action(_action(ACTION_RELEASE))
+
+    assert seen == [MODE_BRIGHTNESS, MODE_BRIGHTNESS]
+    assert binding._mode == MODE_COLOR_TEMP
+    assert binding._tracked is None
+    assert binding._mode_target_valid
+
+
+@pytest.mark.parametrize(
+    "interrupt", [ACTION_ROTATE, ACTION_PRESS, "watchdog", "connection"]
+)
+def test_every_end_of_a_hold_restores_the_rotation_mode(monkeypatch, interrupt) -> None:
+    binding, _, _ = _binding(
+        monkeypatch,
+        **{CONF_MODE: MODE_COLOR_TEMP, CONF_RAMP_MODE: MODE_BRIGHTNESS},
+    )
+    binding._rotate = Mock()
+    binding._single_press = Mock()
+    binding._handle_action(_action(ACTION_HOLD))
+    assert binding._mode == MODE_BRIGHTNESS
+
+    if interrupt == "watchdog":
+        binding._ramp_watchdog(None)
+    elif interrupt == "connection":
+        binding._handle_connection_change()
+    else:
+        binding._handle_action(_action(interrupt, presses=1))
+
+    assert binding._mode == MODE_COLOR_TEMP
+    assert not binding._ramp_active
+
+
+def test_a_button_hold_takes_the_configured_property(monkeypatch) -> None:
+    binding, _, _ = _button_binding(
+        monkeypatch,
+        node_id=101,
+        endpoint_id=1,
+        target="light.shared",
+        **{
+            CONF_HOLD_ACTION: HOLD_RAMP,
+            CONF_HOLD_TARGET: "light.shared",
+            CONF_RAMP_MODE: MODE_COLOR_TEMP,
+        },
+    )
+
+    assert binding._mode == binding._ramp_mode == MODE_COLOR_TEMP
+    assert binding._mode_target_valid
 
 
 def test_release_stops_ramp_and_changes_next_direction(monkeypatch) -> None:
@@ -1187,7 +1276,7 @@ def test_hold_to_ramp_steps_are_never_smoothed(monkeypatch) -> None:
 
     binding._start_ramp()
 
-    assert _RAMP_NOTCHES == 1
+    assert DEFAULT_RAMP_NOTCHES == 1
     assert _dispatched_transition(binding) == 0.0
 
 

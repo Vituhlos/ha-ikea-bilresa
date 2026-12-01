@@ -195,6 +195,11 @@ CONF_DOUBLE_SEQUENCE = "double_press_sequence"
 CONF_TRIPLE_SEQUENCE = "triple_press_sequence"
 CONF_HOLD_SEQUENCE = "hold_sequence"
 CONF_RAMP_DIRECTION = "ramp_direction"
+# How a hold ramps: the time between steps, the notches each step is worth, and
+# what it changes (absent: the same as the rotation mode).
+CONF_RAMP_INTERVAL = "ramp_interval"
+CONF_RAMP_NOTCHES = "ramp_notches"
+CONF_RAMP_MODE = "ramp_mode"
 CONF_SCENES = "scenes"
 
 # Flow-only convenience fields used when creating a binding.
@@ -234,6 +239,8 @@ RAMP_DIRECTIONS = [
     RAMP_DIRECTION_DOWN,
 ]
 DEFAULT_RAMP_DIRECTION = RAMP_DIRECTION_ALTERNATE
+DEFAULT_RAMP_INTERVAL = 0.2
+DEFAULT_RAMP_NOTCHES = 1
 
 # Where a notch lands on the brightness range. `linear` is the historic
 # behaviour and stays the default: turning it on by default would break every
