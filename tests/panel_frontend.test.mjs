@@ -1234,6 +1234,27 @@ test("an unbound channel marked as handled elsewhere asks for no binding", () =>
   }
 });
 
+test("a button hold on a cover warns when it cannot stop or opens a gate", () => {
+  const panel = newPanel();
+  panel._t = (key) => key;
+  panel._hass = {
+    states: {
+      "cover.blind": { attributes: { supported_features: 15 } },
+      "cover.gate": { attributes: { supported_features: 15, device_class: "gate" } },
+      "cover.garage": { attributes: { supported_features: 3, device_class: "garage" } },
+    },
+  };
+  const help = (hold_target, ramp_direction = "up") => {
+    panel._editorData = { hold_target, ramp_direction };
+    return panel._coverHoldHelp();
+  };
+  assert.equal(help("cover.blind"), undefined);
+  assert.equal(help("light.desk"), undefined);
+  assert.equal(help("cover.gate"), "cover_open_warning");
+  assert.equal(help("cover.gate", "down"), undefined);
+  assert.equal(help("cover.garage"), "cover_cannot_stop");
+});
+
 test("the editor replaces the ledger instead of sitting under it", async () => {
   const { readFileSync } = await import("node:fs");
   const source = readFileSync(

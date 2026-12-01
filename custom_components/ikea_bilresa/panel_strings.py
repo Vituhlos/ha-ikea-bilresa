@@ -237,6 +237,9 @@ STRINGS: dict[str, dict[str, str]] = {
         "click_last_option": "Last option",
         "click_step_up": "Increase",
         "click_step_down": "Decrease",
+        "cover_cannot_stop": (
+            "This cover cannot stop, so holding the button does not move it."
+        ),
         "cover_open_warning": (
             "This button opens a garage door or a gate, with nobody watching."
         ),
@@ -772,6 +775,9 @@ STRINGS: dict[str, dict[str, str]] = {
         "click_last_option": "Poslední možnost",
         "click_step_up": "Zvýšit",
         "click_step_down": "Snížit",
+        "cover_cannot_stop": (
+            "Tento cover neumí zastavit, takže ho podržení neposune."
+        ),
         "cover_open_warning": (
             "Tímto tlačítkem se otevřou garážová vrata nebo brána,"
             " i když se nikdo nedívá."

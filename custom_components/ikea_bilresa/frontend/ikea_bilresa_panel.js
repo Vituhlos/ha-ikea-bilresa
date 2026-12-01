@@ -1723,6 +1723,8 @@ const targetKind = (entityId) => {
 // Garage doors, gates and doors open when the button is pressed, with nobody
 // watching; the panel says so beside the choice.
 const OPENING_COVERS = ["garage", "gate", "door"];
+// CoverEntityFeature.STOP
+const COVER_STOP = 8;
 
 // A scene has no toggle and no off: both read as "run".
 const actionFor = (kind, action) =>
@@ -4136,16 +4138,28 @@ class IkeaBilresaPanel extends HTMLElement {
           })),
           {
             wide: true,
-            // Holding a button must not open a garage or a gate unnoticed.
-            help:
-              this._editorData.ramp_direction === "down"
-                ? undefined
-                : this._actionHelp(this._editorData.hold_target, "open"),
+            help: this._coverHoldHelp(),
           },
         ),
       );
     }
     if (holdAction === "ramp") this._rampFields(hold, isButton);
+  }
+
+  // What holding a button on a cover needs said before it is saved: a cover
+  // that cannot stop is not moved at all, and a hold must not open a garage or
+  // a gate unnoticed.
+  _coverHoldHelp() {
+    const target = this._editorData.hold_target;
+    if (domainOf(target) !== "cover") return undefined;
+    const features =
+      this._hass?.states?.[target]?.attributes?.supported_features;
+    if (features !== undefined && !(features & COVER_STOP)) {
+      return this._t("cover_cannot_stop");
+    }
+    return this._editorData.ramp_direction === "down"
+      ? undefined
+      : this._actionHelp(target, "open");
   }
 
   // What a hold changes and how fast. A cover held on a button is moved by the
@@ -4437,7 +4451,9 @@ class IkeaBilresaPanel extends HTMLElement {
       // A switch shows its own new state; text beside it only shifted the
       // header. The dial keeps its confirmation.
       this._settingsMessage =
-        scope === "channels" ? null : this._t("settings_saved");
+        scope === "channels" || scope === "external"
+          ? null
+          : this._t("settings_saved");
     } catch (err) {
       this._settingsMessage = this._t("settings_error_generic");
     } finally {
