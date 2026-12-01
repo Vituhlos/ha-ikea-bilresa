@@ -1234,6 +1234,34 @@ test("an unbound channel marked as handled elsewhere asks for no binding", () =>
   }
 });
 
+test("a label the theme leaves unreadable is rewritten in black or white", () => {
+  const previous = { style: globalThis.getComputedStyle, document: globalThis.document };
+  const chosen = (fill, label) => {
+    const set = {};
+    const panel = newPanel();
+    panel.style = {
+      removeProperty: () => undefined,
+      setProperty: (name, value) => { set[name] = value; },
+    };
+    panel.shadowRoot = { appendChild: () => undefined };
+    globalThis.getComputedStyle = () => ({ color: fill, backgroundColor: label });
+    panel._readableLabel();
+    return set["--_on-accent-auto"];
+  };
+  try {
+    globalThis.document = { createElement: () => ({ style: {}, remove: () => undefined }) };
+    const white = "rgb(255, 255, 255)";
+    assert.equal(chosen("rgba(255, 255, 255, 0.96)", "rgba(255, 255, 255, 0.96)"), "#000");
+    assert.equal(chosen("rgb(20, 20, 20)", "rgb(30, 30, 30)"), "#fff");
+    // Home Assistant's own pair is readable and is left alone.
+    assert.equal(chosen("rgb(68, 115, 158)", white), undefined);
+    assert.equal(chosen("color(srgb 1 1 1)", white), undefined);
+  } finally {
+    globalThis.getComputedStyle = previous.style;
+    globalThis.document = previous.document;
+  }
+});
+
 test("a button hold on a cover warns when it cannot stop or opens a gate", () => {
   const panel = newPanel();
   panel._t = (key) => key;

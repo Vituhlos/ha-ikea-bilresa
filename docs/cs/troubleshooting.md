@@ -39,8 +39,9 @@ logger:
 - **Tlačítko v panelu nemá v mém tématu čitelný popisek** — panel vyplňuje
   hlavní tlačítka akcentní barvou, tedy `state-icon-color` tématu, a píše na ně
   barvou `text-primary-color`. Téma, které obě nastaví na stejnou barvu (některá
-  světlá na tmavém to dělají), udělá popisek stejně světlý jako výplň. Nastavte
-  v tématu vlastní proměnné panelu, které nic jiného v Home Assistantu nemění:
+  světlá na tmavém to dělají), by udělalo popisek stejně světlý jako výplň; panel
+  pak píše černě nebo bíle. Chcete-li barvy zvolit sami, nastavte v tématu vlastní
+  proměnné panelu, které nic jiného v Home Assistantu nemění:
 
   ```yaml
   # ve vašem tématu

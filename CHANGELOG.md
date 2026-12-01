@@ -42,6 +42,9 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
   wheel, with warm white on double-press and off on hold.
 
 ### Fixed
+- **Primary buttons stay readable in themes that give the accent and its text one
+  colour:** the panel writes on them in black or white instead. A theme's own
+  `bilresa-on-accent` still wins. (Issue #22.)
 - **A Matter event delivered twice acts once.** An event that arrives again with
   the same number and timestamp is ignored. (Issue #92.)
 - **No false "cannot connect to Matter Server" repair after a reload.** Reloading

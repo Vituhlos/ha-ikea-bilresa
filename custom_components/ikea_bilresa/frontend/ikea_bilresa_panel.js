@@ -245,8 +245,13 @@ const STYLES = `
        of its fill, and cannot change either variable without recolouring the
        rest of Home Assistant, so the panel has two of its own. */
     --_accent: var(--bilresa-accent, var(--state-icon-color, #44739e));
-    /* The label on a control filled with the accent. */
-    --_on-accent: var(--bilresa-on-accent, var(--text-primary-color, #fff));
+    /* The label on a control filled with the accent. Where the theme's pair
+       would be unreadable, the panel picks black or white itself (see
+       _readableLabel); the panel's own variable still wins. */
+    --_on-accent: var(
+      --bilresa-on-accent,
+      var(--_on-accent-auto, var(--text-primary-color, #fff))
+    );
 
     /* A theme may inset the whole panel (padding on the element that hosts
        it). Measured in _fitFrame, so the header sticks where it already sits
@@ -1806,6 +1811,29 @@ const gestureGlyph = (gesture) => {
 const targetState = (item) =>
   item?.target_state || (item?.target_missing ? "missing" : "ok");
 
+// Relative luminance (WCAG) of a computed "rgb()" or "rgba()" colour.
+const luminance = (color) => {
+  const channels = /^rgba?\(([\d.]+)[, ]+([\d.]+)[, ]+([\d.]+)/.exec(color);
+  if (!channels) return null;
+  const [r, g, b] = channels.slice(1, 4).map((value) => {
+    const c = Number(value) / 255;
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+
+// The black or white to write on `fill` when `label` cannot be read on it
+// (below 3:1, the bar for large text and controls); null leaves the theme's.
+const readableLabel = (fill, label) => {
+  const back = luminance(fill);
+  const front = luminance(label);
+  if (back === null || front === null) return null;
+  const ratio = (Math.max(back, front) + 0.05) / (Math.min(back, front) + 0.05);
+  if (ratio >= 3) return null;
+  // Where black and white contrast equally with the fill is 0.179.
+  return back > 0.179 ? "#000" : "#fff";
+};
+
 const el = (tag, cls, text) => {
   const node = document.createElement(tag);
   if (cls) node.className = cls;
@@ -1870,7 +1898,12 @@ class IkeaBilresaPanel extends HTMLElement {
 
   set hass(hass) {
     const previous = this._lang();
+    const themed = this._hass?.themes;
     this._hass = hass;
+    // A theme chosen while the panel is open changes its colours in place.
+    if (this._started && hass?.themes !== themed) {
+      globalThis.requestAnimationFrame?.(() => this._readableLabel());
+    }
     if (this._started && this._lang() !== previous) {
       // The user switched language in their profile: labels change at once, and
       // the snapshot (whose labels the server builds) is fetched again.
@@ -5475,7 +5508,23 @@ class IkeaBilresaPanel extends HTMLElement {
     const main = el("main");
     main.appendChild(this._body());
     this.shadowRoot.replaceChildren(style, this._header(), main);
+    this._readableLabel();
     if (focused) this.shadowRoot.getElementById(focused)?.focus({ preventScroll: true });
+  }
+
+  // A theme may give the accent and the text on it one colour (issue #22). The
+  // colours are only known once computed, so they are read from a probe.
+  _readableLabel() {
+    if (typeof getComputedStyle !== "function") return;
+    this.style.removeProperty("--_on-accent-auto");
+    const probe = document.createElement("span");
+    probe.style.color = "var(--_accent)";
+    probe.style.backgroundColor = "var(--_on-accent)";
+    this.shadowRoot.appendChild(probe);
+    const computed = getComputedStyle(probe);
+    const auto = readableLabel(computed.color, computed.backgroundColor);
+    probe.remove();
+    if (auto) this.style.setProperty("--_on-accent-auto", auto);
   }
 }
 

@@ -38,9 +38,10 @@ logger:
 - **A button in the panel has no readable label in my theme** — the panel fills
   its primary buttons with the accent colour, which is the theme's
   `state-icon-color`, and writes on them in the theme's `text-primary-color`.
-  A theme that sets both to one colour (some light-on-dark themes do) makes the
-  label as bright as its fill. Set the panel's own variables in the theme, which
-  change nothing else in Home Assistant:
+  A theme that sets both to one colour (some light-on-dark themes do) would make
+  the label as bright as its fill; the panel then writes in black or white
+  instead. To choose the colours yourself, set the panel's own variables in the
+  theme, which change nothing else in Home Assistant:
 
   ```yaml
   # in your theme
