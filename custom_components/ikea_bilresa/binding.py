@@ -437,6 +437,7 @@ class LightBinding:
         self._closed = False
         self._scenes: list[str] = list(data.get(CONF_SCENES) or [])
         self._scene_index = 0
+        self._ramp_watchdog_seconds: float = _RAMP_WATCHDOG_SECONDS
         self._ramp_direction = data.get(CONF_RAMP_DIRECTION, DEFAULT_RAMP_DIRECTION)
         self._ramp_up = self._ramp_direction != RAMP_DIRECTION_DOWN
         self._ramp_interval = timedelta(
@@ -1426,9 +1427,16 @@ class LightBinding:
             self._ramp_unsub = async_track_time_interval(
                 self.hass, self._ramp_tick, self._ramp_interval
             )
+        self._ramp_watchdog_seconds = self._value_watchdog_seconds()
         self._ramp_watchdog_unsub = async_call_later(
-            self.hass, _RAMP_WATCHDOG_SECONDS, self._ramp_watchdog
+            self.hass, self._ramp_watchdog_seconds, self._ramp_watchdog
         )
+
+    def _value_watchdog_seconds(self) -> float:
+        """Long enough for a slow ramp to cross the whole range, within limits."""
+        steps = math.ceil(100 / max(self._step * self._ramp_notches, 1))
+        crossing = steps * self._ramp_interval.total_seconds()
+        return min(_COVER_WATCHDOG_SECONDS, max(_RAMP_WATCHDOG_SECONDS, crossing))
 
     @callback
     def _use_mode(self, mode: str) -> None:
@@ -1463,11 +1471,15 @@ class LightBinding:
         if state is None or not self._cover_can_stop():
             self._report_activity("skipped", reason="ramp_unavailable")
             return
-        if self._ramp_direction == RAMP_DIRECTION_ALTERNATE:
-            # At an end only one way is left, whatever the last hold did.
-            position = state.attributes.get("current_position")
-            if position in (0, 100):
-                self._ramp_up = position == 0
+        position = state.attributes.get("current_position")
+        # At an end only one way is left, whatever the last hold did.
+        if self._ramp_direction == RAMP_DIRECTION_ALTERNATE and position in (0, 100):
+            self._ramp_up = position == 0
+        if position == (100 if self._ramp_up else 0):
+            # Nothing to move, and some motors treat a stop at rest as a
+            # command of its own: send neither.
+            self._report_activity("skipped", reason="ramp_unavailable")
+            return
         verb = "open" if self._ramp_up else "close"
         if not self._call_entity(
             "cover",
@@ -1482,8 +1494,9 @@ class LightBinding:
             return
         self._ramp_active = True
         self._ramp_action = self._active_action
+        self._ramp_watchdog_seconds = _COVER_WATCHDOG_SECONDS
         self._ramp_watchdog_unsub = async_call_later(
-            self.hass, _COVER_WATCHDOG_SECONDS, self._ramp_watchdog
+            self.hass, self._ramp_watchdog_seconds, self._ramp_watchdog
         )
 
     @callback
@@ -1508,7 +1521,7 @@ class LightBinding:
     def _ramp_watchdog(self, _now) -> None:
         _LOGGER.warning(
             "Stopping hold-to-ramp after %s seconds without a release event",
-            _COVER_WATCHDOG_SECONDS if self._ramp_cover else _RAMP_WATCHDOG_SECONDS,
+            round(self._ramp_watchdog_seconds),
         )
         self._ramp_watchdog_unsub = None
         self._stop_ramp(change_direction=False)

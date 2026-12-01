@@ -268,7 +268,8 @@ settings are optional; left alone, a hold behaves as before.
   same light. A button dims unless you choose colour temperature or colour.
 - **Time between steps** (0.2 to 2 s, default 0.2) and **notches per step**
   (1 to 10, default 1) set the speed. More notches per step is faster, a longer
-  time is slower.
+  time is slower. A hold without a release (a lost event) stops after 30 s, or
+  after the time a very slow setting needs to cross the range, at most 2 min.
 
 ### Blinds, shutters and other covers
 

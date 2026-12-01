@@ -4233,6 +4233,11 @@ class IkeaBilresaPanel extends HTMLElement {
           : domains.includes("light")) &&
         (targets.length < 2 || multi.includes(mode)),
     );
+    // A choice the new target cannot follow would only be refused on saving.
+    const chosenMode = this._editorData.ramp_mode;
+    if (chosenMode && !modes.some(([mode]) => mode === chosenMode)) {
+      this._editorData.ramp_mode = undefined;
+    }
     const same = isButton ? "ramp_mode_default_button" : "ramp_mode_same";
     hold.appendChild(
       this._selectField(
@@ -4269,7 +4274,8 @@ class IkeaBilresaPanel extends HTMLElement {
     const isButton = wheel.variant === "dual_button";
     const number = this._controlNumber(wheel, channel);
     const configured = this._isConfigured(channel);
-    const external = !isButton &&
+    // The note only means something while the channel has no binding.
+    const external = !isButton && !configured &&
       wheel.settings?.channel_external?.[String(number)] === true;
     const missingTarget =
       targetState(channel) === "missing" ||

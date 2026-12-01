@@ -25,7 +25,12 @@ from dataclasses import asdict, dataclass, field
 from hashlib import sha256
 from typing import Any
 
-from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN
+from homeassistant.components.cover import CoverEntityFeature
+from homeassistant.const import (
+    ATTR_SUPPORTED_FEATURES,
+    STATE_UNAVAILABLE,
+    STATE_UNKNOWN,
+)
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import device_registry as dr
@@ -51,6 +56,7 @@ from .const import (
     CONF_MODE,
     CONF_NODE_ID,
     CONF_RAMP_DIRECTION,
+    CONF_RAMP_MODE,
     CONF_SCENES,
     CONF_TARGET,
     CONF_TRIPLE_ACTION,
@@ -489,6 +495,16 @@ def _gesture_summary(
     )
 
 
+def _cover_can_stop(hass: HomeAssistant, target: str | list[str] | None) -> bool:
+    """Whether a wheel hold moves this target and stops it, as the binding does."""
+    if not isinstance(target, str) or not target.startswith("cover."):
+        return False
+    state = hass.states.get(target)
+    return state is not None and bool(
+        state.attributes.get(ATTR_SUPPORTED_FEATURES, 0) & CoverEntityFeature.STOP
+    )
+
+
 def _wheel_gesture_summaries(
     hass: HomeAssistant, data: dict[str, Any], language: str | None
 ) -> list[GestureSummary]:
@@ -575,9 +591,14 @@ def _wheel_gesture_summaries(
     )
 
     if hold_action == HOLD_RAMP:
-        summaries.append(
-            _gesture_summary(hass, language, "hold", "action_ramp", target)
-        )
+        ramp_mode = str(data.get(CONF_RAMP_MODE) or mode)
+        hold_key = "action_ramp"
+        if ramp_mode == MODE_COVER and _cover_can_stop(hass, target):
+            hold_key = "action_cover_ramp_alternate"
+        elif ramp_mode != mode:
+            # Name what the hold changes when it is not what turning changes.
+            hold_key = _QUANTITY_KEYS.get(ramp_mode, hold_key)
+        summaries.append(_gesture_summary(hass, language, "hold", hold_key, target))
         summaries.append(
             _gesture_summary(hass, language, "release", "action_stop_ramp", target)
         )

@@ -1202,6 +1202,14 @@ test("an unbound channel marked as handled elsewhere asks for no binding", () =>
     checked.listeners.change();
     assert.deepEqual(panel._settingsDraft.channel_external, { 1: false });
 
+    // A binding added elsewhere must stay editable and not read as external.
+    panel._controlTargetText = () => "light.desk";
+    wheel.settings.channel_external = { 1: true };
+    const bound = panel._channelDetail(wheel, { channel: 1, configured: true, profile: "p" });
+    assert.ok(button(bound), "a bound channel keeps its edit button");
+    assert.equal(find(bound, (n) => n.textContent === "channel_external"), undefined);
+    wheel.settings.channel_external = { 1: true };
+
     const overview = panel._overviewControl(wheel, channel);
     assert.equal(overview.children[1].children[0].textContent, "channel_external");
     assert.equal(overview.children[1].children[1].textContent, "");
@@ -1281,6 +1289,26 @@ test("a button hold on a cover warns when it cannot stop or opens a gate", () =>
   assert.equal(help("cover.gate"), "cover_open_warning");
   assert.equal(help("cover.gate", "down"), undefined);
   assert.equal(help("cover.garage"), "cover_cannot_stop");
+});
+
+test("a hold drops a choice the new target cannot follow", () => {
+  const panel = newPanel();
+  panel._t = (key) => key;
+  panel._selectField = () => ({});
+  panel._numberField = () => ({});
+  panel._schema = () => ({
+    mode_domains: { brightness: ["light"], color_temp: ["light"], volume: ["media_player"] },
+    multi_target_modes: ["brightness"],
+  });
+  const hold = { appendChild() {} };
+  const chosen = (target, ramp_mode) => {
+    panel._editorData = { target, ramp_mode };
+    panel._rampFields(hold, false);
+    return panel._editorData.ramp_mode;
+  };
+
+  assert.equal(chosen("light.desk", "color_temp"), "color_temp");
+  assert.equal(chosen("media_player.den", "color_temp"), undefined);
 });
 
 test("the editor replaces the ledger instead of sitting under it", async () => {

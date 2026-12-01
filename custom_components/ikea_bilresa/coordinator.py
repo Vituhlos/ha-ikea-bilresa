@@ -332,7 +332,7 @@ class BilresaCoordinator:
             number,
             stamp,
         )
-        seen = self._seen_events.setdefault(data.get("node_id"), deque(maxlen=64))
+        seen = self._seen_events.setdefault(data.get("node_id"), deque(maxlen=512))
         if identity in seen:
             return True
         seen.append(identity)

@@ -336,6 +336,43 @@ def test_an_alternating_hold_turns_around_or_leaves_an_end(
     assert _cover_calls(binding)[::2] == expected
 
 
+@pytest.mark.parametrize(
+    ("direction", "position"), [(RAMP_DIRECTION_UP, 100), (RAMP_DIRECTION_DOWN, 0)]
+)
+def test_a_cover_already_at_its_end_gets_neither_move_nor_stop(
+    monkeypatch, direction, position
+) -> None:
+    binding, _, _ = _cover_button(monkeypatch, direction, position=position)
+
+    binding._handle_dispatched_action(_button_action(101, 1, ACTION_HOLD))
+    binding._handle_dispatched_action(_button_action(101, 1, ACTION_RELEASE))
+
+    assert _cover_calls(binding) == []
+
+
+@pytest.mark.parametrize(
+    ("settings", "seconds"),
+    [
+        ({}, 30),
+        # 34 steps of 3 % at 2 s each
+        ({CONF_RAMP_INTERVAL: 2.0}, 68),
+        ({CONF_RAMP_INTERVAL: 2.0, CONF_STEP: 1}, 120),
+    ],
+)
+def test_the_watchdog_leaves_a_slow_ramp_time_to_cross_the_range(
+    monkeypatch, settings, seconds
+) -> None:
+    binding, _, _ = _binding(monkeypatch, **settings)
+    later = Mock()
+    monkeypatch.setattr(
+        "custom_components.ikea_bilresa.binding.async_call_later", later
+    )
+
+    binding._handle_action(_action(ACTION_HOLD))
+
+    assert later.call_args.args[1] == seconds
+
+
 def test_a_cover_without_stop_is_not_moved_by_a_hold(monkeypatch) -> None:
     binding, _, _ = _cover_button(monkeypatch, RAMP_DIRECTION_UP, features=3)
 

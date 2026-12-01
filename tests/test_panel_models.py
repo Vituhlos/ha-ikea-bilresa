@@ -7,6 +7,8 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
+import pytest
+
 from custom_components.ikea_bilresa.channel_controls import (
     DEFAULT_SETTINGS,
 )
@@ -24,6 +26,7 @@ from custom_components.ikea_bilresa.const import (
     CONF_MODE,
     CONF_NODE_ID,
     CONF_RAMP_DIRECTION,
+    CONF_RAMP_MODE,
     CONF_SCENES,
     CONF_TARGET,
     CONF_TRIPLE_ACTION,
@@ -43,6 +46,7 @@ from custom_components.ikea_bilresa.model import (
 )
 from custom_components.ikea_bilresa.panel_models import (
     CONTRACT_VERSION,
+    _wheel_gesture_summaries,
     async_overview_snapshot,
     wheel_key,
 )
@@ -311,6 +315,42 @@ def test_dual_button_bindings_are_independent_and_hide_endpoints(monkeypatch) ->
         "release",
     }
     assert buttons[1]["actions"][2]["action_label"] == "Dim"
+
+
+@pytest.mark.parametrize(
+    ("data", "expected"),
+    [
+        ({}, "Ramp target"),
+        ({CONF_RAMP_MODE: "color_temp"}, "White temperature"),
+        (
+            {"target": "cover.blind", "mode": "cover_position"},
+            "Open or close while held",
+        ),
+        ({"target": "cover.fixed", "mode": "cover_position"}, "Ramp target"),
+    ],
+)
+def test_a_wheel_ledger_says_what_its_hold_changes(monkeypatch, data, expected) -> None:
+    _patch(monkeypatch)
+    hass = _hass(
+        {
+            "cover.blind": SimpleNamespace(
+                state="open", attributes={"supported_features": 15}
+            ),
+            "cover.fixed": SimpleNamespace(
+                state="open", attributes={"supported_features": 3}
+            ),
+        }
+    )
+    stored = {
+        "target": "light.desk",
+        "mode": "brightness",
+        CONF_HOLD_ACTION: "ramp",
+        **data,
+    }
+
+    rows = _wheel_gesture_summaries(hass, stored, "en")
+
+    assert next(r for r in rows if r.gesture == "hold").action_label == expected
 
 
 def test_multiple_dual_buttons_keep_their_bindings_separate(monkeypatch) -> None:

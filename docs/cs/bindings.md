@@ -261,6 +261,8 @@ tři volitelná nastavení; bez nich se podržení chová jako dřív.
 - **Co podržení mění.** Kolečko plynule mění to, co otáčí, pokud nevyberete
   jinak: otáčením lze nastavovat teplotu bílé a podržením stmívat stejné světlo.
   Tlačítko stmívá, pokud nevyberete teplotu bílé nebo barvu.
+- Podržení bez uvolnění (ztracená událost) se zastaví po 30 s, u velmi pomalého
+  nastavení po době potřebné k přejetí rozsahu, nejdéle po 2 minutách.
 - **Prodleva mezi kroky** (0,2 až 2 s, výchozí 0,2) a **cvaknutí na krok**
   (1 až 10, výchozí 1) určují rychlost. Více cvaknutí na krok je rychlejší,
   delší prodleva pomalejší.

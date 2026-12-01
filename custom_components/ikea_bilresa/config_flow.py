@@ -827,7 +827,7 @@ class BindingSubentryFlowHandler(ConfigSubentryFlow):
             selector.SelectSelectorConfig(
                 options=MODES,
                 mode=selector.SelectSelectorMode.DROPDOWN,
-                translation_key="mode",
+                translation_key="scroll_mode",
             )
         )
         for field in (CONF_RAMP_INTERVAL, CONF_RAMP_NOTCHES):
