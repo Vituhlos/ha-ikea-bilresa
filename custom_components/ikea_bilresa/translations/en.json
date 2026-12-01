@@ -288,6 +288,38 @@
   },
   "entity": {
     "event": {
+      "button_press": {
+        "name": "Button {button} press",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "single_press": "Single press",
+              "multi_press": "Multiple presses",
+              "long_press_start": "Long press started",
+              "long_press_end": "Long press ended"
+            }
+          },
+          "press_count": {
+            "name": "Press count"
+          }
+        }
+      },
+      "channel_press": {
+        "name": "Channel {channel} press",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "single_press": "Single press",
+              "multi_press": "Multiple presses",
+              "long_press_start": "Long press started",
+              "long_press_end": "Long press ended"
+            }
+          },
+          "press_count": {
+            "name": "Press count"
+          }
+        }
+      },
       "channel": {
         "name": "Channel {channel}",
         "state_attributes": {

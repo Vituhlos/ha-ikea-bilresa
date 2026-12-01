@@ -31,6 +31,10 @@ ATTR_BASIC_PRODUCT_NAME = 3
 # buttons report 3. An endpoint never emits a completion above this value.
 ATTR_SWITCH_CURRENT_POSITION = 0  # 0x0000  Switch.CurrentPosition
 ATTR_SWITCH_MULTI_PRESS_MAX = 2  # 0x0002  Switch.MultiPressMax
+ATTR_FEATURE_MAP = 0xFFFC  # the cluster's global FeatureMap
+# Switch features: the button reports a long press, and counts multiple presses.
+SWITCH_FEATURE_LONG_PRESS = 0x08
+SWITCH_FEATURE_MULTI_PRESS = 0x10
 
 IKEA_VENDOR_ID = 4476  # 0x117C
 BILRESA_PRODUCT_MATCH = "bilresa"

@@ -68,6 +68,8 @@ class WheelAction:
     observed_duration_ms: int | None = None
     action_id: str = field(default_factory=lambda: uuid4().hex)
     source: str = "matter"
+    # False for a press whose completion carried no count and is assumed single.
+    counted: bool = True
 
 
 class GestureEngine:
@@ -199,7 +201,9 @@ class GestureEngine:
                 and presses > switch.multi_press_max
             ):
                 return None
-            return WheelAction(**base, type=ACTION_PRESS, presses=presses)
+            return WheelAction(
+                **base, type=ACTION_PRESS, presses=presses, counted=count is not None
+            )
         if event_type == _LONG_PRESS:
             return WheelAction(
                 **base,

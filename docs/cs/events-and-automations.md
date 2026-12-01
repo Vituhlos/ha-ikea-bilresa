@@ -19,6 +19,29 @@ jako hlavní spouštěč automatizace. Entity používají nativní button event
 class Home Assistantu; kompatibilní doménová událost navíc obsahuje registry
 `device_id`, pokud je dostupné.
 
+## Nativní automatizace tlačítek (Home Assistant 2026.12)
+
+Od Home Assistantu 2026.12 má každé fyzické tlačítko druhou event entitu:
+*Stisk tlačítka N* u dvoutlačítka a *Stisk kanálu N* u prostředního tlačítka
+kolečka. V automatizaci ji vyberte a použijte vlastní spouštěče Home Assistantu:
+
+| Spouštěč nebo podmínka | Kdy |
+|---|---|
+| **Stisknutí tlačítka** | po dokončeném stisku; u dvojitého nebo trojitého nastavte počet stisků |
+| **Podržení tlačítka** | když podržení začne; s intervalem se během držení opakuje, nejdéle 30 sekund |
+| **Konec podržení** | po puštění drženého tlačítka |
+| **Tlačítko je drženo** (podmínka) | mezi tím, nejdéle 30 sekund |
+
+Otáčení se na těchto entitách neobjevuje, takže otočení kolečkem podržení
+neukončí. Ztracené puštění se nedomýšlí: Home Assistant podržení po 30 sekundách
+ukončí sám. Nová entita hlásí stisky tak, jak je ovladač vyhodnotí, jednoduchý
+stisk tedy přijde až po okně pro dvojitý.
+
+Pro jedno gesto použijte **buď** nativní automatizaci, **nebo** propojení; jinak
+se provedou obě. Výběr spouštěče nabízí i dřívější entity kanálů a tlačítek a
+entity integrace Matter, ty ale nativní spouštěče nevyvolají: vyberte entitu,
+jejíž název začíná *Stisk*.
+
 ## Entity číselníku a tlačítka
 
 Kromě event entit má každý kanál kolečka ještě dvě, nezávislé na jakémkoli

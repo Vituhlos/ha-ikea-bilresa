@@ -288,6 +288,38 @@
   },
   "entity": {
     "event": {
+      "button_press": {
+        "name": "Stisk tlačítka {button}",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "single_press": "Jeden stisk",
+              "multi_press": "Více stisků",
+              "long_press_start": "Podržení začalo",
+              "long_press_end": "Podržení skončilo"
+            }
+          },
+          "press_count": {
+            "name": "Počet stisků"
+          }
+        }
+      },
+      "channel_press": {
+        "name": "Stisk kanálu {channel}",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "single_press": "Jeden stisk",
+              "multi_press": "Více stisků",
+              "long_press_start": "Podržení začalo",
+              "long_press_end": "Podržení skončilo"
+            }
+          },
+          "press_count": {
+            "name": "Počet stisků"
+          }
+        }
+      },
       "channel": {
         "name": "Kanál {channel}",
         "state_attributes": {

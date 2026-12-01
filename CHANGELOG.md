@@ -8,6 +8,13 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 ## [Unreleased]
 
 ### Added
+- **Native button automations of Home Assistant 2026.12** for every physical
+  button of both remotes: *button pressed* (with the number of presses),
+  *held* with repeats, *hold ended* and the *is being held* condition. Each
+  button gets a second event entity, *Button N press* or *Channel N press*,
+  that reports only the standard events; the existing entities, event types,
+  triggers and bindings are unchanged. Older versions of Home Assistant do not
+  get the new entities. (Issue #92.)
 - **A hold can change something else than turning does.** A wheel channel can
   turn the colour temperature and dim the same light while held; a button can
   ramp colour temperature or colour. (Issue #89.)
@@ -35,6 +42,8 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
   wheel, with warm white on double-press and off on hold.
 
 ### Fixed
+- **A Matter event delivered twice acts once.** An event that arrives again with
+  the same number and timestamp is ignored. (Issue #92.)
 - **No false "cannot connect to Matter Server" repair after a reload.** Reloading
   the integration while the Matter connection was healthy raised that repair 60
   seconds later, because the instance being unloaded still started its

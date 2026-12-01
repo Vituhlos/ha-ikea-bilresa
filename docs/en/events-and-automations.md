@@ -19,6 +19,29 @@ what happened. Use it as the primary automation trigger. These entities use
 Home Assistant's button event device class; the compatibility domain event also
 includes registry `device_id` when available.
 
+## Native button automations (Home Assistant 2026.12)
+
+From Home Assistant 2026.12 every physical button has a second event entity,
+*Button N press* on the dual button and *Channel N press* for a wheel's centre
+button. In an automation pick one and use Home Assistant's own triggers:
+
+| Trigger or condition | Fires |
+|---|---|
+| **Button pressed** | on a completed press; set the number of presses for a double or triple press |
+| **Button held** | when a hold starts; with an interval it repeats while the button is held, for at most 30 seconds |
+| **Button hold ended** | when a held button is released |
+| **Button is being held** (condition) | between those two, at most 30 seconds |
+
+Rotation does not appear on these entities, so turning the wheel does not end a
+hold. A release that gets lost is not invented: Home Assistant ends the hold
+after 30 seconds. The new entity reports presses as the remote concludes them,
+so a single press arrives after the double-press window.
+
+Use **either** a native automation **or** a binding for one gesture; both would
+act. The channel and button entities described above also appear in the trigger
+pickers, as do the ones of the core Matter integration, but they do not fire the
+native button triggers: pick the entity whose name ends in *press*.
+
 ## Dial and button entities
 
 Besides the event entities, every wheel channel has two more, independent of any
