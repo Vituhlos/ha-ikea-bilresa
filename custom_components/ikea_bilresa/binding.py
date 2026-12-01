@@ -129,6 +129,7 @@ from .const import (
     MODE_COLOR,
     MODE_COLOR_TEMP,
     MODE_COVER,
+    MODE_COVER_TILT,
     MODE_FAN,
     MODE_NUMBER,
     MODE_TEMPERATURE,
@@ -994,6 +995,8 @@ class LightBinding:
             return _as_float(attributes.get("volume_level"))
         if self._mode == MODE_COVER:
             return _as_float(attributes.get("current_position"))
+        if self._mode == MODE_COVER_TILT:
+            return _as_float(attributes.get("current_tilt_position"))
         if self._mode == MODE_TEMPERATURE:
             return _as_float(attributes.get("temperature"))
         if self._mode == MODE_FAN:
@@ -1382,7 +1385,7 @@ class LightBinding:
             return self._rotate_color(notches, up)
         if self._mode == MODE_VOLUME:
             return self._rotate_volume(notches, up)
-        if self._mode == MODE_COVER:
+        if self._mode in (MODE_COVER, MODE_COVER_TILT):
             return self._rotate_cover(notches, up)
         if self._mode == MODE_TEMPERATURE:
             return self._rotate_temperature(notches, up)
@@ -1817,16 +1820,26 @@ class LightBinding:
         state = self._target_state()
         if state is None:
             return False
-        tracked = self._resync(_as_float(state.attributes.get("current_position")), 50)
+        tilt = self._mode == MODE_COVER_TILT
+        if tilt and not (
+            state.attributes.get(ATTR_SUPPORTED_FEATURES, 0)
+            & CoverEntityFeature.SET_TILT_POSITION
+        ):
+            self._report_activity("skipped", reason="mode_target_mismatch")
+            return False
+        attribute = "current_tilt_position" if tilt else "current_position"
+        tracked = self._resync(_as_float(state.attributes.get(attribute)), 50)
         target = min(
             100, max(0, round(tracked + self._delta(self._step, 100, notches, up)))
         )
         self._set_target(target, 100)
-        result = self._value_result("cover_position", round(tracked), target, "%")
+        result = self._value_result(
+            "cover_tilt" if tilt else "cover_position", round(tracked), target, "%"
+        )
         return self._call_value_if_changed(
             "cover",
-            "set_cover_position",
-            {"position": target},
+            "set_cover_tilt_position" if tilt else "set_cover_position",
+            {"tilt_position" if tilt else "position": target},
             before=round(tracked),
             after=target,
             result=result,

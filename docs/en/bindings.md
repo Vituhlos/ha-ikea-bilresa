@@ -79,6 +79,13 @@ you set stays. To return to automatic control, turn the switch on again, for
 example with a press set to *Turn on* with that switch as its target. Moving a
 cover by holding a button does not touch the switch.
 
+### Tilting the slats
+
+A wheel with the rotation mode **Cover tilt** turns the slats of a cover that
+can set a tilt position. A press can also *Open tilt*, *Close tilt* or *Stop
+tilt*. What counts as open for a particular cover is up to its integration; the
+wheel only moves the tilt position up and down.
+
 ## Several lights on one channel
 
 A brightness, colour-temperature or colour binding can drive several lights

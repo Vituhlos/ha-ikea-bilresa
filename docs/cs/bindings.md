@@ -77,6 +77,13 @@ nastavená hodnota zůstane. K automatickému řízení se vrátíte zapnutím
 přepínače, například stiskem s akcí *Zapnout* a tímto přepínačem jako cílem.
 Posun žaluzie podržením tlačítka se přepínače netýká.
 
+### Náklon lamel
+
+Kolečko v režimu otáčení **Náklon lamel** naklápí lamely žaluzií, které umějí
+nastavit polohu náklonu. Stiskem lze také *Otevřít lamely*, *Zavřít lamely*
+nebo *Zastavit lamely*. Co u konkrétní žaluzie znamená otevřeno, určuje její
+integrace; kolečko jen posouvá polohu náklonu nahoru a dolů.
+
 ## Více světel na jednom kanálu
 
 Propojení jasu, teploty bílé nebo barvy může ovládat několik světel najednou:

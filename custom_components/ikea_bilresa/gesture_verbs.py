@@ -103,6 +103,9 @@ VERBS: dict[str, dict[str, Verb]] = {
         open="open_cover",
         close="close_cover",
         stop="stop_cover",
+        open_tilt="open_cover_tilt",
+        close_tilt="close_cover_tilt",
+        stop_tilt="stop_cover_tilt",
     ),
     "lock": _own("lock", lock="lock"),
     "vacuum": _own(

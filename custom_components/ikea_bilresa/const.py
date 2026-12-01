@@ -288,6 +288,7 @@ MODE_COLOR_TEMP = "color_temp"
 MODE_COLOR = "color"
 MODE_VOLUME = "volume"
 MODE_COVER = "cover_position"
+MODE_COVER_TILT = "cover_tilt"
 MODE_TEMPERATURE = "temperature"
 MODE_FAN = "fan_speed"
 MODE_NUMBER = "number"
@@ -297,6 +298,7 @@ MODES = [
     MODE_COLOR,
     MODE_VOLUME,
     MODE_COVER,
+    MODE_COVER_TILT,
     MODE_TEMPERATURE,
     MODE_FAN,
     MODE_NUMBER,
@@ -309,6 +311,7 @@ MODE_TARGET_DOMAINS = {
     MODE_COLOR: frozenset({"light"}),
     MODE_VOLUME: frozenset({"media_player"}),
     MODE_COVER: frozenset({"cover"}),
+    MODE_COVER_TILT: frozenset({"cover"}),
     MODE_TEMPERATURE: frozenset({"climate"}),
     MODE_FAN: frozenset({"fan"}),
     MODE_NUMBER: frozenset({"number", "input_number"}),

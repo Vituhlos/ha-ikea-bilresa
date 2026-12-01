@@ -59,6 +59,7 @@ from custom_components.ikea_bilresa.const import (
     MODE_COLOR,
     MODE_COLOR_TEMP,
     MODE_COVER,
+    MODE_COVER_TILT,
     MODE_VOLUME,
     RAMP_DIRECTION_ALTERNATE,
     RAMP_DIRECTION_DOWN,
@@ -371,6 +372,39 @@ def test_the_watchdog_leaves_a_slow_ramp_time_to_cross_the_range(
     binding._handle_action(_action(ACTION_HOLD))
 
     assert later.call_args.args[1] == seconds
+
+
+@pytest.mark.parametrize(("features", "moves"), [(255, True), (15, False)])
+def test_the_wheel_turns_the_tilt_only_where_the_cover_has_one(
+    monkeypatch, features, moves
+) -> None:
+    binding, _, _ = _binding(
+        monkeypatch, **{CONF_TARGET: "cover.blind", CONF_MODE: MODE_COVER_TILT}
+    )
+    del binding._rotate_by
+    binding.hass.states.get.return_value = SimpleNamespace(
+        state="open",
+        attributes={
+            "current_position": 90,
+            "current_tilt_position": 20,
+            "supported_features": features,
+        },
+    )
+
+    binding._rotate_by(2, True)
+
+    calls = binding.hass.services.async_call.call_args_list
+    assert [call.args[:3] for call in calls] == (
+        [
+            (
+                "cover",
+                "set_cover_tilt_position",
+                {"entity_id": "cover.blind", "tilt_position": 26},
+            )
+        ]
+        if moves
+        else []
+    )
 
 
 def test_a_cover_without_stop_is_not_moved_by_a_hold(monkeypatch) -> None:

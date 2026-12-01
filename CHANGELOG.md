@@ -8,6 +8,8 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 ## [Unreleased]
 
 ### Added
+- **Cover tilt.** A wheel can turn the tilt of a cover's slats, and a press can
+  open, close or stop the tilt. (Issue #92.)
 - **Fade of the first notch.** A wheel binding can fade the single notch that
   starts a scroll (0 to 2 s), like a direct pairing does. Without the setting it
   is applied at once, as before. (Issue #70.)
