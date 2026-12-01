@@ -8,6 +8,11 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 ## [Unreleased]
 
 ### Added
+- **Fade of the first notch.** A wheel binding can fade the single notch that
+  starts a scroll (0 to 2 s), like a direct pairing does. Without the setting it
+  is applied at once, as before. (Issue #70.)
+- **A switch turned off while turning**, for example Adaptive Lighting, so that
+  it does not take the value set on the wheel back. (Issue #90.)
 - **Native button automations of Home Assistant 2026.12** for every physical
   button of both remotes: *button pressed* (with the number of presses),
   *held* with repeats, *hold ended* and the *is being held* condition. Each

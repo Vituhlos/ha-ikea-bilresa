@@ -189,6 +189,16 @@ STRINGS: dict[str, dict[str, str]] = {
         "scene_remove": "Remove {scene}",
         "ledger_then_release": "{hold}; on release: {release}",
         "field_transition": "Smoothing of large jumps",
+        "field_first_notch_transition": "Fade of the first notch",
+        "field_first_notch_transition_help": (
+            "A single notch that starts a scroll is applied at once at 0 s. "
+            "A short fade, such as 0.4 s, makes slow turning less steppy."
+        ),
+        "field_rotate_off_switch": "Switch turned off while turning",
+        "field_rotate_off_switch_help": (
+            "For example an Adaptive Lighting switch, so that it does not take "
+            "your value back. Turn it on again with a button or an automation."
+        ),
         "field_min_brightness": "Minimum brightness",
         "field_max_brightness": "Maximum brightness",
         "field_max_volume": "Maximum volume",
@@ -727,6 +737,16 @@ STRINGS: dict[str, dict[str, str]] = {
         "scene_remove": "Odebrat scénu {scene}",
         "ledger_then_release": "{hold}; po uvolnění: {release}",
         "field_transition": "Vyhlazení velkých skoků",
+        "field_first_notch_transition": "Prolnutí prvního cvaknutí",
+        "field_first_notch_transition_help": (
+            "Při 0 s se jedno cvaknutí, kterým otáčení začíná, provede hned. "
+            "Krátké prolnutí, třeba 0,4 s, zjemní pomalé otáčení."
+        ),
+        "field_rotate_off_switch": "Přepínač vypnutý při otáčení",
+        "field_rotate_off_switch_help": (
+            "Například přepínač Adaptive Lighting, aby vám nastavenou hodnotu "
+            "nepřepsal. Znovu ho zapnete tlačítkem nebo automatizací."
+        ),
         "field_min_brightness": "Minimální jas",
         "field_max_brightness": "Maximální jas",
         "field_max_volume": "Maximální hlasitost",

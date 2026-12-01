@@ -32,6 +32,7 @@ from .const import (
     CONF_DOUBLE_SEQUENCE,
     CONF_DOUBLE_TARGET,
     CONF_ENDPOINT,
+    CONF_FIRST_NOTCH_TRANSITION,
     CONF_HOLD_ACTION,
     CONF_HOLD_SEQUENCE,
     CONF_HOLD_TARGET,
@@ -45,6 +46,7 @@ from .const import (
     CONF_RAMP_INTERVAL,
     CONF_RAMP_MODE,
     CONF_RAMP_NOTCHES,
+    CONF_ROTATE_OFF_SWITCH,
     CONF_SCENES,
     CONF_STEP,
     CONF_STEP_CURVE,
@@ -97,6 +99,8 @@ BINDING_OPTIONAL_FIELDS = (
     CONF_RAMP_INTERVAL,
     CONF_RAMP_MODE,
     CONF_RAMP_NOTCHES,
+    CONF_FIRST_NOTCH_TRANSITION,
+    CONF_ROTATE_OFF_SWITCH,
 )
 
 # Each gesture that can run an action sequence, with the field that says what it
@@ -139,6 +143,8 @@ BINDING_EDIT_FIELDS = (
     CONF_RAMP_INTERVAL,
     CONF_RAMP_MODE,
     CONF_RAMP_NOTCHES,
+    CONF_FIRST_NOTCH_TRANSITION,
+    CONF_ROTATE_OFF_SWITCH,
 )
 
 BUTTON_BINDING_EDIT_FIELDS = (
@@ -247,6 +253,12 @@ _WHEEL_SCHEMA = vol.Schema(
             BINDING_NUMBERS[CONF_RAMP_NOTCHES].validator(), vol.Coerce(int)
         ),
         vol.Optional(CONF_RAMP_MODE): vol.In(MODES),
+        vol.Optional(CONF_FIRST_NOTCH_TRANSITION): BINDING_NUMBERS[
+            CONF_FIRST_NOTCH_TRANSITION
+        ].validator(),
+        vol.Optional(CONF_ROTATE_OFF_SWITCH): vol.All(
+            _ENTITY_ID, vol.Match(r"^switch\.")
+        ),
     },
     extra=vol.PREVENT_EXTRA,
 )

@@ -60,6 +60,23 @@ ovládací prvek zvýší hlasitost nad limit, další otočení kolečka v kter
 směru ji vrátí na limit nebo níže, i při malém zvýšení během probíhajícího
 otáčení. Při limitu 0 % nastavují příkazy hlasitosti z kolečka nulovou hlasitost.
 
+### Prolnutí prvního cvaknutí
+
+Jedno cvaknutí, kterým otáčení začíná, se provede hned, aby kolečko reagovalo
+okamžitě. Při přímém spárování se žárovkou se prolne i ono. Stejného chování
+v propojení dosáhnete volbou **Prolnutí prvního cvaknutí** v části *Další
+nastavení otáčení*, například 0,4 s. Platí pro světla. Výchozích 0 s zachovává
+okamžitý krok.
+
+### Adaptive Lighting a jiné automatické řízení
+
+Zvolíte-li přepínač v poli **Přepínač vypnutý při otáčení**, propojení ho vypne
+dřív, než kolečko změní cíl, a to i při rampě během podržení. S přepínačem
+[Adaptive Lighting](https://github.com/basnijholt/adaptive-lighting) vám
+nastavená hodnota zůstane. K automatickému řízení se vrátíte zapnutím
+přepínače, například stiskem s akcí *Zapnout* a tímto přepínačem jako cílem.
+Posun žaluzie podržením tlačítka se přepínače netýká.
+
 ## Více světel na jednom kanálu
 
 Propojení jasu, teploty bílé nebo barvy může ovládat několik světel najednou:

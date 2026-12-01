@@ -30,6 +30,8 @@ GAPS: dict[str, str] = {
     "conf:channel_external": (
         "OUT OF SCOPE: a note the panel shows, no runtime behaviour; tests/"
     ),
+    "conf:first_notch_transition": "OUT OF SCOPE: unit tested in tests/test_binding.py",
+    "conf:rotate_off_switch": "OUT OF SCOPE: unit tested in tests/test_binding.py",
     "conf:ramp_interval": "OUT OF SCOPE: unit tested in tests/test_binding.py",
     "conf:ramp_notches": "OUT OF SCOPE: unit tested in tests/test_binding.py",
     "conf:ramp_mode": "OUT OF SCOPE: unit tested in tests/test_binding.py",

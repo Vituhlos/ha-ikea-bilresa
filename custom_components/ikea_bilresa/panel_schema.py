@@ -18,6 +18,7 @@ import voluptuous as vol
 
 from .const import (
     CONF_ACCELERATION,
+    CONF_FIRST_NOTCH_TRANSITION,
     CONF_MAX_BRIGHTNESS,
     CONF_MAX_VOLUME,
     CONF_MIN_BRIGHTNESS,
@@ -58,6 +59,7 @@ BINDING_NUMBERS: dict[str, NumberField] = {
     CONF_MAX_BRIGHTNESS: NumberField(1, 100, 1, "%"),
     CONF_MAX_VOLUME: NumberField(0, 100, 1, "%"),
     CONF_TRANSITION: NumberField(0, 5, 0.1, "s"),
+    CONF_FIRST_NOTCH_TRANSITION: NumberField(0, 2, 0.1, "s"),
     # Not below the interval between two commands to one entity.
     CONF_RAMP_INTERVAL: NumberField(0.2, 2, 0.1, "s"),
     CONF_RAMP_NOTCHES: NumberField(1, 10, 1),

@@ -7,6 +7,7 @@ import voluptuous as vol
 
 from custom_components.ikea_bilresa.const import (
     CONF_ACCELERATION,
+    CONF_FIRST_NOTCH_TRANSITION,
     CONF_MAX_BRIGHTNESS,
     CONF_MAX_VOLUME,
     CONF_MIN_BRIGHTNESS,
@@ -31,6 +32,7 @@ def test_every_numeric_binding_field_is_described() -> None:
         CONF_MAX_BRIGHTNESS,
         CONF_MAX_VOLUME,
         CONF_TRANSITION,
+        CONF_FIRST_NOTCH_TRANSITION,
         CONF_RAMP_INTERVAL,
         CONF_RAMP_NOTCHES,
     }

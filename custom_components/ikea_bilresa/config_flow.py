@@ -44,6 +44,7 @@ from .const import (
     CONF_DOUBLE_ACTION,
     CONF_DOUBLE_TARGET,
     CONF_ENDPOINT,
+    CONF_FIRST_NOTCH_TRANSITION,
     CONF_HOLD_ACTION,
     CONF_HOLD_TARGET,
     CONF_HOLD_TARGET_ACTION,
@@ -56,6 +57,7 @@ from .const import (
     CONF_RAMP_INTERVAL,
     CONF_RAMP_MODE,
     CONF_RAMP_NOTCHES,
+    CONF_ROTATE_OFF_SWITCH,
     CONF_SCENES,
     CONF_STEP,
     CONF_STEP_CURVE,
@@ -685,6 +687,28 @@ class BindingSubentryFlowHandler(ConfigSubentryFlow):
                         mode=selector.NumberSelectorMode.SLIDER,
                         unit_of_measurement="s",
                     )
+                ),
+                vol.Optional(
+                    CONF_FIRST_NOTCH_TRANSITION,
+                    description={
+                        "suggested_value": defaults.get(CONF_FIRST_NOTCH_TRANSITION)
+                    },
+                ): selector.NumberSelector(
+                    selector.NumberSelectorConfig(
+                        min=0,
+                        max=2,
+                        step=0.1,
+                        mode=selector.NumberSelectorMode.BOX,
+                        unit_of_measurement="s",
+                    )
+                ),
+                vol.Optional(
+                    CONF_ROTATE_OFF_SWITCH,
+                    description={
+                        "suggested_value": defaults.get(CONF_ROTATE_OFF_SWITCH)
+                    },
+                ): selector.EntitySelector(
+                    selector.EntitySelectorConfig(domain="switch")
                 ),
                 **self._button_action_fields(defaults, wheel=True),
             }

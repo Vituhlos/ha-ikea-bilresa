@@ -61,6 +61,24 @@ the volume above the limit, the next wheel rotation in either direction brings
 it back to the limit or below, including small increases during an active scroll.
 A limit of 0% makes wheel volume commands set zero.
 
+### Fade of the first notch
+
+A single notch that starts a scroll is applied at once, so the wheel reacts
+immediately. Pairing the wheel directly with a bulb fades that notch too. To get
+the same with a binding, set **Fade of the first notch** under *More rotation
+settings*, for example to 0.4 s. It applies to lights. The default, 0 s, keeps
+the immediate step.
+
+### Adaptive Lighting and other automatic control
+
+Choose a switch in **Switch turned off while turning** and the binding turns it
+off before the wheel changes the target, including while a hold ramps it. With
+the switch of
+[Adaptive Lighting](https://github.com/basnijholt/adaptive-lighting) the value
+you set stays. To return to automatic control, turn the switch on again, for
+example with a press set to *Turn on* with that switch as its target. Moving a
+cover by holding a button does not touch the switch.
+
 ## Several lights on one channel
 
 A brightness, colour-temperature or colour binding can drive several lights

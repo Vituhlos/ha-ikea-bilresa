@@ -76,6 +76,7 @@ from .const import (
     CONF_DOUBLE_SEQUENCE,
     CONF_DOUBLE_TARGET,
     CONF_ENDPOINT,
+    CONF_FIRST_NOTCH_TRANSITION,
     CONF_HOLD_ACTION,
     CONF_HOLD_SEQUENCE,
     CONF_HOLD_TARGET,
@@ -89,6 +90,7 @@ from .const import (
     CONF_RAMP_INTERVAL,
     CONF_RAMP_MODE,
     CONF_RAMP_NOTCHES,
+    CONF_ROTATE_OFF_SWITCH,
     CONF_SCENES,
     CONF_STEP,
     CONF_STEP_CURVE,
@@ -396,6 +398,8 @@ class LightBinding:
         )
         self._max_volume = float(data.get(CONF_MAX_VOLUME, DEFAULT_MAX_VOLUME)) / 100
         self._transition = float(data.get(CONF_TRANSITION, DEFAULT_TRANSITION))
+        self._first_transition = float(data.get(CONF_FIRST_NOTCH_TRANSITION, 0))
+        self._rotate_off_switch: str | None = data.get(CONF_ROTATE_OFF_SWITCH)
         self._click = data.get(CONF_CLICK_ACTION, DEFAULT_CLICK_ACTION)
         explicit_click = data.get(CONF_CLICK_TARGET)
         self._click_target: str | None = explicit_click or self._target
@@ -556,6 +560,7 @@ class LightBinding:
             "max_units": self._max_units,
             "max_volume": self._max_volume * 100,
             "transition": self._transition,
+            "first_notch_transition": self._first_transition,
         }
         if self._multi:
             config["targets"] = list(self._targets)
@@ -1327,6 +1332,7 @@ class LightBinding:
             self._forget_target("target_unavailable")
             self._stop_ramp(change_direction=False)
             return False
+        self._switch_off_while_rotating()
         if not self._trace.enabled:
             return self._rotate_mode(notches, up)
         # One row per applied step, covering every mode through the same path.
@@ -1354,6 +1360,18 @@ class LightBinding:
             dispatched=changed,
         )
         return changed
+
+    @callback
+    def _switch_off_while_rotating(self) -> None:
+        """Turn off the chosen switch before the value it controls changes."""
+        switch = self._rotate_off_switch
+        if switch is None or not self.hass.states.is_state(switch, "on"):
+            return
+        self.hass.async_create_task(
+            self.hass.services.async_call(
+                "switch", "turn_off", {ATTR_ENTITY_ID: switch}, blocking=False
+            )
+        )
 
     @callback
     def _rotate_mode(self, notches: int, up: bool) -> bool:
@@ -1596,11 +1614,12 @@ class LightBinding:
     def _smoothing_transition(self, notches: int) -> float:
         """Return the service transition for one batch of decoded notches.
 
-        The first dispatched batch of a scroll is never smoothed: the eager
-        first notch is the whole point of the RC.5 optimization. A first
-        batch that already bundles several notches is the firmware compressing
-        a fast flick into one jump, so it is spread proportionally to its
-        size, up to the configured transition.
+        The first dispatched batch of a scroll is not smoothed unless the
+        binding sets a first-notch fade (issue #70): the eager first notch is
+        the whole point of the RC.5 optimization. A first batch that already
+        bundles several notches is the firmware compressing a fast flick into
+        one jump, so it is spread proportionally to its size, up to the
+        configured transition, and never less than the first-notch fade.
 
         Every batch after the first of the same continuous scroll receives
         the whole configured transition. A slow scroll arrives as
@@ -1614,15 +1633,17 @@ class LightBinding:
         transition longer than the roughly 0.5-second spacing between
         batches is interrupted by the next batch, which is a real effect the
         owner can hear out during the Hardware A/B rather than something to
-        clamp away silently. Zero disables smoothing entirely.
+        clamp away silently. Zero disables smoothing of everything after the
+        first batch.
         """
-        if self._transition <= 0 or self._ramp_active:
+        if self._ramp_active:
             return 0.0
         if self._commanded_epoch == self._scroll_epoch:
             return self._transition
-        if notches <= 1:
-            return 0.0
-        return self._transition * min(1.0, notches / _SMOOTHING_FULL_BATCH)
+        spread = 0.0
+        if notches > 1:
+            spread = self._transition * min(1.0, notches / _SMOOTHING_FULL_BATCH)
+        return max(spread, self._first_transition)
 
     @callback
     def _rotate_brightness(self, notches: int, up: bool) -> bool:

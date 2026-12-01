@@ -32,6 +32,7 @@ from custom_components.ikea_bilresa.const import (
     CONF_CLICK_TARGET,
     CONF_DOUBLE_TARGET,
     CONF_ENDPOINT,
+    CONF_FIRST_NOTCH_TRANSITION,
     CONF_HOLD_ACTION,
     CONF_HOLD_TARGET,
     CONF_MAX_VOLUME,
@@ -42,6 +43,7 @@ from custom_components.ikea_bilresa.const import (
     CONF_RAMP_INTERVAL,
     CONF_RAMP_MODE,
     CONF_RAMP_NOTCHES,
+    CONF_ROTATE_OFF_SWITCH,
     CONF_STEP,
     CONF_STEP_CURVE,
     CONF_TARGET,
@@ -1252,6 +1254,69 @@ def test_a_single_notch_is_never_smoothed(monkeypatch) -> None:
     binding._rotate_brightness(1, up=True)
 
     assert _dispatched_transition(binding) == 0.0
+
+
+@pytest.mark.parametrize(
+    ("transition", "notches", "expected"),
+    [
+        (0.4, 1, 0.3),
+        (0.0, 1, 0.3),
+        # A larger first batch keeps its longer share and never gets a shorter one.
+        (1.4, _SMOOTHING_FULL_BATCH, 1.4),
+        (0.4, 2, 0.3),
+    ],
+)
+def test_the_first_batch_fades_as_long_as_the_binding_asks(
+    monkeypatch, transition, notches, expected
+) -> None:
+    binding = _smoothing_binding(
+        monkeypatch,
+        **{CONF_TRANSITION: transition, CONF_FIRST_NOTCH_TRANSITION: 0.3},
+    )
+
+    binding._rotate_brightness(notches, up=True)
+
+    assert _dispatched_transition(binding) == pytest.approx(expected)
+
+
+def test_a_first_notch_fade_leaves_a_hold_ramp_alone(monkeypatch) -> None:
+    binding = _smoothing_binding(monkeypatch, **{CONF_FIRST_NOTCH_TRANSITION: 0.3})
+    del binding._rotate_by
+
+    binding._start_ramp()
+
+    assert _dispatched_transition(binding) == 0.0
+
+
+@pytest.mark.parametrize(("switch_state", "expected"), [(True, 1), (False, 0)])
+def test_turning_switches_off_the_chosen_switch_first(
+    monkeypatch, switch_state, expected
+) -> None:
+    binding = _smoothing_binding(
+        monkeypatch, **{CONF_ROTATE_OFF_SWITCH: "switch.adaptive"}
+    )
+    del binding._rotate_by
+    binding.hass.states.is_state = Mock(return_value=switch_state)
+    # The switch call is a plain object here, the light dispatch a coroutine.
+    binding.hass.async_create_task = Mock(
+        side_effect=lambda coro: getattr(coro, "close", lambda: None)()
+    )
+
+    binding._rotate_by(1, True)
+
+    calls = [call.args[:2] for call in binding.hass.services.async_call.call_args_list]
+    assert calls == [("switch", "turn_off")] * expected + [("light", "turn_on")]
+    binding.hass.states.is_state.assert_called_once_with("switch.adaptive", "on")
+
+
+def test_without_a_chosen_switch_nothing_else_is_called(monkeypatch) -> None:
+    binding = _smoothing_binding(monkeypatch)
+    del binding._rotate_by
+
+    binding._rotate_by(1, True)
+
+    calls = [call.args[:2] for call in binding.hass.services.async_call.call_args_list]
+    assert calls == [("light", "turn_on")]
 
 
 def test_a_full_size_batch_receives_the_configured_transition(monkeypatch) -> None:

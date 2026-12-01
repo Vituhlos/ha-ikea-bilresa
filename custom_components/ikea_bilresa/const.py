@@ -204,6 +204,11 @@ CONF_RAMP_DIRECTION = "ramp_direction"
 CONF_RAMP_INTERVAL = "ramp_interval"
 CONF_RAMP_NOTCHES = "ramp_notches"
 CONF_RAMP_MODE = "ramp_mode"
+# Wheel only. A fade for the single notch that starts a scroll (absent: none),
+# and a switch turned off while the wheel changes its target, such as Adaptive
+# Lighting, which would otherwise take the value back.
+CONF_FIRST_NOTCH_TRANSITION = "first_notch_transition"
+CONF_ROTATE_OFF_SWITCH = "rotate_off_switch"
 CONF_SCENES = "scenes"
 
 # Flow-only convenience fields used when creating a binding.

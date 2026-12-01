@@ -68,6 +68,7 @@ const FALLBACK_SCHEMA = {
     max_brightness: { min: 1, max: 100, step: 1, unit: "%" },
     max_volume: { min: 0, max: 100, step: 1, unit: "%" },
     transition: { min: 0, max: 5, step: 0.1, unit: "s" },
+    first_notch_transition: { min: 0, max: 2, step: 0.1, unit: "s" },
     ramp_interval: { min: 0.2, max: 2, step: 0.1, unit: "s" },
     ramp_notches: { min: 1, max: 10, step: 1, unit: null },
   },
@@ -1624,6 +1625,8 @@ const ROTATION_MORE_FIELDS = [
   "max_brightness",
   "max_volume",
   "acceleration",
+  "first_notch_transition",
+  "rotate_off_switch",
 ];
 
 // What a press does to its target is the same few words for every gesture,
@@ -3893,6 +3896,25 @@ class IkeaBilresaPanel extends HTMLElement {
           this._numberField("acceleration", this._t("field_acceleration"), {
             help: this._t("field_acceleration_help"),
           }),
+        );
+        rotation.appendChild(
+          this._numberField(
+            "first_notch_transition",
+            this._t("field_first_notch_transition"),
+            { help: this._t("field_first_notch_transition_help"), fallback: 0 },
+          ),
+        );
+        rotation.appendChild(
+          this._entityField(
+            "rotate_off_switch",
+            this._t("field_rotate_off_switch"),
+            ["switch"],
+            {
+              optional: true,
+              wide: true,
+              help: this._t("field_rotate_off_switch_help"),
+            },
+          ),
         );
       }
     }
