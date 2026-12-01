@@ -27,6 +27,9 @@ PRESS_VERBS = "LAB-01c: the verb of this kind of entity is not exercised yet"
 
 GAPS: dict[str, str] = {
     # -- settings ------------------------------------------------------------
+    "conf:channel_external": (
+        "OUT OF SCOPE: a note the panel shows, no runtime behaviour; tests/"
+    ),
     "conf:acceleration": (
         "LAB-01d: the v2 generator varies it, but no test asserts its effect"
         " (the effect oracles skip accelerated runs)"
