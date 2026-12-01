@@ -288,6 +288,10 @@
     }
   },
   "issues": {
+    "missing_target": {
+      "title": "Propojení BILRESA má chybějící cíl",
+      "description": "Propojení {binding} používá entity, které už neexistují: {entities}. Otevřete panel BILRESA a vyberte jiný cíl, nebo propojení odstraňte. Upozornění zmizí, jakmile budou všechny cíle existovat."
+    },
     "cannot_connect": {
       "title": "Matter Server je nedostupný",
       "description": "IKEA BILRESA se nemůže připojit k Matter Serveru na {url}. Kolečka nebudou reagovat, dokud se spojení neobnoví. Zkontrolujte, že aplikace Matter Server běží."

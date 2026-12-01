@@ -51,3 +51,9 @@ logger:
 
   Both are optional and fall back to `state-icon-color` and
   `text-primary-color`, so a theme that does not set them looks as before.
+
+## A notice about a missing target
+
+*Settings → Repairs* lists a binding that uses an entity which no longer
+exists, for example after it was deleted. Choose another target in the BILRESA
+panel or remove the binding. An entity that is only unavailable raises no notice.

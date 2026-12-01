@@ -51,3 +51,9 @@ logger:
 
   Obě jsou volitelné a bez nich se použije `state-icon-color` a
   `text-primary-color`, takže téma, které je nenastaví, vypadá jako dřív.
+
+## Upozornění na chybějící cíl
+
+*Nastavení → Opravy* uvádí propojení, které používá už neexistující entitu,
+například po jejím smazání. V panelu BILRESA vyberte jiný cíl, nebo propojení
+odstraňte. Entita, která je jen nedostupná, upozornění nevyvolá.

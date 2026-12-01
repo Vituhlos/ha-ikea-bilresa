@@ -21,6 +21,10 @@ from homeassistant.helpers.device_registry import (
 )
 from homeassistant.helpers.entity_registry import async_get as async_get_entity_registry
 
+from .binding_notices import (
+    async_refresh_binding_notices,
+    async_setup_binding_notices,
+)
 from .const import CONF_URL, DEFAULT_MATTER_URL, DOMAIN, SUBENTRY_BINDING
 from .coordinator import BilresaCoordinator
 from .legacy_triggers import async_setup_legacy_trigger_notice
@@ -103,6 +107,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: BilresaConfigEntry) -> b
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     coordinator.async_setup_bindings(entry)
     async_setup_legacy_trigger_notice(hass, entry)
+    async_setup_binding_notices(hass, entry)
 
     # Panel last, and never fatal: a panel that cannot be served must degrade to
     # "no panel", not to a failed setup. Wheels, bindings and events do not
@@ -124,6 +129,8 @@ async def _async_update_listener(
         return
     entry.runtime_data.async_setup_settings(entry)
     entry.runtime_data.async_setup_bindings(entry)
+    if hass.is_running:
+        async_refresh_binding_notices(hass, entry)
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: BilresaConfigEntry) -> bool:

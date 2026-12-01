@@ -8,6 +8,9 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 ## [Unreleased]
 
 ### Added
+- **A Repairs notice for a binding whose target no longer exists**, cleared once
+  the target exists again or the binding changes. A target that is only
+  unavailable raises nothing. (Issue #92.)
 - **Cover tilt.** A wheel can turn the tilt of a cover's slats, and a press can
   open, close or stop the tilt. (Issue #92.)
 - **Fade of the first notch.** A wheel binding can fade the single notch that

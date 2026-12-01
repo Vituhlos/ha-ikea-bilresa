@@ -288,6 +288,10 @@
     }
   },
   "issues": {
+    "missing_target": {
+      "title": "A BILRESA binding has a missing target",
+      "description": "The binding {binding} uses entities that no longer exist: {entities}. Open the BILRESA panel and choose another target, or remove the binding. This notice disappears once every target exists."
+    },
     "cannot_connect": {
       "title": "Cannot reach the Matter Server",
       "description": "IKEA BILRESA cannot connect to the Matter Server at {url}. Scroll wheels won't respond until the connection is restored. Check that the Matter Server add-on is running."
