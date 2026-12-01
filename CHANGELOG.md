@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ## [Unreleased]
 
+### Added
+- Configurable maximum volume (0–100%, default 100%) for wheel volume bindings,
+  available in the panel and native binding form. Other volume controls and
+  button actions are unaffected; if they raise the volume above the limit, the
+  next wheel rotation clamps it back to the limit or below, including small
+  increases during an active scroll.
+
 ### Documentation
 - Add a recipe for cycling scenes from the Philips Hue app with the BILRESA
   wheel, with warm white on double-press and off on hold.
