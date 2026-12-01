@@ -445,6 +445,25 @@ def test_a_button_hold_takes_the_configured_property(monkeypatch) -> None:
     assert binding._mode_target_valid
 
 
+@pytest.mark.parametrize(("features", "moves"), [(15, True), (7, False)])
+def test_a_wheel_hold_moves_a_cover_that_can_stop(monkeypatch, features, moves) -> None:
+    """A cover that cannot stop keeps being stepped, as before."""
+    binding, _, _ = _binding(
+        monkeypatch, **{CONF_MODE: MODE_COVER, CONF_TARGET: "cover.blind"}
+    )
+    binding.hass.states.get.return_value = SimpleNamespace(
+        state="open",
+        attributes={"current_position": 50, "supported_features": features},
+    )
+
+    binding._handle_action(_action(ACTION_HOLD))
+    binding._handle_action(_action(ACTION_RELEASE))
+
+    assert _cover_calls(binding) == (["open_cover", "stop_cover"] if moves else [])
+    assert binding._rotate_by.called is not moves
+    assert not binding._ramp_active
+
+
 def test_release_stops_ramp_and_changes_next_direction(monkeypatch) -> None:
     binding, interval_unsub, watchdog_unsub = _binding(monkeypatch)
     binding._start_ramp()

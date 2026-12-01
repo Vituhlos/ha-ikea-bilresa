@@ -270,7 +270,9 @@ to stop after two minutes.
 
 To move to a fixed position, set a gesture to **Run actions** and add
 Home Assistant's *set cover position* action with the position you want. A wheel turns a cover's
-position with the rotation mode *Cover position*.
+position with the rotation mode *Cover position*, and holding its centre button
+with the hold ramp moves the cover and stops it on release (a cover that cannot
+stop is stepped through positions instead).
 
 Acceleration, when enabled, is based on decoded notches per elapsed time rather
 than the size of one Matter batch. It resets after idle, direction changes,

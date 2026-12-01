@@ -356,23 +356,23 @@ class LightBinding:
         if self._channel is not None and not self._target:
             raise ValueError("A wheel-channel binding requires a target")
         self._mode = data.get(CONF_MODE, DEFAULT_MODE)
-        # A button holding on a cover moves it and stops it on release, instead
-        # of stepping a value the way a ramped light is stepped.
-        self._ramp_cover = (
-            self._endpoint_id is not None
-            and self._hold_action == HOLD_RAMP
-            and self._target.startswith("cover.")
-        )
         # What a hold changes. A wheel switches to it for the length of the hold;
         # a button has no rotation, so it is simply its mode.
         ramp_mode = data.get(CONF_RAMP_MODE) if self._hold_action == HOLD_RAMP else None
         if self._endpoint_id is not None and ramp_mode:
             self._mode = ramp_mode
-        if self._ramp_cover:
+        button_cover = (
+            self._endpoint_id is not None
+            and self._hold_action == HOLD_RAMP
+            and self._target.startswith("cover.")
+        )
+        if button_cover:
             self._mode = MODE_COVER
         self._rotation_mode = self._mode
-        self._ramp_mode = ramp_mode or self._mode
+        self._ramp_mode = self._mode if button_cover else ramp_mode or self._mode
         self._multi = len(self._targets) > 1
+        # Whether the running hold moves a cover (and so ends with a stop).
+        self._ramp_cover = False
         self._mode_target_valid = self._mode_fits_targets()
         if not self._mode_target_valid and (
             self._channel is not None
@@ -1377,6 +1377,17 @@ class LightBinding:
 
     @callback
     def _start_ramp(self) -> None:
+        if self._ramp_active:
+            self._report_activity("skipped", reason="ramp_unavailable")
+            return
+        # A cover is moved and stopped, instead of stepped like a light: steps
+        # run ahead of a slow cover, which then keeps going after the release.
+        # A wheel keeps stepping a cover that cannot stop.
+        self._ramp_cover = (
+            self._ramp_mode == MODE_COVER
+            and self._target.startswith("cover.")
+            and (self._endpoint_id is not None or self._cover_can_stop())
+        )
         if self._ramp_cover:
             self._start_cover_ramp()
             return
@@ -1420,17 +1431,18 @@ class LightBinding:
             and all(mode_supports_target(self._mode, t) for t in self._targets)
         )
 
+    def _cover_can_stop(self) -> bool:
+        state = self._target_state()
+        return state is not None and bool(
+            state.attributes.get(ATTR_SUPPORTED_FEATURES, 0) & CoverEntityFeature.STOP
+        )
+
     @callback
     def _start_cover_ramp(self) -> None:
         """Move the cover while the button is held; ``_stop_ramp`` stops it."""
         state = self._target_state()
-        if (
-            self._ramp_active
-            or state is None
-            # Without a stop, a release could not end the movement.
-            or not state.attributes.get(ATTR_SUPPORTED_FEATURES, 0)
-            & CoverEntityFeature.STOP
-        ):
+        # Without a stop, a release could not end the movement.
+        if state is None or not self._cover_can_stop():
             self._report_activity("skipped", reason="ramp_unavailable")
             return
         if self._ramp_direction == RAMP_DIRECTION_ALTERNATE:

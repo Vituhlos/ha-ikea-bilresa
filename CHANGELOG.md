@@ -17,7 +17,9 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 - **Hold a dual button to move a cover, let go to stop it.** The hold action
   *Ramp or move the target while held* now takes a cover as well as a light:
   up, down or alternating, with an alternating hold leaving a fully open or
-  closed cover the only way it can go. The cover must support stopping.
+  closed cover the only way it can go. The cover must support stopping. Holding
+  a wheel's centre button on a cover moves and stops it the same way, instead of
+  sending positions that a slow cover is still travelling to after the release.
   (Issue #37.)
 - **A wheel channel can be marked as handled outside the panel**, for a channel
   that an automation or a script drives. The panel then stops presenting it as

@@ -266,7 +266,9 @@ k zastavení.
 
 Na pevnou polohu nastavte gesto na **Spustit akce** a přidejte
 akci Home Assistantu pro nastavení polohy coveru. Kolečko mění polohu režimem
-otáčení *Poloha krytu*.
+otáčení *Poloha krytu* a podržení prostředního tlačítka s plynulou změnou cover
+posouvá a po puštění zastaví (cover, který zastavit neumí, se místo toho posouvá
+po polohách).
 
 Zapnuté zrychlení vychází z počtu dekódovaných cvaknutí za uplynulý čas, ne z
 velikosti jedné Matter dávky. Resetuje se po pauze, změně směru, dokončení gesta
