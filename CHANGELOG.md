@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ## [Unreleased]
 
+### Documentation
+- Add a recipe for cycling scenes from the Philips Hue app with the BILRESA
+  wheel, with warm white on double-press and off on hold.
+
 ### Fixed
 - **No false "cannot connect to Matter Server" repair after a reload.** Reloading
   the integration while the Matter connection was healthy raised that repair 60
