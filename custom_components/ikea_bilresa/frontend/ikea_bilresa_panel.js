@@ -786,6 +786,8 @@ const STYLES = `
     accent-color: var(--_accent);
     cursor: pointer;
   }
+  .channel-external { margin-block-start: var(--_space-4); }
+  .channel-external .field-help { margin-block: var(--_space-1) 0; }
   .settings-toggle input:focus-visible {
     outline: 2px solid var(--_accent);
     outline-offset: 2px;
@@ -2280,6 +2282,8 @@ class IkeaBilresaPanel extends HTMLElement {
 
   _overviewControl(device, control) {
     const configured = this._isConfigured(control);
+    const external = !configured && device.variant !== "dual_button" &&
+      device.settings?.channel_external?.[String(control.channel)] === true;
     const number = this._controlNumber(device, control);
     const row = el("span", "channel");
     row.dataset.state = configured ? "ok" : "empty";
@@ -2296,7 +2300,7 @@ class IkeaBilresaPanel extends HTMLElement {
           ? this._controlTargetText(control) ||
               control.behaviour ||
               control.profile
-          : this._t("not_configured"),
+          : this._t(external ? "channel_external" : "not_configured"),
       ),
     );
     text.appendChild(
@@ -2305,7 +2309,9 @@ class IkeaBilresaPanel extends HTMLElement {
         "channel-secondary",
         configured
           ? control.behaviour || control.profile || ""
-          : this._t("add_binding"),
+          : external
+            ? ""
+            : this._t("add_binding"),
       ),
     );
     row.appendChild(text);
@@ -4135,6 +4141,8 @@ class IkeaBilresaPanel extends HTMLElement {
     const isButton = wheel.variant === "dual_button";
     const number = this._controlNumber(wheel, channel);
     const configured = this._isConfigured(channel);
+    const external = !isButton &&
+      wheel.settings?.channel_external?.[String(number)] === true;
     const missingTarget =
       targetState(channel) === "missing" ||
       (channel.actions || []).some(
@@ -4165,7 +4173,7 @@ class IkeaBilresaPanel extends HTMLElement {
       ),
     );
     copy.appendChild(title);
-    let summary = this._t("not_configured");
+    let summary = this._t(external ? "channel_external" : "not_configured");
     if (configured) {
       const target =
         this._controlTargetText(channel) || this._t("target_none");
@@ -4192,7 +4200,10 @@ class IkeaBilresaPanel extends HTMLElement {
     if (!isButton && channel.enabled !== undefined) {
       tools.appendChild(this._channelSwitch(wheel, channel));
     }
-    tools.appendChild(this._headerActions(wheel, channel, number));
+    // A channel marked as handled elsewhere does not ask for a binding.
+    if (!external || this._editingChannel === number) {
+      tools.appendChild(this._headerActions(wheel, channel, number));
+    }
     if (tools.childElementCount) head.appendChild(tools);
     card.appendChild(head);
 
@@ -4226,6 +4237,8 @@ class IkeaBilresaPanel extends HTMLElement {
 
     if (this._editingChannel === number) {
       card.appendChild(this._bindingForm(wheel, channel));
+    } else if (!isButton && !configured) {
+      card.appendChild(this._externalSwitch(wheel, number, external));
     }
     return card;
   }
@@ -4284,6 +4297,7 @@ class IkeaBilresaPanel extends HTMLElement {
     });
     return {
       channel_enabled: enabled,
+      channel_external: { ...(stored.channel_external || {}) },
       step: stored.step ?? 2,
       acceleration: stored.acceleration ?? 0,
     };
@@ -4309,12 +4323,14 @@ class IkeaBilresaPanel extends HTMLElement {
     try {
       const draft = this._settingsStateFor(wheel);
       const stored = this._storedSettings(wheel);
-      const channels = scope === "dial" ? stored : draft;
-      const dial = scope === "channels" ? stored : draft;
+      const channels = scope === "dial" || scope === "external" ? stored : draft;
+      const dial = scope === "channels" || scope === "external" ? stored : draft;
+      const external = scope && scope !== "external" ? stored : draft;
       const payload = {
         type: SETTINGS_SAVE,
         wheel: wheel.key,
         channel_enabled: channels.channel_enabled,
+        channel_external: external.channel_external,
         step: Number(dial.step),
         acceleration: Number(dial.acceleration),
       };
@@ -4343,10 +4359,12 @@ class IkeaBilresaPanel extends HTMLElement {
       // The part that was not saved stays a draft.
       const kept =
         scope === "channels"
-          ? { step: draft.step, acceleration: draft.acceleration }
+          ? { step: draft.step, acceleration: draft.acceleration, channel_external: draft.channel_external }
           : scope === "dial"
-            ? { channel_enabled: draft.channel_enabled }
-            : null;
+            ? { channel_enabled: draft.channel_enabled, channel_external: draft.channel_external }
+            : scope === "external"
+              ? { channel_enabled: draft.channel_enabled, step: draft.step, acceleration: draft.acceleration }
+              : null;
       this._settingsDraft = null;
       this._settingsDraftKey = null;
       await this._refreshSnapshot();
@@ -4436,6 +4454,54 @@ class IkeaBilresaPanel extends HTMLElement {
       // Left of the switch, so a failure message does not push it aside.
       const status = this._settingsStatus("channels");
       if (status) wrap.prepend(status);
+    }
+    return wrap;
+  }
+
+  // A channel an automation or a script handles: the owner says so, and the
+  // panel stops presenting it as unfinished. A note only; nothing else changes.
+  _externalSwitch(wheel, number, external) {
+    const key = String(number);
+    const wrap = el("div", "channel-external");
+    const apply = (checked) => {
+      this._updateSettingsDraft(wheel, {
+        channel_external: {
+          ...this._storedSettings(wheel).channel_external,
+          [key]: Boolean(checked),
+        },
+      });
+      this._settingsMessageChannel = key;
+      this._saveSettings(wheel, "external");
+    };
+    const id = `settings-${wheel.key}-external-${key}`;
+    const label = this._t("channel_external_switch");
+    const control = this._haSelector({
+      id,
+      selector: { boolean: {} },
+      value: external,
+      label,
+      required: false,
+      onChange: apply,
+    });
+    if (control) {
+      control.disabled = this._settingsBusy;
+      wrap.appendChild(control);
+    } else {
+      const row = el("label", "settings-toggle");
+      const box = el("input");
+      box.id = id;
+      box.type = "checkbox";
+      box.checked = external;
+      box.disabled = this._settingsBusy;
+      box.addEventListener("change", () => apply(box.checked));
+      row.appendChild(box);
+      row.appendChild(el("span", null, label));
+      wrap.appendChild(row);
+    }
+    wrap.appendChild(el("p", "field-help", this._t("channel_external_body")));
+    if (this._settingsMessageChannel === key) {
+      const status = this._settingsStatus("external");
+      if (status) wrap.appendChild(status);
     }
     return wrap;
   }
@@ -4874,7 +4940,11 @@ class IkeaBilresaPanel extends HTMLElement {
             ? [control.behaviour || control.profile, target]
                 .filter(Boolean)
                 .join(" · ")
-            : this._t("not_configured"),
+            : this._t(
+                !isButton && wheel.settings?.channel_external?.[String(number)] === true
+                  ? "channel_external"
+                  : "not_configured",
+              ),
         ),
       );
       row.appendChild(copy);
@@ -4965,12 +5035,16 @@ class IkeaBilresaPanel extends HTMLElement {
           el("div", "live-explanation", explanation),
         );
       }
-      const [dispatchState, dispatchKey] = this._dispatchLabel(latest);
+      const external = !isButton && latest.dispatch_status === "not_configured" &&
+        wheel.settings?.channel_external?.[String(latest.channel)] === true;
+      const [dispatchState, dispatchKey] = external
+        ? ["unknown", "channel_external"]
+        : this._dispatchLabel(latest);
       const dispatch = el("div", "dispatch");
       dispatch.appendChild(this._statusDot(dispatchState));
       dispatch.appendChild(el("span", null, this._t(dispatchKey)));
       body.appendChild(dispatch);
-      if (latest.dispatch_status === "not_configured") {
+      if (latest.dispatch_status === "not_configured" && !external) {
         const number = isButton ? latest.button : latest.channel;
         const control = this._controlsFor(wheel).find(
           (item) => this._controlNumber(wheel, item) === number,

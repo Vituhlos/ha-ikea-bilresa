@@ -150,6 +150,11 @@ STRINGS: dict[str, dict[str, str]] = {
         "detail_last_button": "Last active button",
         "detail_no_last_button": "No button observed yet",
         "detail_channels_heading": "Physical position behaviour",
+        "channel_external": "Handled outside this panel",
+        "channel_external_body": (
+            "This is a note only. Automations, scripts and events work as before."
+        ),
+        "channel_external_switch": "Handled outside this panel",
         "channel_title": "Channel {channel}",
         "channel_binding": "Binding",
         "button_title": "Button {button}",
@@ -664,6 +669,11 @@ STRINGS: dict[str, dict[str, str]] = {
         "detail_last_button": "Naposledy aktivní tlačítko",
         "detail_no_last_button": "Zatím nebylo pozorováno žádné tlačítko",
         "detail_channels_heading": "Chování fyzických poloh",
+        "channel_external": "Ovládáno mimo tento panel",
+        "channel_external_body": (
+            "Jde pouze o poznámku. Automatizace, skripty a události fungují jako dříve."
+        ),
+        "channel_external_switch": "Ovládáno mimo tento panel",
         "channel_title": "Kanál {channel}",
         "channel_binding": "Propojení",
         "button_title": "Tlačítko {button}",

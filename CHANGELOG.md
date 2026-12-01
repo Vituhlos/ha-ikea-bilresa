@@ -8,6 +8,9 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 ## [Unreleased]
 
 ### Added
+- **A wheel channel can be marked as handled outside the panel**, for a channel
+  that an automation or a script drives. The panel then stops presenting it as
+  waiting for a binding. A note only; no events or bindings change. (Issue #67.)
 - Configurable maximum volume (0–100%, default 100%) for wheel volume bindings,
   available in the panel and native binding form. Other volume controls and
   button actions are unaffected; if they raise the volume above the limit, the
