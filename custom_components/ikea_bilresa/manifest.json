@@ -1,6 +1,7 @@
 {
   "domain": "ikea_bilresa",
   "name": "IKEA BILRESA",
+  "categories": ["buttons_remotes"],
   "codeowners": ["@Vituhlos"],
   "config_flow": true,
   "dependencies": ["frontend", "http", "matter", "panel_custom", "websocket_api"],
