@@ -40,7 +40,7 @@ YAML.
   posouvá. Část *Číselník* nastavuje, o kolik ji posune jedno cvaknutí a kolik
   přidá rychlejší otáčení; na propojení to nemá vliv.
 - **Jazyk a téma.** Panel mluví jazykem zvoleným v profilu každého uživatele
-  (česky nebo anglicky). Téma, kvůli kterému jsou hlavní tlačítka nečitelná,
+  (česky, anglicky nebo německy). Téma, kvůli kterému jsou hlavní tlačítka nečitelná,
   může nastavit dvě proměnné; viz [Řešení potíží](troubleshooting.md).
 
 Panel lze použít místo nativního průvodce popsaného v [ovládacích

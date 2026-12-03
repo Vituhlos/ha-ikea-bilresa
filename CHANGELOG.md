@@ -8,6 +8,9 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 ## [Unreleased]
 
 ### Added
+- **German.** The panel and the setup forms speak German, from the translation
+  contributed by @chrisr79; texts added since 0.6.1 were translated for this
+  release and wait for a native speaker's review. (Issue #87.)
 - **A Repairs notice for a binding whose target no longer exists**, cleared once
   the target exists again or the binding changes. A target that is only
   unavailable raises nothing. (Issue #92.)

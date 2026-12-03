@@ -42,7 +42,7 @@ dobrovolné.
 | | |
 |---|---|
 | ⚡ **Reakce v reálném čase** | Reaguje na `MultiPressOngoing` už během otáčení, ne až po zastavení. |
-| 🖥️ **Panel v postranním menu** | Přehled zařízení, editor s jednou částí na každé gesto, živý test a diagnostika jen pro čtení. Česky a anglicky. |
+| 🖥️ **Panel v postranním menu** | Přehled zařízení, editor s jednou částí na každé gesto, živý test a diagnostika jen pro čtení. Česky, anglicky a německy. |
 | 🎚️ **Ovládací propojení bez YAML** | Otáčení stmívá světlo nebo mění hlasitost, polohu krytu, teplotu či ventilátor; stisk, dvojitý stisk, trojitý stisk nebo podržení přepne, zapne či vypne, nebo spustí **scénu** či **skript**. |
 | 🎛️ **Události a spouštěče** | Event entity, spouštěč automatizace pro každé gesto, sběrnicová událost a okamžité krátké uvolnění pro rychlé automatizace. |
 | 📟 **Entity číselníku a tlačítka** | Každý kanál kolečka má navíc číselník 1–100 a přepínač zapnuto/vypnuto pro automatizace a dashboardy. |

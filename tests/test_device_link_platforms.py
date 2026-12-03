@@ -42,6 +42,11 @@ BUTTON_SERIAL = ("matter", "serial_BUTTON0001")
 PLATFORMS = {"event": event, "number": number, "switch": switch}
 
 
+def _natives(node: int, endpoints) -> list[str]:
+    """The standard button entities, which only a core that knows them gets."""
+    return [f"{node}_ep{ep}_button" for ep in endpoints] * event.NATIVE_BUTTON_EVENTS
+
+
 def _wheel() -> BilresaWheel:
     endpoints: dict[int, SwitchEndpoint] = {}
     for channel in (1, 2, 3):
@@ -149,11 +154,11 @@ async def test_linked_entities_register_on_the_matter_device(
         [f"{WHEEL_NODE}_ch{c}" for c in (1, 2, 3)]
         + [f"{WHEEL_NODE}_ch{c}_dial" for c in (1, 2, 3)]
         + [f"{WHEEL_NODE}_ch{c}_button" for c in (1, 2, 3)]
+        + _natives(WHEEL_NODE, (3, 6, 9))
     )
-    assert sorted(by_device[button_device.id]) == [
-        f"{BUTTON_NODE}_ep1",
-        f"{BUTTON_NODE}_ep2",
-    ]
+    assert sorted(by_device[button_device.id]) == sorted(
+        [f"{BUTTON_NODE}_ep1", f"{BUTTON_NODE}_ep2", *_natives(BUTTON_NODE, (1, 2))]
+    )
     assert set(by_device) == {wheel_device.id, button_device.id}
     # Nothing of ours in the device registry, and Matter still owns its own.
     assert instance.own_devices() == []
@@ -224,7 +229,8 @@ async def test_upgrade_from_the_rc13_layout_on_home_assistant_2026_9(
     await instance.setup_platforms()
 
     after = {entity.unique_id: entity for entity in instance.ours()}
-    assert {uid: entity.entity_id for uid, entity in after.items()} == before
+    assert {uid: after[uid].entity_id for uid in before} == before
+    assert sorted(set(after) - set(before)) == _natives(WHEEL_NODE, (3, 6, 9))
     assert {entity.device_id for entity in after.values()} == {matter.id}
     assert instance.devices.async_get(duplicate.id) is None
     assert instance.own_devices() == []
@@ -248,7 +254,7 @@ async def test_live_entities_follow_a_matter_device_created_later(
 
     assert {e.device_id for e in instance.ours()} == {matter.id}
     assert instance.devices.async_get(standalone.id) is None
-    assert len(instance.ours()) == 9
+    assert len(instance.ours()) == 9 + len(_natives(WHEEL_NODE, (3, 6, 9)))
     for entity in instance.ours():
         assert hass.states.get(entity.entity_id) is not None
     assert instance.coordinator.device_links.device_id(WHEEL_NODE) == matter.id

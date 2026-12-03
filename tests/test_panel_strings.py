@@ -63,7 +63,8 @@ def test_regional_tag_falls_back_to_its_base_language() -> None:
     assert resolve_language("cs") == "cs"
     assert resolve_language("en-GB") == "en"
     assert resolve_language("cs-CZ") == "cs"
-    assert resolve_language("de") == DEFAULT_LANGUAGE
+    assert resolve_language("de-AT") == "de"
+    assert resolve_language("fr") == DEFAULT_LANGUAGE
     assert resolve_language(None) == DEFAULT_LANGUAGE
     assert resolve_language("") == DEFAULT_LANGUAGE
 

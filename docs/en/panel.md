@@ -42,7 +42,7 @@ everything without YAML.
   moves. The *Dial* section sets how far one notch moves it and how much
   turning faster adds; it does not affect the binding.
 - **Language and theme.** The panel follows the language chosen in each user's
-  own profile (English or Czech). A theme that makes the primary buttons
+  own profile (English, Czech or German). A theme that makes the primary buttons
   unreadable can set two variables; see [Troubleshooting](troubleshooting.md).
 
 The panel can be used instead of, or together with, the native flow described in

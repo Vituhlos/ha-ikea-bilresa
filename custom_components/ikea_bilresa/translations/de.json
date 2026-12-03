@@ -1,0 +1,425 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "IKEA BILRESA",
+        "description": "Verbinde dich mit dem Matter-Server, der deine BILRESA-Drehräder bereits steuert. Die URL ist aus deiner Matter-Integration vorausgefüllt – belasse sie so, sofern du den Matter-Server nicht an einem anderen Ort ausführst.",
+        "data": {
+          "url": "Matter-Server WebSocket-URL"
+        }
+      },
+      "reconfigure": {
+        "title": "Matter-Server-Verbindung ändern",
+        "description": "Aktualisiere die Matter-Server WebSocket-URL. Die neue Adresse wird getestet, bevor die Integration die Verbindung wiederherstellt.",
+        "data": {
+          "url": "Matter-Server WebSocket-URL"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Verbindung zum Matter-Server fehlgeschlagen. Überprüfe die URL und stelle sicher, dass das Matter-Server-Add-on ausgeführt wird."
+    },
+    "abort": {
+      "already_configured": "IKEA BILRESA ist bereits eingerichtet."
+    }
+  },
+  "config_subentries": {
+    "binding": {
+      "title": "Fernbedienung verbinden",
+      "initiate_flow": {
+        "user": "Fernbedienung hinzufügen",
+        "reconfigure": "Fernbedienung neu konfigurieren"
+      },
+      "entry_type": "Fernbedienung hinzufügen",
+      "step": {
+        "user": {
+          "title": "BILRESA-Fernbedienung konfigurieren",
+          "description": "Wähle ein BILRESA-Gerät aus oder kopiere eine bestehende Belegung. Drehrad-Kanäle zeigen Dreh- und Tastenaktionen an; Doppeltasten-Endpunkte zeigen nur die Aktionen an, die ihre Hardware unterstützt.",
+          "data": {
+            "binding_profile": "Startprofil",
+            "copy_from": "Einstellungen aus bestehender Belegung kopieren (optional)",
+            "node_id": "BILRESA-Gerät",
+            "channel": "Kanal",
+            "endpoint": "Taste",
+            "target": "Ziel (eine oder mehrere Lampen, oder ein Mediaplayer, eine Abdeckung, ein Klimagerät, ein Ventilator, eine Zahl)",
+            "mode": "Scroll-Steuerung",
+            "step": "Änderung pro Rasterstufe (% des Bereichs)",
+            "acceleration": "Beschleunigung (schnelleres Scrollen = größere Schritte)",
+            "min_brightness": "Minimale Helligkeit (%, 0 = Scrollen kann ausschalten)",
+            "max_brightness": "Maximale Helligkeit (%)",
+            "max_volume": "Maximale Lautstärke (%)",
+            "transition": "Glättung großer Sprünge (s)",
+            "first_notch_transition": "Überblendung der ersten Rasterstufe (s, leer: keine)",
+            "rotate_off_switch": "Beim Drehen ausgeschalteter Schalter (optional)",
+            "click_action": "Aktion bei einfachem Tastendruck (leer: umschalten, oder ein Skript oder eine Szene ausführen)",
+            "button_response": "Tastenreaktion",
+            "click_target": "Ziel für einfachen Tastendruck",
+            "double_press_target": "Ziel des Doppeldrucks (optional)",
+            "double_press_action": "Aktion bei Doppeldruck (leer: umschalten, oder ein Skript oder eine Szene ausführen)",
+            "triple_press_target": "Ziel des Dreifachdrucks (optional)",
+            "triple_press_action": "Aktion bei Dreifachdruck (leer: umschalten, oder ein Skript oder eine Szene ausführen)",
+            "hold_target": "Ziel für Gedrückthalten",
+            "hold_target_action": "Aktion des Gedrückthaltens auf sein Ziel (leer: umschalten, oder ein Skript oder eine Szene ausführen)",
+            "hold_action": "Aktion beim Gedrückthalten",
+            "ramp_direction": "Dimmrichtung beim Gedrückthalten",
+            "ramp_mode": "Stufenloses Anpassen: was es ändert (leer: wie beim Drehen, Helligkeit bei einer Taste)",
+            "ramp_interval": "Stufenloses Anpassen: Zeit zwischen den Schritten (leer: 0,2 s)",
+            "ramp_notches": "Stufenloses Anpassen: Rasterstufen pro Schritt (leer: 1)",
+            "scenes": "Szenen, die durch einfachen Tastendruck durchgeschaltet werden (optional, überschreibt dessen Aktion)",
+            "step_curve": "Schrittkurve"
+          },
+          "data_description": {
+            "button_response": "„Sofort“ wird beim ersten Drücken ausgeführt und erfordert, dass Mehrfachklick- und Halteaktionen deaktiviert sind. „Schnelles Loslassen“ wird nach dem ersten kurzen Loslassen ausgeführt. „Mehrfachklick-Erkennung“ wartet auf die vollständige Geste. Öffentliche BILRESA-Ereignisse bleiben in jedem Modus vollständig klassifiziert.",
+            "transition": "Schnelles Drehen erreicht Home Assistant in Stapeln von Rasterstufen. Eine einzelne Rasterstufe wird immer sofort angewendet, damit das Rad reaktionsschnell bleibt; ein größerer Stapel wird proportional zu seiner Größe über maximal diese Dauer verteilt. 0 deaktiviert die Glättung.",
+            "step_curve": "Wenn schnelles Scrollen sprunghaft wirkt – besonders im unteren Bereich –, stelle dies auf „Wahrnehmungsgerecht“ und teste es erneut. Belasse es auf „Linear“, wenn die Lampe ihre Dimmung bereits selbst ausgleicht – eine doppelte Korrektur ist schlechter als gar keine."
+          }
+        },
+        "profile": {
+          "title": "Drehrad-Profil wählen",
+          "description": "Wähle Standardwerte als Ausgangspunkt für diesen Drehrad-Kanal. Auf dem nächsten Bildschirm kannst du jeden Wert anpassen.",
+          "data": {
+            "binding_profile": "Startprofil"
+          }
+        },
+        "reconfigure": {
+          "title": "Fernbedienung neu konfigurieren",
+          "description": "Passe diesen Drehrad-Kanal oder Doppeltasten-Endpunkt an. Es werden nur Optionen angezeigt, die von der ausgewählten Hardware unterstützt werden.",
+          "data": {
+            "node_id": "BILRESA-Gerät",
+            "channel": "Kanal",
+            "endpoint": "Taste",
+            "target": "Ziel (eine oder mehrere Lampen, oder ein Mediaplayer, eine Abdeckung, ein Klimagerät, ein Ventilator, eine Zahl)",
+            "mode": "Scroll-Steuerung",
+            "step": "Änderung pro Rasterstufe (% des Bereichs)",
+            "acceleration": "Beschleunigung (schnelleres Scrollen = größere Schritte)",
+            "min_brightness": "Minimale Helligkeit (%, 0 = Scrollen kann ausschalten)",
+            "max_brightness": "Maximale Helligkeit (%)",
+            "max_volume": "Maximale Lautstärke (%)",
+            "transition": "Glättung großer Sprünge (s)",
+            "first_notch_transition": "Überblendung der ersten Rasterstufe (s, leer: keine)",
+            "rotate_off_switch": "Beim Drehen ausgeschalteter Schalter (optional)",
+            "click_action": "Aktion bei einfachem Tastendruck (leer: umschalten, oder ein Skript oder eine Szene ausführen)",
+            "button_response": "Tastenreaktion",
+            "click_target": "Ziel für einfachen Tastendruck",
+            "double_press_target": "Ziel des Doppeldrucks (optional)",
+            "double_press_action": "Aktion bei Doppeldruck (leer: umschalten, oder ein Skript oder eine Szene ausführen)",
+            "triple_press_target": "Ziel des Dreifachdrucks (optional)",
+            "triple_press_action": "Aktion bei Dreifachdruck (leer: umschalten, oder ein Skript oder eine Szene ausführen)",
+            "hold_target": "Ziel für Gedrückthalten",
+            "hold_target_action": "Aktion des Gedrückthaltens auf sein Ziel (leer: umschalten, oder ein Skript oder eine Szene ausführen)",
+            "hold_action": "Aktion beim Gedrückthalten",
+            "ramp_direction": "Dimmrichtung beim Gedrückthalten",
+            "ramp_mode": "Stufenloses Anpassen: was es ändert (leer: wie beim Drehen, Helligkeit bei einer Taste)",
+            "ramp_interval": "Stufenloses Anpassen: Zeit zwischen den Schritten (leer: 0,2 s)",
+            "ramp_notches": "Stufenloses Anpassen: Rasterstufen pro Schritt (leer: 1)",
+            "scenes": "Szenen, die durch einfachen Tastendruck durchgeschaltet werden (optional, überschreibt dessen Aktion)",
+            "step_curve": "Schrittkurve"
+          },
+          "data_description": {
+            "button_response": "„Sofort“ wird beim ersten Drücken ausgeführt und erfordert, dass Mehrfachklick- und Halteaktionen deaktiviert sind. „Schnelles Loslassen“ wird nach dem ersten kurzen Loslassen ausgeführt. „Mehrfachklick-Erkennung“ wartet auf die vollständige Geste. Öffentliche BILRESA-Ereignisse bleiben in jedem Modus vollständig klassifiziert.",
+            "transition": "Schnelles Drehen erreicht Home Assistant in Stapeln von Rasterstufen. Eine einzelne Rasterstufe wird immer sofort angewendet, damit das Rad reaktionsschnell bleibt; ein größerer Stapel wird proportional zu seiner Größe über maximal diese Dauer verteilt. 0 deaktiviert die Glättung.",
+            "step_curve": "Wenn schnelles Scrollen sprunghaft wirkt – besonders im unteren Bereich –, stelle dies auf „Wahrnehmungsgerecht“ und teste es erneut. Belasse es auf „Linear“, wenn die Lampe ihre Dimmung bereits selbst ausgleicht – eine doppelte Korrektur ist schlechter als gar keine."
+          }
+        }
+      },
+      "error": {
+        "fast_response_conflicts_with_multi_press": "„Schnelles Loslassen“ kann nicht mit einem Mehrfachklick-Ziel kombiniert werden. Entferne dieses Ziel oder wähle die Mehrfachklick-Erkennung.",
+        "instant_response_conflicts_with_multi_press": "„Sofort“ kann nicht mit einem Mehrfachklick-Ziel kombiniert werden. Entferne dieses Ziel oder wähle die Mehrfachklick-Erkennung.",
+        "instant_response_conflicts_with_hold": "„Sofort“ kann nicht mit einer separaten Halteaktion kombiniert werden. Setze Gedrückthalten auf „Nichts tun“ oder wähle „Schnelles Loslassen“ / „Mehrfachklick-Erkennung“.",
+        "mode_target_mismatch": "Dieses Ziel ist nicht mit der ausgewählten Scroll-Steuerung kompatibel. Wähle eine passende Entität oder ändere, was das Scrollen steuert.",
+        "multiple_targets_require_light_mode": "Mehrere Ziele gibt es nur für Lampen im Modus Helligkeit, Farbtemperatur oder Farbe. Wähle ein einzelnes Ziel oder einen Lampenmodus.",
+        "target_required": "Wähle ein Ziel für diese Aktion aus oder setze die Aktion auf „Nichts tun“.",
+        "scene_cannot_turn_off": "Eine Szene kann nur ausgeführt, nicht ausgeschaltet werden. Wähle für diese Geste Umschalten oder Einschalten.",
+        "ramp_requires_light": "Stufenloses Anpassen beim Gedrückthalten braucht eine Lampe oder eine Abdeckung als Ziel.",
+        "ramp_mode_target_mismatch": "Das Ziel des Gedrückthaltens kann das nicht ändern.",
+        "action_not_supported": "Dieses Ziel kann das nicht. Wähle eine der dafür angebotenen Aktionen.",
+        "actions_required": "Lege die auszuführenden Aktionen zuerst im BILRESA-Panel fest oder wähle eine andere Aktion.",
+        "scenes_replace_short_press": "Das Durchschalten von Szenen ersetzt das kurze Drücken, daher kann es keine Aktionen ausführen. Schalte das Durchschalten aus oder wähle eine andere Aktion."
+      },
+      "abort": {
+        "no_devices": "Es wurden noch keine unterstützten BILRESA-Geräte entdeckt. Stelle sicher, dass das Gerät in der Matter-Integration funktioniert, und versuche es erneut."
+      }
+    }
+  },
+  "selector": {
+    "click_action": {
+      "options": {
+        "toggle": "Umschalten",
+        "on": "Einschalten",
+        "off": "Ausschalten",
+        "play_pause": "Wiedergabe / Pause",
+        "play": "Wiedergabe",
+        "pause": "Pause",
+        "stop": "Stopp",
+        "next": "Nächster Titel",
+        "previous": "Vorheriger Titel",
+        "volume_up": "Lauter",
+        "volume_down": "Leiser",
+        "mute_toggle": "Stumm / laut",
+        "open": "Öffnen",
+        "close": "Schließen",
+        "open_tilt": "Lamellen öffnen",
+        "close_tilt": "Lamellen schließen",
+        "stop_tilt": "Lamellen stoppen",
+        "lock": "Verriegeln",
+        "start": "Starten",
+        "return_home": "Zur Basis zurückkehren",
+        "locate": "Orten",
+        "press": "Taste drücken",
+        "trigger": "Automation ausführen",
+        "speed_up": "Schneller",
+        "speed_down": "Langsamer",
+        "next_option": "Nächste Option",
+        "previous_option": "Vorherige Option",
+        "first_option": "Erste Option",
+        "last_option": "Letzte Option",
+        "step_up": "Erhöhen",
+        "step_down": "Verringern",
+        "run": "Aktionen ausführen (im BILRESA-Panel festgelegt)",
+        "none": "Nichts tun"
+      }
+    },
+    "target_action": {
+      "options": {
+        "toggle": "Umschalten (eine Szene wird ausgeführt)",
+        "on": "Einschalten (ein Skript oder eine Szene wird ausgeführt)",
+        "off": "Ausschalten (ein Skript wird gestoppt)",
+        "play_pause": "Wiedergabe / Pause",
+        "play": "Wiedergabe",
+        "pause": "Pause",
+        "stop": "Stopp",
+        "next": "Nächster Titel",
+        "previous": "Vorheriger Titel",
+        "volume_up": "Lauter",
+        "volume_down": "Leiser",
+        "mute_toggle": "Stumm / laut",
+        "open": "Öffnen",
+        "close": "Schließen",
+        "open_tilt": "Lamellen öffnen",
+        "close_tilt": "Lamellen schließen",
+        "stop_tilt": "Lamellen stoppen",
+        "lock": "Verriegeln",
+        "start": "Starten",
+        "return_home": "Zur Basis zurückkehren",
+        "locate": "Orten",
+        "press": "Taste drücken",
+        "trigger": "Automation ausführen",
+        "speed_up": "Schneller",
+        "speed_down": "Langsamer",
+        "next_option": "Nächste Option",
+        "previous_option": "Vorherige Option",
+        "first_option": "Erste Option",
+        "last_option": "Letzte Option",
+        "step_up": "Erhöhen",
+        "step_down": "Verringern",
+        "run": "Aktionen ausführen (im BILRESA-Panel festgelegt)"
+      }
+    },
+    "scroll_mode": {
+      "options": {
+        "brightness": "Lichthelligkeit",
+        "color_temp": "Lichtfarbtemperatur",
+        "color": "Lichtfarbe",
+        "volume": "Mediaplayer-Lautstärke",
+        "cover_position": "Abdeckungsposition",
+        "cover_tilt": "Lamellenneigung",
+        "temperature": "Klima-Zieltemperatur",
+        "fan_speed": "Lüftergeschwindigkeit",
+        "number": "Zahlenwert"
+      }
+    },
+    "hold_action": {
+      "options": {
+        "toggle": "Ziel umschalten (eine Szene wird ausgeführt)",
+        "ramp": "Zielwert beim Gedrückthalten verändern",
+        "run": "Aktionen ausführen (im BILRESA-Panel festgelegt)",
+        "none": "Nichts tun"
+      }
+    },
+    "binding_profile": {
+      "options": {
+        "custom": "Benutzerdefiniert",
+        "light": "Lichtdimmer",
+        "media": "Medienlautstärke",
+        "cover": "Abdeckungsposition",
+        "climate": "Klimatemperatur",
+        "scenes": "Szenenauswahl"
+      }
+    },
+    "button_response": {
+      "options": {
+        "instant": "Sofort beim ersten Drücken",
+        "fast": "Schnelles Loslassen",
+        "multi_press": "Einfach-, Doppel- oder Dreifachklick erkennen"
+      }
+    },
+    "dual_button_response": {
+      "options": {
+        "instant": "Sofort beim ersten Drücken",
+        "fast": "Schnelles Loslassen",
+        "multi_press": "Einfach- oder Doppelklick erkennen"
+      }
+    },
+    "ramp_direction": {
+      "options": {
+        "alternate": "Nach jedem Gedrückthalten wechseln",
+        "up": "Immer aufwärts (heller oder öffnen)",
+        "down": "Immer abwärts (dunkler oder schließen)"
+      }
+    },
+    "step_curve": {
+      "options": {
+        "linear": "Linear (Standard)",
+        "perceptual": "Wahrnehmungsgerecht (gleichmäßig für das Auge)"
+      }
+    }
+  },
+  "system_health": {
+    "info": {
+      "configured": "Konfiguriert",
+      "config_entry_state": "Status des Konfigurationseintrags",
+      "matter_server_connected": "Matter-Server verbunden",
+      "matter_server_version": "Matter-Server SDK-Version",
+      "matter_event_source": "Matter-Ereignisquelle",
+      "last_matter_event": "Letztes Matter-Ereignis",
+      "fallback_reason": "Fallback-Grund der Ereignisquelle",
+      "discovered_wheels": "Entdeckte BILRESA-Drehräder",
+      "configured_bindings": "Konfigurierte Belegungen"
+    }
+  },
+  "issues": {
+    "missing_target": {
+      "title": "Einer BILRESA-Verknüpfung fehlt ein Ziel",
+      "description": "Die Verknüpfung {binding} verwendet Entitäten, die nicht mehr existieren: {entities}. Öffne das BILRESA-Panel und wähle ein anderes Ziel oder entferne die Verknüpfung. Dieser Hinweis verschwindet, sobald jedes Ziel existiert."
+    },
+    "cannot_connect": {
+      "title": "Matter-Server nicht erreichbar",
+      "description": "IKEA BILRESA kann keine Verbindung zum Matter-Server unter {url} herstellen. Drehräder reagieren nicht, bis die Verbindung wiederhergestellt ist. Überprüfe, ob das Matter-Server-Add-on ausgeführt wird."
+    },
+    "legacy_device_triggers": {
+      "title": "Automatisierungen verwenden veraltete BILRESA-Geräte-Auslöser",
+      "description": "Diese Automatisierungen starten noch über einen BILRESA-Geräte-Auslöser und werden nicht mehr ausgeführt:\n\n{automations}\n\nGeräte-Auslöser wurden entfernt, da das Gerät des Drehrads seit Home Assistant 2026.8 allein zur Matter-Integration gehört. Öffne jede Automatisierung, lösche den Geräte-Auslöser und füge stattdessen einen der BILRESA-Auslöser hinzu, zum Beispiel **BILRESA nach oben gescrollt**, mit der Kanal-Entität des Drehrads als Ziel. Dieser Hinweis verschwindet, sobald keine Automatisierung mehr einen Geräte-Auslöser verwendet."
+    }
+  },
+  "entity": {
+    "event": {
+      "button_press": {
+        "name": "Taste {button} gedrückt",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "single_press": "Einfacher Druck",
+              "multi_press": "Mehrfacher Druck",
+              "long_press_start": "Langer Druck begonnen",
+              "long_press_end": "Langer Druck beendet"
+            }
+          },
+          "press_count": {
+            "name": "Anzahl der Drücke"
+          }
+        }
+      },
+      "channel_press": {
+        "name": "Kanal {channel} gedrückt",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "single_press": "Einfacher Druck",
+              "multi_press": "Mehrfacher Druck",
+              "long_press_start": "Langer Druck begonnen",
+              "long_press_end": "Langer Druck beendet"
+            }
+          },
+          "press_count": {
+            "name": "Anzahl der Drücke"
+          }
+        }
+      },
+      "channel": {
+        "name": "Kanal {channel}",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "rotate_up": "Nach oben gescrollt",
+              "rotate_down": "Nach unten gescrollt",
+              "press": "Einmal gedrückt",
+              "double_press": "Zweimal gedrückt",
+              "triple_press": "3-mal gedrückt",
+              "hold": "Gedrückt gehalten",
+              "release": "Nach Gedrückthalten losgelassen"
+            }
+          },
+          "notches": {
+            "name": "Rasterstufen"
+          },
+          "presses": {
+            "name": "Tastendrücke"
+          },
+          "observed_duration_ms": {
+            "name": "Gemessene Dauer"
+          }
+        }
+      },
+      "button": {
+        "name": "Taste {button}",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "press": "Einmal gedrückt",
+              "double_press": "Zweimal gedrückt",
+              "triple_press": "3-mal gedrückt",
+              "hold": "Gedrückt gehalten",
+              "release": "Nach Gedrückthalten losgelassen"
+            }
+          },
+          "presses": {
+            "name": "Tastendrücke"
+          },
+          "observed_duration_ms": {
+            "name": "Gemessene Dauer"
+          }
+        }
+      }
+    },
+    "number": {
+      "dial": {
+        "name": "Drehrad {channel}"
+      }
+    },
+    "switch": {
+      "channel_button": {
+        "name": "Taste {channel}"
+      }
+    }
+  },
+  "triggers": {
+    "rotated_up": {
+      "name": "BILRESA nach oben gescrollt",
+      "description": "Löst aus, wenn ein BILRESA-Drehradkanal nach oben gescrollt wird."
+    },
+    "rotated_down": {
+      "name": "BILRESA nach unten gescrollt",
+      "description": "Löst aus, wenn ein BILRESA-Drehradkanal nach unten gescrollt wird."
+    },
+    "pressed": {
+      "name": "BILRESA einmal gedrückt",
+      "description": "Löst aus, wenn eine BILRESA-Taste einmal gedrückt wird."
+    },
+    "double_pressed": {
+      "name": "BILRESA zweimal gedrückt",
+      "description": "Löst aus, wenn eine BILRESA-Taste zweimal gedrückt wird."
+    },
+    "triple_pressed": {
+      "name": "BILRESA 3-mal gedrückt",
+      "description": "Löst aus, wenn eine BILRESA-Drehradtaste 3-mal gedrückt wird."
+    },
+    "held": {
+      "name": "BILRESA gedrückt gehalten",
+      "description": "Löst aus, wenn eine BILRESA-Taste gedrückt gehalten wird."
+    },
+    "released": {
+      "name": "BILRESA nach Gedrückthalten losgelassen",
+      "description": "Löst aus, wenn eine BILRESA-Taste nach dem Gedrückthalten losgelassen wird."
+    }
+  }
+}

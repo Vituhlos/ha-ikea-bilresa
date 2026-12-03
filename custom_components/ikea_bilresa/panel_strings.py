@@ -1149,6 +1149,600 @@ STRINGS: dict[str, dict[str, str]] = {
         ),
         "menu": "Otevřít postranní panel Home Assistant",
     },
+    "de": {
+        "connected": "Verbunden",
+        "unavailable": "Nicht verfügbar",
+        "unknown": "Keine Rückmeldung",
+        "not_configured": "Nicht konfiguriert",
+        "add_binding": "Steuerungszuweisung hinzufügen",
+        "edit_binding": "Zuweisung bearbeiten",
+        "community_tool_link": "Beschriftungen für deine Schalter gestalten",
+        "community_tool_note": "Community-Werkzeug von Liquidmasl",
+        "community_tool_new_window": "öffnet sich in einem neuen Fenster",
+        "save_short": "Speichern",
+        "discard_changes": "Verwerfen",
+        "discard_armed": "Verwerfen?",
+        "target_unavailable": "{target} — nicht verfügbar",
+        "target_missing": "{target} — existiert nicht mehr",
+        "configured": "Konfiguriert",
+        "button_actions": "Tastenaktionen",
+        "multiple_targets": "{count} Ziele",
+        "mode_brightness": "Stufenloses Dimmen",
+        "mode_color_temp": "Farbtemperatur",
+        "mode_color": "Farbe",
+        "mode_volume": "Lautstärke",
+        "mode_cover_position": "Abdeckungsposition",
+        "mode_cover_tilt": "Lamellenneigung",
+        "mode_temperature": "Temperatur",
+        "mode_fan_speed": "Lüftergeschwindigkeit",
+        "mode_number": "Wert",
+        "mode_scenes": "Szenen ({count})",
+        "quantity_brightness": "Helligkeit",
+        "quantity_color_temp": "Weißtemperatur",
+        "quantity_color": "Farbe",
+        "quantity_volume": "Lautstärke",
+        "quantity_cover_position": "Position",
+        "quantity_cover_tilt": "Neigung",
+        "quantity_temperature": "Temperatur",
+        "quantity_fan_speed": "Geschwindigkeit",
+        "quantity_number": "Wert",
+        "no_activity": "Noch keine Aktivität",
+        "last_on_channel": "zuletzt auf Kanal {channel}",
+        "last_on_button": "zuletzt auf Taste {button}",
+        "overview_title": "BILRESA-Geräte",
+        "summary_connected": "{count} verbunden",
+        "summary_unavailable": "{count} nicht verfügbar",
+        "summary_unknown": "{count} ohne Rückmeldung",
+        "matter_connected": "Matter verbunden",
+        "matter_offline": "Matter offline",
+        "banner_matter_offline": (
+            "Matter ist getrennt. Die folgenden Geräte zeigen ihren letzten "
+            "bekannten Zustand."
+        ),
+        "banner_updates_stopped": (
+            "Live-Aktualisierungen gestoppt. Diese Ansicht ist möglicherweise veraltet."
+        ),
+        "banner_target_missing": (
+            "Zuweisungen auf {count} Geräten verweisen auf Entitäten, die in "
+            "Home Assistant nicht mehr existieren. Öffne ein markiertes "
+            "Bedienelement und wähle ein anderes Ziel."
+        ),
+        "banner_target_missing_named": (
+            "Die Zuweisung auf Kanal {channel} von {wheel} verweist auf eine "
+            "Entität, die in Home Assistant nicht mehr existiert. Öffne den "
+            "Kanal und wähle ein anderes Ziel."
+        ),
+        "banner_target_missing_button_named": (
+            "Die Zuweisung auf Taste {button} von {wheel} verweist auf eine "
+            "Entität, die in Home Assistant nicht mehr existiert. Öffne die "
+            "Taste und wähle ein anderes Ziel."
+        ),
+        "empty_title": "Keine BILRESA-Geräte gefunden",
+        "empty_connected": (
+            "Die Integration ist verbunden, hat aber noch kein Gerät erkannt."
+        ),
+        "empty_offline": (
+            "Home Assistant ist nicht mit Matter verbunden, daher wird kein "
+            "Gerät angezeigt."
+        ),
+        "error_title": "Integration nicht erreichbar",
+        "retry": "Erneut versuchen",
+        "back": "Zurück zu allen BILRESA-Geräten",
+        "detail_views": "Gerätedetailansichten",
+        "field_step_curve": "Schrittverteilung",
+        "field_step_curve_help": (
+            "Wenn schnelles Drehen sprunghaft wirkt, besonders im unteren "
+            "Bereich, wechsle auf wahrnehmungsangepasst und drehe erneut. "
+            "Belasse es auf linear, wenn die Lampe das Dimmen bereits selbst "
+            "ausgleicht – doppeltes Korrigieren ist schlechter als gar keines."
+        ),
+        "step_curve_linear": "Linear (Standard)",
+        "step_curve_perceptual": "Wahrnehmungsangepasst (gleichmäßig fürs Auge)",
+        "channel_off_note": "er tut nichts, bis du ihn hier wieder einschaltest.",
+        "settings_dial_intro": (
+            "Die Zahlen-Entität jedes Kanals (1 bis 100): Das Drehrad verstellt"
+            " sie und Automationen können sie lesen. Auf die Verknüpfung hat "
+            "sie keinen Einfluss."
+        ),
+        "settings_dial_title": "Drehregler",
+        "settings_step_help": "In den eigenen Einheiten des Drehreglers, 1 bis 100.",
+        "settings_channel_enabled": "Kanal {channel} aktiv",
+        "settings_step": "Drehregler-Änderung pro Rasterstufe",
+        "settings_acceleration": "Drehregler-Beschleunigung",
+        "settings_acceleration_help": (
+            "Schnelleres Drehen bewegt den Drehregler pro Rasterstufe weiter. 0"
+            " % schaltet dies aus."
+        ),
+        "settings_save": "Drehregler speichern",
+        "settings_saved": "Drehregler gespeichert",
+        "settings_disabled_badge": "Aus",
+        "settings_error_conflict": (
+            "Diese Einstellungen wurden an anderer Stelle geändert. Öffne das "
+            "Rad erneut und versuche es noch einmal."
+        ),
+        "settings_error_generic": "Die Einstellungen konnten nicht gespeichert werden.",
+        "tab_channels": "Kanäle",
+        "tab_buttons": "Tasten",
+        "tab_live": "Live-Test",
+        "tab_diagnostics": "Diagnose",
+        "detail_area_none": "Kein Bereich",
+        "detail_last_activity": "Letzte Aktivität",
+        "detail_last_channel": "Zuletzt aktiver Kanal",
+        "detail_no_last_channel": "Noch kein Kanal erfasst",
+        "detail_last_button": "Zuletzt aktive Taste",
+        "detail_no_last_button": "Noch keine Taste erfasst",
+        "detail_channels_heading": "Verhalten der physischen Positionen",
+        "channel_external": "Außerhalb dieses Panels gesteuert",
+        "channel_external_body": (
+            "Das ist nur ein Hinweis. Automationen, Skripte und Ereignisse "
+            "funktionieren wie bisher."
+        ),
+        "channel_external_switch": "Außerhalb dieses Panels gesteuert",
+        "channel_title": "Kanal {channel}",
+        "channel_binding": "Zuweisung",
+        "button_title": "Taste {button}",
+        "target_none": "Kein Ziel konfiguriert",
+        "target_same_as_rotation": "Wie das Dreh-Ziel",
+        "binding_editor_title": "Zuweisung für Kanal {channel} bearbeiten",
+        "binding_editor_button_title": "Zuweisung für Taste {button} bearbeiten",
+        "field_mode": "Modus",
+        "field_target": "Ziel",
+        "field_target_help": (
+            "Wähle mehrere Lampen, um sie gemeinsam zu steuern. Alle erhalten "
+            "denselben Wert, den das Drehrad vorgibt."
+        ),
+        "field_step": "Zieländerung pro Rasterstufe",
+        "field_step_help": "Wie weit eine Rasterstufe das Ziel verändert.",
+        "field_acceleration": "Drehbeschleunigung",
+        "field_acceleration_help": (
+            "Schnelleres Drehen bewegt das Ziel pro Rasterstufe weiter. 0 % "
+            "schaltet dies aus."
+        ),
+        "field_transition_help": (
+            "Schnelle Drehungen treffen gebündelt ein. Ein größeres Bündel wird"
+            " auf bis zu diese Dauer verteilt; 0 s schaltet die Glättung aus."
+        ),
+        "target_empty_is_rotation": "Leer lassen, um das Dreh-Ziel zu verwenden.",
+        "scene_add": "Szene hinzufügen",
+        "scene_add_placeholder": "Szene hinzufügen…",
+        "scene_move_up": "{scene} nach oben verschieben",
+        "scene_move_down": "{scene} nach unten verschieben",
+        "scene_remove": "{scene} entfernen",
+        "ledger_then_release": "{hold}; beim Loslassen: {release}",
+        "field_transition": "Glättung großer Sprünge",
+        "field_first_notch_transition": "Überblendung der ersten Rasterstufe",
+        "field_first_notch_transition_help": (
+            "Bei 0 s wird eine einzelne Rasterstufe, mit der das Drehen "
+            "beginnt, sofort ausgeführt. Eine kurze Überblendung, etwa 0,4 s, "
+            "macht langsames Drehen weniger stufig."
+        ),
+        "field_rotate_off_switch": "Beim Drehen ausgeschalteter Schalter",
+        "field_rotate_off_switch_help": (
+            "Zum Beispiel ein Adaptive-Lighting-Schalter, damit er deinen Wert "
+            "nicht zurücknimmt. Schalte ihn mit einer Taste oder einer "
+            "Automation wieder ein."
+        ),
+        "field_min_brightness": "Minimale Helligkeit",
+        "field_max_brightness": "Maximale Helligkeit",
+        "field_max_volume": "Maximale Lautstärke",
+        "field_press_response": "Reaktion",
+        "rotation_more": "Weitere Dreheinstellungen",
+        "gesture_needs_waiting": (
+            "Benötigt die Reaktion „{response}“ für kurzes Drücken."
+        ),
+        "gesture_action": "Aktion",
+        "gesture_target": "Ziel",
+        "field_ramp_direction": "Richtung der Anpassung",
+        "field_scenes": "Szenen",
+        "field_scenes_help": (
+            "Jedes kurze Drücken aktiviert die nächste Szene in dieser Reihenfolge."
+        ),
+        "section_rotation": "Drehung",
+        "click_toggle": "Ziel umschalten",
+        "click_on": "Ziel einschalten",
+        "click_off": "Ziel ausschalten",
+        "click_none": "Keine Aktion",
+        "click_scenes": "Szenen durchschalten",
+        "click_scene_on": "Szene ausführen",
+        "click_script_on": "Skript ausführen",
+        "click_script_off": "Skript stoppen",
+        "click_script_toggle": "Skript umschalten",
+        "click_play_pause": "Wiedergabe / Pause",
+        "click_play": "Wiedergabe",
+        "click_pause": "Pause",
+        "click_stop": "Stopp",
+        "click_next": "Nächster Titel",
+        "click_previous": "Vorheriger Titel",
+        "click_volume_up": "Lauter",
+        "click_volume_down": "Leiser",
+        "click_mute_toggle": "Stumm / laut",
+        "click_open": "Öffnen",
+        "click_close": "Schließen",
+        "click_open_tilt": "Lamellen öffnen",
+        "click_close_tilt": "Lamellen schließen",
+        "click_stop_tilt": "Lamellen stoppen",
+        "click_lock": "Verriegeln",
+        "click_start": "Starten",
+        "click_return_home": "Zur Basis zurückkehren",
+        "click_locate": "Orten",
+        "click_press": "Taste drücken",
+        "click_trigger": "Automation ausführen",
+        "click_speed_up": "Schneller",
+        "click_speed_down": "Langsamer",
+        "click_next_option": "Nächste Option",
+        "click_previous_option": "Vorherige Option",
+        "click_first_option": "Erste Option",
+        "click_last_option": "Letzte Option",
+        "click_step_up": "Erhöhen",
+        "click_step_down": "Verringern",
+        "cover_cannot_stop": (
+            "Diese Abdeckung kann nicht anhalten, daher bewegt sie das "
+            "Gedrückthalten nicht."
+        ),
+        "cover_open_warning": (
+            "Diese Taste öffnet ein Garagentor oder ein Tor, ohne dass jemand hinsieht."
+        ),
+        "script_run_help": (
+            "Startet das Skript und teilt ihm mit, welche Geste es gestartet "
+            "hat, in den Variablen gesture, presses, channel, endpoint und "
+            "device."
+        ),
+        "script_toggle_help": (
+            "Startet das Skript oder stoppt es, wenn es läuft. Ein Umschalten "
+            "kann dem Skript keine Variablen übergeben."
+        ),
+        "gesture_hold_effect": "Wirkung auf das Ziel",
+        "hold_toggle": "Auf das Ziel des Gedrückthaltens wirken",
+        "hold_ramp": "Ziel stufenlos anpassen oder bewegen, solange gedrückt",
+        "hold_none": "Keine Aktion",
+        "field_ramp_mode": "Was das Gedrückthalten ändert",
+        "ramp_mode_same": "Dasselbe wie beim Drehen",
+        "ramp_mode_default_button": "Helligkeit",
+        "field_ramp_interval": "Zeit zwischen den Schritten",
+        "field_ramp_interval_help": "Eine kürzere Zeit ändert schneller.",
+        "field_ramp_notches": "Rasterstufen pro Schritt",
+        "field_ramp_notches_help": (
+            "Jeder Schritt entspricht so vielen Rasterstufen der Änderung pro "
+            "Rasterstufe."
+        ),
+        "ramp_direction_alternate": "Abwechselnd hoch und runter",
+        "ramp_direction_up": "Immer aufwärts (heller oder öffnen)",
+        "ramp_direction_down": "Immer abwärts (dunkler oder schließen)",
+        "button_response_instant": "Beim ersten Drücken ausführen",
+        "button_response_fast": "Nach dem ersten kurzen Loslassen ausführen",
+        "button_response_multi_press": "Auf Einfach-/Doppel-/Dreifachdruck warten",
+        "dual_button_response_instant": "Beim ersten Drücken ausführen",
+        "dual_button_response_fast": "Nach dem ersten kurzen Loslassen ausführen",
+        "dual_button_response_multi_press": "Auf Einfach- oder Doppeldruck warten",
+        "save_binding": "Zuweisung speichern",
+        "delete_binding": "Zuweisung löschen",
+        "keep_binding": "Zuweisung behalten",
+        "delete_binding_confirm": (
+            "Diese Kanalzuweisung löschen? Das Rad steuert die zugehörigen "
+            "Ziele dann nicht mehr."
+        ),
+        "delete_button_binding_confirm": (
+            "Diese Tastenzuweisung löschen? Die Taste steuert die zugehörigen "
+            "Ziele dann nicht mehr."
+        ),
+        "binding_saved": "Zuweisung gespeichert und aktiviert.",
+        "binding_validation_failed": (
+            "Behebe die markierten Felder und speichere erneut."
+        ),
+        "binding_conflict": (
+            "Diese Zuweisung wurde an anderer Stelle geändert. Die zuletzt "
+            "gespeicherten Werte werden angezeigt; prüfe sie vor dem Speichern."
+        ),
+        "binding_save_failed": "Zuweisung konnte nicht gespeichert werden: {error}",
+        "binding_delete_failed": "Zuweisung konnte nicht gelöscht werden: {error}",
+        "binding_test_failed": "Test konnte nicht ausgeführt werden: {error}",
+        "binding_error_unloaded": "Die Integration ist nicht geladen.",
+        "binding_error_wheel_missing": "Das Rad ist nicht mehr verfügbar.",
+        "binding_error_binding_missing": "Die Zuweisung existiert nicht mehr.",
+        "binding_error_channel_occupied": (
+            "Dieser Radkanal hat bereits eine andere Zuweisung."
+        ),
+        "binding_error_button_occupied": (
+            "Diese Taste hat bereits eine andere Zuweisung."
+        ),
+        "binding_error_control_mismatch": (
+            "Dieses Bedienelement gehört nicht zum ausgewählten BILRESA-Gerät."
+        ),
+        "binding_error_control_missing": (
+            "Dieses Bedienelement ist nicht mehr verfügbar."
+        ),
+        "binding_error_binding_address_mismatch": (
+            "Diese Zuweisung gehört zu einem anderen Bedienelement. Lade das "
+            "Panel neu und versuche es erneut."
+        ),
+        "binding_error_gesture_unsupported": (
+            "Dieses BILRESA-Gerät unterstützt diese Geste nicht."
+        ),
+        "binding_error_binding_not_configured": (
+            "Konfiguriere dieses Bedienelement, bevor du es testest."
+        ),
+        "validation_invalid_value": "Wähle oder gib einen gültigen Wert ein.",
+        "validation_target_required": "Wähle ein Ziel.",
+        "validation_ramp_requires_light": (
+            "Stufenloses Anpassen braucht eine Lampe oder eine Abdeckung als "
+            "Ziel des Gedrückthaltens."
+        ),
+        "validation_ramp_mode_target_mismatch": "Das Ziel kann das nicht ändern.",
+        "validation_scene_cannot_turn_off": (
+            "Eine Szene kann nur ausgeführt, nicht ausgeschaltet werden. Wähle "
+            "„Ziel umschalten“ oder „Ziel einschalten“."
+        ),
+        "validation_scenes_required": "Füge mindestens eine Szene hinzu.",
+        "validation_action_not_supported": (
+            "Dieses Ziel kann das nicht. Wähle eine der dafür angebotenen Aktionen."
+        ),
+        "validation_actions_required": (
+            "Füge mindestens eine auszuführende Aktion hinzu oder wähle eine "
+            "andere Aktion."
+        ),
+        "validation_actions_incomplete": "Wähle für jede Zeile eine Aktion.",
+        "validation_actions_invalid": (
+            "Was du in den Aktionen eingegeben hast, ist ungültig. Korrigiere "
+            "es oder lade neu."
+        ),
+        "validation_scenes_replace_short_press": (
+            "Das Durchschalten von Szenen ersetzt das kurze Drücken, daher kann"
+            " es keine Aktionen ausführen."
+        ),
+        "validation_mode_target_mismatch": (
+            "Der ausgewählte Drehmodus kann diese Entität nicht steuern."
+        ),
+        "validation_multiple_targets_require_light_mode": (
+            "Mehrere Ziele gibt es nur für Lampen im Modus Dimmen, "
+            "Farbtemperatur oder Farbe."
+        ),
+        "validation_maximum_must_exceed_minimum": (
+            "Die maximale Helligkeit muss größer als die minimale Helligkeit sein."
+        ),
+        "validation_fast_response_conflicts_with_multi_press": (
+            "Schnelles Loslassen kann nicht mit Doppel- oder Dreifachdruck "
+            "kombiniert werden."
+        ),
+        "validation_instant_response_conflicts_with_multi_press": (
+            "Sofortige Reaktion kann nicht mit Doppel- oder Dreifachdruck "
+            "kombiniert werden."
+        ),
+        "validation_instant_response_conflicts_with_hold": (
+            "Für die sofortige Reaktion muss die Halteaktion auf „Keine Aktion“"
+            " gesetzt sein."
+        ),
+        "binding_gesture_rotation": "Nach links / rechts drehen",
+        "binding_gesture_short_press": "Kurzes Drücken",
+        "binding_gesture_double_press": "Doppeltes Drücken",
+        "binding_gesture_triple_press": "Dreifaches Drücken",
+        "binding_gesture_hold": "Gedrückthalten",
+        "binding_gesture_release": "Loslassen",
+        "action_toggle": "Umschalten",
+        "action_turn_on": "Einschalten",
+        "action_turn_off": "Ausschalten",
+        "action_run": "Ausführen",
+        "action_stop": "Stoppen",
+        "action_none": "Keine Aktion",
+        "action_run_actions": "Aktionen ausführen",
+        "click_run": "Aktionen ausführen",
+        "hold_run": "Aktionen ausführen",
+        "actions_label": "Auszuführende Aktionen",
+        "actions_help": (
+            "Geschrieben wie in einer Automation. Die Geste wird ihnen in den "
+            "Variablen gesture, presses, channel, endpoint und device "
+            "übergeben."
+        ),
+        "actions_loading": "Der Aktionseditor von Home Assistant wird geladen...",
+        "actions_fallback": (
+            "Der Aktionseditor von Home Assistant ist hier nicht verfügbar, "
+            "daher werden die Aktionen als einfache Liste bearbeitet. Es sind "
+            "dieselben Daten: Nichts geht verloren."
+        ),
+        "actions_empty": "Noch keine Aktionen.",
+        "actions_add": "Aktion hinzufügen",
+        "actions_remove": "Entfernen",
+        "actions_service": "Aktion",
+        "actions_target_ids": "Entitäten, durch Kommas getrennt",
+        "actions_data": "Daten (JSON)",
+        "actions_json": "Alle Aktionen als JSON",
+        "actions_json_invalid": "Das ist kein gültiges JSON der erwarteten Art.",
+        "actions_choose": "Wähle eine Aktion",
+        "actions_complex": "Eine komplexere Aktion; bearbeite sie im JSON unten:",
+        "action_cycle_scenes": "Szenen durchschalten",
+        "action_ramp": "Ziel stufenlos anpassen",
+        "action_ramp_alternate": "Hoch- oder runterregeln",
+        "action_ramp_up": "Heller stellen",
+        "action_ramp_down": "Dunkler stellen",
+        "action_stop_ramp": "Anpassung stoppen",
+        "action_cover_ramp_alternate": "Öffnen oder schließen, solange gedrückt",
+        "action_cover_ramp_up": "Öffnen, solange gedrückt",
+        "action_cover_ramp_down": "Schließen, solange gedrückt",
+        "action_stop_cover": "Abdeckung anhalten",
+        "action_play_pause": "Wiedergabe / Pause",
+        "action_play": "Wiedergabe",
+        "action_pause": "Pause",
+        "action_next": "Nächster Titel",
+        "action_previous": "Vorheriger Titel",
+        "action_volume_up": "Lauter",
+        "action_volume_down": "Leiser",
+        "action_mute_toggle": "Stumm / laut",
+        "action_open": "Öffnen",
+        "action_close": "Schließen",
+        "action_open_tilt": "Lamellen öffnen",
+        "action_close_tilt": "Lamellen schließen",
+        "action_stop_tilt": "Lamellen stoppen",
+        "action_lock": "Verriegeln",
+        "action_start": "Starten",
+        "action_return_home": "Zur Basis zurückkehren",
+        "action_locate": "Orten",
+        "action_press": "Taste drücken",
+        "action_trigger": "Automation ausführen",
+        "action_speed_up": "Schneller",
+        "action_speed_down": "Langsamer",
+        "action_next_option": "Nächste Option",
+        "action_previous_option": "Vorherige Option",
+        "action_first_option": "Erste Option",
+        "action_last_option": "Letzte Option",
+        "action_step_up": "Erhöhen",
+        "action_step_down": "Verringern",
+        "wheel_missing_title": "BILRESA-Gerät nicht mehr verfügbar",
+        "wheel_missing_body": (
+            "Das Gerät wurde entfernt oder die Integration neu geladen. Kehre "
+            "zur Übersicht zurück."
+        ),
+        "live_intro": (
+            "Drehe oder drücke das Rad. Zuerst wird die erkannte Geste "
+            "angezeigt und bei konfigurierten Kanälen die an das Ziel gesendete"
+            " Aktion."
+        ),
+        "live_button_intro": (
+            "Drücke eine der beiden Tasten. Zuerst wird die erkannte Geste "
+            "angezeigt und bei konfigurierten Tasten die an das Ziel gesendete "
+            "Aktion."
+        ),
+        "live_result_label": "Aktionsergebnis",
+        "live_event_label": "Letzte Geste",
+        "live_listening": "Empfängt",
+        "live_stopped": "Empfang gestoppt",
+        "live_waiting_title": "Warte auf das Rad",
+        "live_waiting_body": (
+            "Drehe oder drücke dieses Rad. Aktivitäten werden nur angezeigt, "
+            "solange diese Ansicht geöffnet ist."
+        ),
+        "live_button_waiting_title": "Warte auf Tastendruck",
+        "live_button_waiting_body": (
+            "Drücke eine Taste einfach, doppelt oder halte sie gedrückt. "
+            "Aktivitäten werden nur angezeigt, solange diese Ansicht geöffnet "
+            "ist."
+        ),
+        "live_error": (
+            "Live-Aktivität gestoppt. Verlasse den Live-Test und öffne ihn "
+            "erneut, um es noch einmal zu versuchen."
+        ),
+        "result_unavailable": "Geste erkannt",
+        "result_unavailable_detail": (
+            "Für dieses Ereignis ist kein detailliertes Ergebnis verfügbar."
+        ),
+        "result_pending_detail": "Warte auf Abschluss der konfigurierten Aktion.",
+        "result_not_configured_channel_detail": (
+            "Die Geste hat Home Assistant erreicht."
+        ),
+        "result_not_configured_button_detail": "Die Geste hat Home Assistant erreicht.",
+        "result_gesture_rotate": "Drehung erkannt",
+        "result_gesture_press": "Drücken erkannt",
+        "result_gesture_double_press": "Doppeltes Drücken erkannt",
+        "result_gesture_triple_press": "Dreifaches Drücken erkannt",
+        "result_gesture_hold": "Gedrückthalten erkannt",
+        "result_gesture_release": "Loslassen erkannt",
+        "result_gesture_received": "Geste erkannt",
+        "dispatch_success": "Aktion gesendet",
+        "dispatch_accepted": "Home Assistant hat die Aktion angenommen",
+        "dispatch_pending": "Aktion wird an Home Assistant gesendet",
+        "dispatch_skipped": "Zuweisung hat die Aktion übersprungen",
+        "dispatch_not_configured": "Dieser Kanal steuert noch nichts",
+        "dispatch_not_configured_button": "Diese Taste steuert noch nichts",
+        "dispatch_completed": "Zuweisungsaktion abgeschlossen",
+        "dispatch_received": "Geste empfangen; warte auf Ergebnis",
+        "dispatch_failed": "Aktion nicht gesendet",
+        "dispatch_unknown": "Aktionsstatus nicht verfügbar",
+        "result_kind_brightness": "Helligkeit",
+        "result_kind_color_temperature": "Farbtemperatur",
+        "result_kind_color": "Farbe",
+        "result_kind_volume": "Lautstärke",
+        "result_kind_position": "Position",
+        "result_kind_tilt": "Neigung",
+        "result_kind_temperature": "Temperatur",
+        "result_kind_fan_speed": "Lüftergeschwindigkeit",
+        "result_kind_value": "Wert",
+        "result_scene": "Szene {position}/{total} · {target}",
+        "result_entity_action": "{action} · {target}",
+        "result_ramp_stopped": "Anpassung beim Halten gestoppt",
+        "result_fast_press_complete": "Einfachdruck sofort gesendet",
+        "service_toggle": "Umschalten",
+        "service_turn_on": "Einschalten",
+        "service_turn_off": "Ausschalten",
+        "service_run": "Ausführen",
+        "service_stop": "Stoppen",
+        "source_panel_test": "Über die Panel-Teststeuerung ausgelöst",
+        "test_controls_heading": "Konfigurierte Aktionen testen",
+        "test_controls_intro": (
+            "Diese Steuerelemente führen die echte Zuweisung ohne physisches "
+            "Rad aus. Sie können Ziel-Entitäten sofort verändern."
+        ),
+        "test_controls_button_intro": (
+            "Diese Steuerelemente führen die echte Zuweisung ohne Drücken der "
+            "physischen Taste aus. Sie können Ziel-Entitäten sofort verändern."
+        ),
+        "test_channel": "Kanal {channel} testen",
+        "test_button": "Taste {button} testen",
+        "test_rotate_down": "Nach unten drehen",
+        "test_rotate_up": "Nach oben drehen",
+        "test_single": "Einfach drücken",
+        "test_double": "Doppelt drücken",
+        "test_triple": "Dreifach drücken",
+        "test_hold": "Halten starten",
+        "test_release": "Halten loslassen",
+        "test_no_bindings": "Konfiguriere einen Kanal, um Panel-Tests zu aktivieren.",
+        "test_no_button_bindings": (
+            "Konfiguriere eine Taste, um Panel-Tests zu aktivieren."
+        ),
+        "direction_up": "hoch",
+        "direction_down": "runter",
+        "gesture_rotate": "Kanal {channel} · {direction} drehen · {delta} Schritte",
+        "gesture_press_single": "Kanal {channel} · Einfachdruck",
+        "gesture_press_double": "Kanal {channel} · Doppeldruck",
+        "gesture_press_triple": "Kanal {channel} · Dreifachdruck",
+        "gesture_hold": "Kanal {channel} · Halten",
+        "gesture_release": "Kanal {channel} · Loslassen",
+        "gesture_unknown": "Kanal {channel} · Aktivität empfangen",
+        "live_channels_heading": "Kanäle",
+        "gesture_button_press_single": "Taste {button} · Einfachdruck",
+        "gesture_button_press_double": "Taste {button} · Doppeldruck",
+        "gesture_button_hold": "Taste {button} · Halten",
+        "gesture_button_release": "Taste {button} · Loslassen",
+        "gesture_button_unknown": "Taste {button} · Aktivität empfangen",
+        "gesture_observed_duration": "{duration} s erfasst",
+        "live_buttons_heading": "Tasten",
+        "live_recent": "Letzte Ereignisse",
+        "live_setup_channel": "Kanal {channel} konfigurieren",
+        "live_setup_button": "Taste {button} konfigurieren",
+        "diagnostics_heading": "Gerätestatus",
+        "diagnostics_intro": (
+            "Schreibgeschützter Status aus Home Assistant. Private "
+            "Matter-Kennungen werden nicht angezeigt."
+        ),
+        "diagnostic_availability": "Geräteverfügbarkeit",
+        "diagnostic_matter": "Matter-Verbindung",
+        "diagnostic_source": "Ereignisquelle",
+        "diagnostic_link": "Matter-Geräteverknüpfung",
+        "diagnostic_linked": "Verknüpft",
+        "diagnostic_not_linked": "Nicht verknüpft",
+        "diagnostic_health_ok": "Rad ist bereit",
+        "diagnostic_health_attention": "Rad erfordert Aufmerksamkeit",
+        "diagnostic_health_ok_body": (
+            "Matter und Live-Ereignisübertragung sind verbunden."
+        ),
+        "diagnostic_connection_heading": "Verbindung",
+        "diagnostic_activity_heading": "Aktivität",
+        "diagnostic_technical_details": "Technische Details",
+        "diagnostic_contract": "Panel-Vertrag",
+        "source_core": "Home Assistant Matter-Client",
+        "source_fallback": "Passiver WebSocket-Fallback",
+        "source_unloaded": "Integration entladen",
+        "recovery_heading": "Empfohlene Maßnahme",
+        "recovery_ok": "Es ist keine Wiederherstellungsmaßnahme erforderlich.",
+        "recovery_matter": (
+            "Prüfe die Matter-Integration und die Verbindung zum Matter-Server."
+        ),
+        "recovery_unavailable": (
+            "Prüfe die Batterie des Rads und bringe es näher an das Matter-Netzwerk."
+        ),
+        "recovery_unknown": (
+            "Prüfe, ob das Rad in Home Assistant vorhanden ist, und lade die "
+            "Integration dann neu."
+        ),
+        "menu": "Home Assistant-Seitenleiste öffnen",
+    },
 }
 
 

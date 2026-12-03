@@ -23,6 +23,7 @@ from custom_components.ikea_bilresa.const import (
     MODE_COLOR,
     MODE_COLOR_TEMP,
     MODE_COVER,
+    MODE_COVER_TILT,
     MODE_FAN,
     MODE_NUMBER,
     MODE_TEMPERATURE,
@@ -206,6 +207,7 @@ MODE_DOMAIN = {
     MODE_COLOR: "light",
     MODE_VOLUME: "media_player",
     MODE_COVER: "cover",
+    MODE_COVER_TILT: "cover",
     MODE_TEMPERATURE: "climate",
     MODE_FAN: "fan",
     MODE_NUMBER: "number",  # or input_number, drawn per binding

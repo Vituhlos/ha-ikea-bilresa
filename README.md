@@ -43,7 +43,7 @@ entirely optional.
 | | |
 |---|---|
 | ⚡ **Real-time scrolling** | Reacts to `MultiPressOngoing` while you turn the wheel, not only after you stop. |
-| 🖥️ **A panel in the sidebar** | Overview of your devices, an editor with one section per gesture, a live test and read-only diagnostics. English and Czech. |
+| 🖥️ **A panel in the sidebar** | Overview of your devices, an editor with one section per gesture, a live test and read-only diagnostics. English, Czech and German. |
 | 🎚️ **Control bindings, no YAML** | Scrolling dims a light or moves a volume, cover, temperature or fan; a press, double press, triple press or hold toggles, turns on or off, or runs a **scene** or a **script**. |
 | 🎛️ **Events and triggers** | Event entities, an automation trigger for every gesture, a bus event, and an immediate short-release for fast automations. |
 | 📟 **Dial and button entities** | Every wheel channel also has a 1–100 dial and an on/off toggle for automations and dashboards. |

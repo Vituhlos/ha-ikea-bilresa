@@ -110,7 +110,7 @@ async def test_panel_ships_every_language_so_it_can_follow_the_user(
     assert await async_setup_panel(hass) is True
 
     config = registrar.await_args.kwargs["config"]
-    assert set(config["labels_by_language"]) == {"en", "cs"}
+    assert set(config["labels_by_language"]) == {"en", "cs", "de"}
     assert (
         config["labels_by_language"]["en"]["add_binding"]
         != (config["labels_by_language"]["cs"]["add_binding"])
