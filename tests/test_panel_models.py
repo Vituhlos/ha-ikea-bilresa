@@ -1006,7 +1006,7 @@ def test_an_unknown_instance_language_falls_back_to_english(monkeypatch) -> None
         [_subentry(NODE_A, 1, **{CONF_MODE: MODE_BRIGHTNESS, CONF_TARGET: "light.a"})],
     )
 
-    snapshot = async_overview_snapshot(_hass(language="de"), entry)
+    snapshot = async_overview_snapshot(_hass(language="fr"), entry)
 
     assert snapshot["wheels"][0]["channels"][0]["behaviour"] == "Smooth dimming"
 

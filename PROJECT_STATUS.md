@@ -5,6 +5,30 @@ The dated log up to the first handoff, and the entries `main` wrote on 2026-10-2
 (PR #16, Issue #9 / PRs #14 and #15, PR #13, the 0.6.1 language release), are in
 [docs/archive/PROJECT_STATUS_HISTORY_2026-10-25.md](docs/archive/PROJECT_STATUS_HISTORY_2026-10-25.md).
 
+## Stable 0.7.0 work branch — 2026-12-03, Claude Code
+
+Local branch `release/0.7.0-work` in the worktree `ha-ikea-bilresa-070`, based on
+`agent/panel-0.6.1` `46d8cb5`. **Nothing is pushed**; no PR, tag or release.
+The internal plan and table of every issue and PR is the Outline page
+*Release 0.7.0* (collection *BILRESA – interní vývojová dokumentace*).
+
+Done on the branch: PRs #86, #73 and #75 merged with authorship; #37 cover
+actions, hold-to-move and stop on release (button and wheel); #88 ramp speed;
+#89 hold mode independent of rotation; #22 readable accent label; #70 fade of
+the first notch; #90 switch turned off while turning (Adaptive Lighting); #87
+German (contributor's 0.6.1 files plus new texts, not reviewed by a native
+speaker); #92 standard button event entities for HA 2026.12, dropping of
+repeated Matter events, cover tilt, Repairs notice for removed targets,
+Marketplace category `buttons_remotes`, CI jobs for HA 2026.8 and 2026.12.0b3;
+fixes from an independent Opus review; "Upgrading from 0.6.1" in CHANGELOG.
+
+Not done: #4 waits for the owner's name (name, domain and branding unchanged);
+replies to issue and PR authors; hardware tests of E2490 and E2489; HA
+2026.12.0 stable (only 2026.12.0b3 exists, repeat everything on the stable);
+panel check in a real browser for the newest changes.
+
+VERIFICATION_RESULTS_PLACEHOLDER
+
 ## Maximum volume for wheel bindings — 2026-11-13
 
 Local feature branch `feat/maximum-volume`, based on `origin/agent/panel-0.6.1`.

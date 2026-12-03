@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ## [Unreleased]
 
+### Upgrading from 0.6.1
+- **Reload the browser page** (or clear the app's cache) after updating. Until
+  then the panel may still run its old script and miss new actions, such as the
+  cover choices.
+- **Existing bindings, settings, entities and automations stay as they are.**
+  New things appear beside them: on Home Assistant 2026.12 one *press* event
+  entity per physical button for the standard button triggers.
+- **What behaves differently:** holding a wheel's centre button on a cover now
+  moves the cover and stops it on release instead of stepping its position;
+  the `ikea_bilresa_event` bus also carries `short_release`; the smooth-dimming
+  blueprint is no longer shipped (automations made from it keep working).
+- **Going back to 0.6.1 is not safe** once a binding uses something 0.6.1 does
+  not know (several lights, *Run actions*, a cover or helper action, the new
+  hold settings): 0.6.1 may fail to set up, or turn such a press into a toggle.
+  Take a backup before updating and restore it rather than downgrading.
+
 ### Added
 - **German.** The panel and the setup forms speak German, from the translation
   contributed by @chrisr79; texts added since 0.6.1 were translated for this

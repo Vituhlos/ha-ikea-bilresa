@@ -1390,7 +1390,7 @@ test("the panel speaks its user's language, not the instance's", () => {
   assert.equal(panel._t("add_binding"), "Add a control binding");
 
   // A language the panel does not speak falls back to the instance's.
-  panel._hass = { language: "de" };
+  panel._hass = { language: "fr" };
   assert.equal(panel._lang(), "cs");
   assert.equal(panel._t("add_binding"), "Přidat propojení");
 });
