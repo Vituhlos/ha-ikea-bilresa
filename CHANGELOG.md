@@ -24,6 +24,9 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
   Take a backup before updating and restore it rather than downgrading.
 
 ### Added
+- **An icon of its own.** An original drawing of the remote, shown on the
+  integration and Marketplace pages instead of the empty placeholder. The name
+  and the domain stay as they are. (Issue #4.)
 - **German.** The panel and the setup forms speak German, from the translation
   contributed by @chrisr79; texts added since 0.6.1 were translated for this
   release and wait for a native speaker's review. (Issue #87.)
