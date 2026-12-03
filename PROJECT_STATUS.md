@@ -70,11 +70,14 @@ are covered in panel/runtime tests.
 - The latest functional CI run
   [47106412044](https://github.com/Vituhlos/ha-ikea-bilresa/actions/runs/47106412044)
   is `action_required` with zero jobs on code/test commit `88d8fe3`; PR checks
-  are pending. No CI run exists for the later documentation-only handoff commit.
-  CI run `47098775116` passed on the preceding `1bf7c09` head only. Request
-  maintainer approval for run `47106412044` or a replacement; do not report
-  either as passed. Fresh Codex and CodeRabbit reviews on the final head remain
-  outstanding; the latest review is on `1bf7c09`.
+  are pending. Documentation-only handoff commit `3721e7c` also has CI run
+  [47106745845](https://github.com/Vituhlos/ha-ikea-bilresa/actions/runs/47106745845)
+  in `action_required` with zero jobs; no run is visible for the later status
+  clarification commit `d8759a5` yet. CI run `47098775116` passed on the
+  preceding `1bf7c09` head only. Request maintainer approval for the latest run
+  or a replacement; do not report either as passed. Fresh Codex and CodeRabbit
+  results on the final head remain outstanding; the latest review is on
+  `1bf7c09`.
 - The PR description still says the physical check is only recommended and
   none blocks stable, contrary to section I and the changelog. Available PR
   tools cannot edit its description; maintainer correction remains needed.
