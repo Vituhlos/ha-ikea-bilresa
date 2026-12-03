@@ -1,90 +1,76 @@
 # Project status and agent handoff
 
-Last updated: **2026-12-03 by Copilot** (PR #93 release-readiness follow-up; see the first section); before that **2026-12-03 by Claude Code** (stable 0.7.0 work branch); before that **2026-11-16 by Claude Code** (branch `agent/panel-0.6.1`: PR #11 merged; `0.7.0-rc.2` released and deployed; `0.7.0-rc.3` released and deployed; PR #19 merged: scene and script gesture targets; `0.7.0-rc.4` released and deployed; PR #25 and PR #20 merged on 2026-10-29: the theme variables and an action per gesture, BILRESA-21; `0.7.0-rc.5` released and deployed on 2026-10-29; AI-BOOT-00 (BILRESA-61): pull request #78 is open, see `## Done`).
+Last updated: **2026-12-03 by Copilot** (PR #93 retry and switch-order review follow-up; see the first section); before that **2026-12-03 by Copilot** (PR #93 release-readiness follow-up); before that **2026-12-03 by Claude Code** (stable 0.7.0 work branch); before that **2026-11-16 by Claude Code** (branch `agent/panel-0.6.1`: PR #11 merged; `0.7.0-rc.2` released and deployed; `0.7.0-rc.3` released and deployed; PR #19 merged: scene and script gesture targets; `0.7.0-rc.4` released and deployed; PR #25 and PR #20 merged on 2026-10-29: the theme variables and an action per gesture, BILRESA-21; `0.7.0-rc.5` released and deployed on 2026-10-29; AI-BOOT-00 (BILRESA-61): pull request #78 is open, see `## Done`).
 The dated log up to the first handoff, and the entries `main` wrote on 2026-10-25
 (PR #16, Issue #9 / PRs #14 and #15, PR #13, the 0.6.1 language release), are in
 [docs/archive/PROJECT_STATUS_HISTORY_2026-10-25.md](docs/archive/PROJECT_STATUS_HISTORY_2026-10-25.md).
 
-## Stable 0.7.0 work branch — 2026-12-03, Copilot follow-up
+## Stable 0.7.0 work branch — 2026-12-03, Copilot review follow-up
 
 Branch `release/0.7.0-work`, based on `agent/panel-0.6.1`. PR #93 remains open;
 no tag or release exists. The manifest is `0.7.0-rc.8`; existing stored
-bindings are unchanged. The prior focused cover-safety change is
-`88d8fe31e951253e4096862d396c972d12859043`; this CI follow-up corrects the
-test fixture and cleanup, plus the service-name type guard.
+bindings are unchanged. This follow-up addresses the CodeRabbit findings about
+the cover-stop movement retry budget, switch-off service ordering and the
+conditional Gate D conclusion.
 
-The follow-up changes `binding.py` and `coordinator.py`; adds focused tests in
-`tests/test_binding.py`, `tests/test_repeated_events.py`,
-`tests/test_panel_api.py` and `tests/panel_frontend.test.mjs`; and updates
-`CHANGELOG.md`, `docs/HARDWARE_TEST.md`, `docs/MATTERJS_COMPATIBILITY.md` and
-this handoff. `docs/DEVELOPMENT.md` already states the evidence-based Gate D
-policy and was not changed.
+`binding.py` leaves the one movement-triggered retry available until
+`_call_entity` accepts a dispatch; disconnected, unavailable and rejected
+attempts do not spend it. The separate reconnect retry remains. A configured
+switch-off now completes before queued rotation values dispatch; if the switch
+service fails, queued value changes are skipped, and releasing a hold cancels
+its not-yet-dispatched ramp steps. The changed files are
+`custom_components/ikea_bilresa/binding.py`, `tests/test_binding.py`,
+`docs/MATTERJS_COMPATIBILITY.md` and this handoff.
 
-Verified in code against Home Assistant Core 2026.12.0
-(`homeassistant/components/cover/services.py`): cover holds check the
-direction-specific movement feature as well as the matching stop feature. An
-owed stop is not cancelled by an unsupported or excluded newer cover service;
-actual Home Assistant service events and target exclusions are covered where
-the HA test version supports them. A qualifying movement report during an
-in-flight stop preserves at most one retry after a reported failure; existing
-expiry, reconnect and cancellation behavior remain. Malformed `data`/`version`
-storage envelopes are ignored without swallowing unrelated `KeyError`s, and
-removal of a Matter node prunes only that node's event history. Issue #37's
-E2489 button choices, independent endpoint saves and fixed-position Run action
-are covered in panel/runtime tests.
+Focused tests cover disconnected reports, unavailable reconnects, failure
+during an in-flight stop, `_call_entity` rejecting a dispatch, switch handlers
+that suspend before completion, switch-service failure, and release while a
+ramp is waiting. Existing tests continue to cover expiry, reconnect attempts,
+cancellation, direction and tilt semantics; these have not yet run locally.
+`docs/MATTERJS_COMPATIBILITY.md` now makes its stable-release conclusion
+conditional on maintainer acceptance of the proposed Gate D.
 
 ## Verified
 
-- Before this follow-up, CI run
-  [47107275542](https://github.com/Vituhlos/ha-ikea-bilresa/actions/runs/47107275542)
-  failed on head `56841668ef3937e741516d60c386a0ffdf79d47c`: the three Python
-  matrix jobs each reported the same two false-negative tilt-fixture cases and
-  one test teardown timer; mypy reported the optional service-name key at
-  `binding.py:1749`. The other functional/static jobs succeeded and the
-  scheduled pre-release job was skipped.
-- After the focused corrections, `python -m compileall -q
-  custom_components/ikea_bilresa/binding.py tests/test_binding.py` and
-  `git diff --check` pass. `node --test tests/panel_frontend.test.mjs
-  tests/iconset_frontend.test.mjs`: 113 passed.
+- `python -m compileall -q custom_components/ikea_bilresa/binding.py
+  tests/test_binding.py` and `git diff --check` pass.
+- `node --test tests/panel_frontend.test.mjs tests/iconset_frontend.test.mjs`:
+  113 passed.
 - `python tools/check.py --fast`: JSON, compile, syntax, diff and Node gates
-  pass; Ruff cannot run because it is not installed. The checker reports the
-  mypy gate without errors, but `mypy` is absent locally, so this is not a
-  type-check result.
-- Python is 3.12.3; Home Assistant, pytest, mypy and Ruff are absent, and no
-  Python 3.13+ interpreter is available. Therefore the Python regression tests,
-  mypy, Ruff and Agent Lab were not run locally. Use the compatible Python 3.14
-  CI matrix for post-fix verification; do not treat the pre-fix run as passing.
-- No firmware-emulation or physical test was run for this CI-only follow-up;
-  no hardware result is claimed.
-- No live Home Assistant browser/action-editor test or physical test was run.
-  The existing frontend tests exercise the native editor/fallback paths and
-  cache-busted panel URL; this is code/test evidence, not live UI evidence.
-- Secret scanning found no secrets, and CodeQL reported zero alerts on the
-  pushed code/test commit.
+  pass; Ruff format/lint cannot run because Ruff is not installed. Its mypy
+  result is not a type-check: `mypy` is not installed.
+- Python 3.12.3 has neither pytest nor Home Assistant installed;
+  `python -m pytest ...` fails with `No module named pytest`, and importing
+  Home Assistant fails with `No module named homeassistant`. The Python tests,
+  mypy, Ruff and Agent Lab were therefore not run locally. The Agent Lab was
+  not run without the Home Assistant test environment.
+- No physical test was performed; no hardware delivery or actuation result is
+  claimed.
 
 ## Remaining
 
+- Verify the Python regression tests, Ruff and mypy in CI on this follow-up;
+  the last known green CI run `47109429594` is for the preceding head
+  `5d184898`, not these changes. Obtain fresh Codex and CodeRabbit reviews.
 - **Stable 0.7.0 P1:** Run A in `docs/HARDWARE_TEST.md` section I remains
-  required: observe a real Matter Server restart during a cover hold, with no
-  competing command, and verify physical stopping. Run B for newer-command
-  cancellation is separate and optional only if safe; uncertain ordering is
-  inconclusive. The maintainer has no cover hardware; no physical result exists.
+  required until the maintainer decides the Gate D proposal: observe a real
+  Matter Server restart during a cover hold, with no competing command, and
+  verify physical stopping. Run B for newer-command cancellation is separate
+  and optional only if safe; uncertain ordering is inconclusive. No physical
+  result exists.
 - The maintainer has not explicitly accepted the evidence-based Gate D proposal.
   Do not claim approval. Lack of local cover hardware does not itself block a
   clearly labelled rc.8 test-candidate pre-release after CI and review gates.
-- Post-fix Python CI, Ruff, mypy, and fresh reviews must run on the new code/test
-  commit. No compatible local interpreter or Python test dependencies are
-  available. The earlier success on `1bf7c09` and failures on `5684166` do not
-  validate this correction.
 - The PR description still says the physical check is only recommended and
   none blocks stable, contrary to section I and the changelog. Available PR
   tools cannot edit its description; maintainer correction remains needed.
 - Issue #37 reply and the volunteer request are drafts only. Do not post them;
   no contributor has been contacted.
-- **Next action:** verify the new head’s Actions run and fresh Codex/CodeRabbit
-  reviews; if Actions requires approval, ask the maintainer to approve that run.
-  Record their results before deciding readiness. The maintainer decides Gate D
-  acceptance, corrects the PR description and handles release actions.
+- **Next action:** verify Actions and fresh Codex/CodeRabbit reviews on the
+  pushed follow-up; if Actions requires approval, ask the maintainer to approve
+  that run. Record their results before deciding readiness. The maintainer
+  decides Gate D acceptance, corrects the PR description and handles release
+  actions.
 
 ## Maximum volume for wheel bindings — 2026-11-13
 

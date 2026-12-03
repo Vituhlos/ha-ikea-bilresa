@@ -549,6 +549,10 @@ class LightBinding:
         self._latency_trace_target_seen = False
         self._active_action: WheelAction | None = None
         self._ramp_action: WheelAction | None = None
+        self._switch_off_task: asyncio.Task[None] | None = None
+        self._switch_pending_rotations: list[
+            tuple[int, bool, WheelAction | None, bool]
+        ] = []
 
     @property
     def node_id(self) -> int:
@@ -827,7 +831,7 @@ class LightBinding:
                     if not self._cover_stop_retry_used:
                         self._cover_stop_retry_pending = True
                 elif not self._cover_stop_retry_used:
-                    self._cover_stop_retry_used = True
+                    self._cover_stop_retry_pending = True
                     self._retry_owed_cover_stop()
             else:
                 # The cover is at rest or moving the other way; don't let the
@@ -1392,7 +1396,34 @@ class LightBinding:
             self._forget_target("target_unavailable")
             self._stop_ramp(change_direction=False)
             return False
-        self._switch_off_while_rotating()
+        switch = self._rotate_off_switch
+        if self._switch_off_task is not None:
+            self._switch_pending_rotations.append(
+                (notches, up, self._active_action, self._ramp_active)
+            )
+            return True
+        if switch is not None and self.hass.states.is_state(switch, "on"):
+            self._switch_pending_rotations.append(
+                (notches, up, self._active_action, self._ramp_active)
+            )
+            self._switch_off_task = self.hass.async_create_task(
+                self._switch_off_then_rotate(switch)
+            )
+            return True
+        return self._apply_rotation(notches, up)
+
+    @callback
+    def _apply_rotation(self, notches: int, up: bool) -> bool:
+        if not self._mode_target_valid:
+            self._report_activity("skipped", reason="mode_target_mismatch")
+            self._forget_target("mode_target_mismatch")
+            self._stop_ramp(change_direction=False)
+            return False
+        if self._target_state() is None:
+            self._report_activity("skipped", reason="target_unavailable")
+            self._forget_target("target_unavailable")
+            self._stop_ramp(change_direction=False)
+            return False
         if not self._trace.enabled:
             return self._rotate_mode(notches, up)
         # One row per applied step, covering every mode through the same path.
@@ -1421,17 +1452,39 @@ class LightBinding:
         )
         return changed
 
-    @callback
-    def _switch_off_while_rotating(self) -> None:
-        """Turn off the chosen switch before the value it controls changes."""
-        switch = self._rotate_off_switch
-        if switch is None or not self.hass.states.is_state(switch, "on"):
-            return
-        self.hass.async_create_task(
-            self.hass.services.async_call(
-                "switch", "turn_off", {ATTR_ENTITY_ID: switch}, blocking=False
+    async def _switch_off_then_rotate(self, switch: str) -> None:
+        """Wait for switch-off before applying the first queued rotation."""
+        try:
+            await self.hass.services.async_call(
+                "switch", "turn_off", {ATTR_ENTITY_ID: switch}, blocking=True
             )
-        )
+        except Exception:
+            _LOGGER.exception(
+                "Could not turn off %s before rotating; skipping queued changes",
+                switch,
+            )
+            pending, self._switch_pending_rotations = (
+                self._switch_pending_rotations,
+                [],
+            )
+            self._switch_off_task = None
+            if self._ramp_active and any(item[3] for item in pending):
+                self._stop_ramp(change_direction=False)
+            return
+
+        pending, self._switch_pending_rotations = self._switch_pending_rotations, []
+        self._switch_off_task = None
+        for notches, up, action, is_ramp in pending:
+            if self._closed:
+                return
+            if is_ramp and not self._ramp_active:
+                continue
+            previous_action = self._active_action
+            self._active_action = action
+            try:
+                self._apply_rotation(notches, up)
+            finally:
+                self._active_action = previous_action
 
     @callback
     def _rotate_mode(self, notches: int, up: bool) -> bool:
@@ -1628,6 +1681,9 @@ class LightBinding:
         moving = self._ramp_active and self._ramp_cover
         self._ramp_active = False
         self._ramp_action = None
+        self._switch_pending_rotations = [
+            item for item in self._switch_pending_rotations if not item[3]
+        ]
         self._use_mode(self._rotation_mode)
         if moving:
             self._send_cover_stop()
@@ -1653,7 +1709,6 @@ class LightBinding:
             return
         state = self._available_state(self._target)
         if state is None:
-            self._cover_stop_reconnect_pending = False
             self._track_owed_cover_stop()
             return
         if check_movement and not self._is_connected():
@@ -1667,8 +1722,6 @@ class LightBinding:
             self._clear_owed_stop()
             return
 
-        self._cover_stop_reconnect_pending = False
-        self._cover_stop_retry_pending = False
         self._cover_stop_inflight = True
         self._cover_stop_attempt += 1
         attempt = self._cover_stop_attempt
@@ -1694,6 +1747,11 @@ class LightBinding:
             self._cover_stop_inflight = False
             self._cover_stop_context_id = None
             self._track_owed_cover_stop()
+            return
+        if self._cover_stop_retry_pending:
+            self._cover_stop_retry_used = True
+        self._cover_stop_retry_pending = False
+        self._cover_stop_reconnect_pending = False
 
     @callback
     def _track_owed_cover_stop(self) -> None:
@@ -1730,10 +1788,7 @@ class LightBinding:
         self._track_owed_cover_stop()
         retry_after_failure = self._cover_stop_reconnect_pending
         if self._cover_stop_retry_pending and not self._cover_stop_retry_used:
-            self._cover_stop_retry_used = True
             retry_after_failure = True
-        self._cover_stop_reconnect_pending = False
-        self._cover_stop_retry_pending = False
         if retry_after_failure and self._is_connected():
             self._retry_owed_cover_stop()
 
@@ -2622,6 +2677,7 @@ class LightBinding:
     def _stop_sequences(self) -> None:
         """Stop whatever the gesture actions are still doing (on unload)."""
         self._closed = True
+        self._switch_pending_rotations.clear()
         for script in self._scripts.values():
             self.hass.async_create_task(script.async_stop())
         self._scripts.clear()
