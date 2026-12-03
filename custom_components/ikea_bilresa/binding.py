@@ -441,6 +441,7 @@ class LightBinding:
         self._ramp_watchdog_seconds: float = _RAMP_WATCHDOG_SECONDS
         # A stop that could not be sent because the cover was unreachable.
         self._cover_stop_owed = False
+        self._cover_stop_owed_at = 0.0
         # Whether the cover hold moves the tilt of the slats, not the cover.
         self._ramp_tilt = False
         self._ramp_direction = data.get(CONF_RAMP_DIRECTION, DEFAULT_RAMP_DIRECTION)
@@ -787,9 +788,14 @@ class LightBinding:
             return
         if self._cover_stop_owed and entity_id == self._target:
             # Only a cover still on the way needs it: some motors take a stop
-            # at rest as a command of its own.
+            # at rest as a command of its own. The cover's state says nothing
+            # about its slats, so a tilt is stopped while it could still move.
             self._cover_stop_owed = False
-            if new_state.state in ("opening", "closing"):
+            if (
+                time.monotonic() - self._cover_stop_owed_at < _COVER_WATCHDOG_SECONDS
+                if self._ramp_tilt
+                else new_state.state in ("opening", "closing")
+            ):
                 self._send_cover_stop()
         # Matter may batch one continuous scroll for several seconds while the
         # target reports older absolute values between decoded deltas. Keep the
@@ -1579,6 +1585,7 @@ class LightBinding:
     @callback
     def _send_cover_stop(self) -> None:
         """Stop the cover now, or as soon as it is reachable again."""
+        self._cover_stop_owed_at = time.monotonic()
         self._cover_stop_owed = not self._call_entity(
             "cover",
             "stop_cover_tilt" if self._ramp_tilt else "stop_cover",

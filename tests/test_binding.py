@@ -439,6 +439,44 @@ def test_a_wheel_hold_on_the_tilt_moves_and_stops_it_when_it_can(
     assert _cover_calls(binding) == expected
 
 
+@pytest.mark.parametrize(("later", "expected"), [(5, 1), (125, 0)])
+def test_an_owed_tilt_stop_is_sent_on_return_while_the_slats_could_move(
+    monkeypatch, later, expected
+) -> None:
+    binding, _, _ = _binding(
+        monkeypatch,
+        **{
+            CONF_TARGET: "cover.blind",
+            CONF_MODE: MODE_COVER_TILT,
+            CONF_RAMP_DIRECTION: RAMP_DIRECTION_UP,
+        },
+    )
+    del binding._rotate_by
+    now = [1000.0]
+    monkeypatch.setattr(
+        "custom_components.ikea_bilresa.binding.time.monotonic", lambda: now[0]
+    )
+
+    def report(state):
+        new_state = SimpleNamespace(
+            state=state,
+            attributes={"current_tilt_position": 40, "supported_features": 255},
+        )
+        binding.hass.states.get.return_value = new_state
+        binding._handle_target_state_change(
+            SimpleNamespace(data={"entity_id": "cover.blind", "new_state": new_state})
+        )
+
+    report("open")
+    binding._handle_action(_action(ACTION_HOLD))
+    report("unavailable")
+    binding._handle_action(_action(ACTION_RELEASE))
+    now[0] += later
+    report("open")
+
+    assert _cover_calls(binding).count("stop_cover_tilt") == expected
+
+
 def test_a_cover_without_stop_is_not_moved_by_a_hold(monkeypatch) -> None:
     binding, _, _ = _cover_button(monkeypatch, RAMP_DIRECTION_UP, features=3)
 
