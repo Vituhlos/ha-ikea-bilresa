@@ -416,6 +416,56 @@ def test_a_cover_without_stop_is_not_moved_by_a_hold(monkeypatch) -> None:
     assert _cover_calls(binding) == []
 
 
+def _cover_report(binding, state: str) -> None:
+    new_state = SimpleNamespace(
+        state=state,
+        attributes={"current_position": 50, "supported_features": 15},
+    )
+    binding.hass.states.get.return_value = new_state
+    binding._handle_target_state_change(
+        SimpleNamespace(data={"entity_id": "cover.blind", "new_state": new_state})
+    )
+
+
+def test_a_cover_that_drops_off_mid_hold_is_still_stopped(monkeypatch) -> None:
+    binding, _, _ = _cover_button(monkeypatch, RAMP_DIRECTION_UP)
+    binding._handle_dispatched_action(_button_action(101, 1, ACTION_HOLD))
+
+    _cover_report(binding, "unavailable")
+    _cover_report(binding, "opening")
+    binding._handle_dispatched_action(_button_action(101, 1, ACTION_RELEASE))
+
+    assert _cover_calls(binding) == ["open_cover", "stop_cover"]
+
+
+def test_a_stop_owed_to_an_unreachable_cover_is_sent_when_it_returns(
+    monkeypatch,
+) -> None:
+    binding, _, _ = _cover_button(monkeypatch, RAMP_DIRECTION_UP)
+    binding._handle_dispatched_action(_button_action(101, 1, ACTION_HOLD))
+    _cover_report(binding, "unavailable")
+
+    binding._handle_dispatched_action(_button_action(101, 1, ACTION_RELEASE))
+    assert _cover_calls(binding) == ["open_cover"]
+
+    _cover_report(binding, "opening")
+    _cover_report(binding, "opening")
+    assert _cover_calls(binding) == ["open_cover", "stop_cover"]
+
+
+@pytest.mark.parametrize("returns", ["open", "closed"])
+def test_a_cover_back_at_rest_gets_no_owed_stop(monkeypatch, returns) -> None:
+    binding, _, _ = _cover_button(monkeypatch, RAMP_DIRECTION_UP)
+    binding._handle_dispatched_action(_button_action(101, 1, ACTION_HOLD))
+    _cover_report(binding, "unavailable")
+    binding._handle_dispatched_action(_button_action(101, 1, ACTION_RELEASE))
+
+    _cover_report(binding, returns)
+    _cover_report(binding, "opening")
+
+    assert _cover_calls(binding) == ["open_cover"]
+
+
 @pytest.mark.parametrize("interrupt", ["watchdog", "connection_change", "another_hold"])
 def test_a_moving_cover_is_stopped_without_a_release(monkeypatch, interrupt) -> None:
     binding, _, _ = _cover_button(monkeypatch, RAMP_DIRECTION_UP)

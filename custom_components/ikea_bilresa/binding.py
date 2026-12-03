@@ -439,6 +439,8 @@ class LightBinding:
         self._scenes: list[str] = list(data.get(CONF_SCENES) or [])
         self._scene_index = 0
         self._ramp_watchdog_seconds: float = _RAMP_WATCHDOG_SECONDS
+        # A stop that could not be sent because the cover was unreachable.
+        self._cover_stop_owed = False
         self._ramp_direction = data.get(CONF_RAMP_DIRECTION, DEFAULT_RAMP_DIRECTION)
         self._ramp_up = self._ramp_direction != RAMP_DIRECTION_DOWN
         self._ramp_interval = timedelta(
@@ -757,6 +759,10 @@ class LightBinding:
                 row["member"] = self._targets.index(entity_id)
             self._trace.record("state", **row)
         if new_state is None or new_state.state in _UNAVAILABLE:
+            if self._ramp_active and self._ramp_cover:
+                # A cover that drops off for a moment keeps travelling; its hold
+                # still ends with the release or the watchdog, which stop it.
+                return
             if self._multi:
                 # One light of several dropping off says nothing about where
                 # the others are. Its last position is no longer a path, and
@@ -777,6 +783,12 @@ class LightBinding:
             self._command_authoritative_until = 0.0
             self._stop_ramp(change_direction=False)
             return
+        if self._cover_stop_owed and entity_id == self._target:
+            # Only a cover still on the way needs it: some motors take a stop
+            # at rest as a command of its own.
+            self._cover_stop_owed = False
+            if new_state.state in ("opening", "closing"):
+                self._send_cover_stop()
         # Matter may batch one continuous scroll for several seconds while the
         # target reports older absolute values between decoded deltas. Keep the
         # newest calculated target authoritative for as long as that scroll is
@@ -1551,16 +1563,21 @@ class LightBinding:
         self._ramp_action = None
         self._use_mode(self._rotation_mode)
         if moving:
-            self._call_entity(
-                "cover",
-                "stop_cover",
-                self._target,
-                result={
-                    "kind": "entity_action",
-                    "action": result_label(self._target, "stop"),
-                    "target": self._target,
-                },
-            )
+            self._send_cover_stop()
+
+    @callback
+    def _send_cover_stop(self) -> None:
+        """Stop the cover now, or as soon as it is reachable again."""
+        self._cover_stop_owed = not self._call_entity(
+            "cover",
+            "stop_cover",
+            self._target,
+            result={
+                "kind": "entity_action",
+                "action": result_label(self._target, "stop"),
+                "target": self._target,
+            },
+        )
 
     def _accelerate(self, notches: int, direction: str | None = None) -> int:
         return self._accelerator.accelerate(notches, direction)
@@ -2550,6 +2567,9 @@ class LightBinding:
         ) and not self._keeps_volume(domain, service):
             self._invalidate_tracking("press_changed_target")
         self._signal_targets_commanded(dispatched_targets, domain, service)
+        # A newer command to the target replaces a stop it still owed.
+        if self._target in dispatched_targets:
+            self._cover_stop_owed = False
         action = self._active_action
         self._report_activity("pending", result=result, action=action)
         self._command_seq += 1
