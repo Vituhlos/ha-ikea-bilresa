@@ -70,16 +70,17 @@ are covered in panel/runtime tests.
 - The latest functional CI run
   [47106412044](https://github.com/Vituhlos/ha-ikea-bilresa/actions/runs/47106412044)
   is `action_required` with zero jobs on code/test commit `88d8fe3`; PR checks
-  are pending. Documentation-only handoff commit `3721e7c` also has CI run
+  are pending. Documentation-only handoff commits `3721e7c`, `d8759a5` and
+  `bcb5650` also have CI runs
   [47106745845](https://github.com/Vituhlos/ha-ikea-bilresa/actions/runs/47106745845)
-  in `action_required` with zero jobs. The later docs-only commit `d8759a5`
-  has CI run
-  [47106933521](https://github.com/Vituhlos/ha-ikea-bilresa/actions/runs/47106933521)
-  in the same state. No run is visible yet for the current documentation-only
-  head `bcb5650`. CI run `47098775116` passed on the preceding `1bf7c09` head
-  only. Request maintainer approval for the latest run or a replacement; do not
-  report either as passed. Fresh Codex and CodeRabbit results on the final head
-  remain outstanding; the latest review is on `1bf7c09`.
+  and [47106933521](https://github.com/Vituhlos/ha-ikea-bilresa/actions/runs/47106933521)
+  and [47107070326](https://github.com/Vituhlos/ha-ikea-bilresa/actions/runs/47107070326);
+  each is `action_required` with zero jobs. CI run `47098775116` passed on the
+  preceding `1bf7c09` head only. Check Actions for a run on the final
+  documentation-only head and request maintainer approval for the latest
+  applicable run; do not report an `action_required` run as passed. Fresh
+  Codex and CodeRabbit results on the final head remain outstanding; the latest
+  review is on `1bf7c09`.
 - The PR description still says the physical check is only recommended and
   none blocks stable, contrary to section I and the changelog. Available PR
   tools cannot edit its description; maintainer correction remains needed.
