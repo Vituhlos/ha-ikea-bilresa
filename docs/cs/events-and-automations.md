@@ -40,9 +40,9 @@ konce těch 30 sekund. Nová entita hlásí stisky tak, jak je ovladač vyhodnot
 stisk tedy přijde až po okně pro dvojitý.
 
 Pro jedno gesto použijte **buď** nativní automatizaci, **nebo** propojení; jinak
-se provedou obě. Výběr spouštěče nabízí i dřívější entity kanálů a tlačítek a
-entity integrace Matter, ty ale nativní spouštěče nevyvolají: vyberte entitu,
-jejíž název začíná *Stisk*.
+se provedou obě. Tlačítkové spouštěče nabízejí jen entity, které hlásí
+standardní události tlačítek: z této integrace ty, jejichž název začíná
+*Stisk*. Dřívější entity kanálů a tlačítek je nevyvolají.
 
 ## Entity číselníku a tlačítka
 

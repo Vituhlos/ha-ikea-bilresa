@@ -40,9 +40,9 @@ repeats stop at once, but *is being held* can stay true for the rest of those
 so a single press arrives after the double-press window.
 
 Use **either** a native automation **or** a binding for one gesture; both would
-act. The channel and button entities described above also appear in the trigger
-pickers, as do the ones of the core Matter integration, but they do not fire the
-native button triggers: pick the entity whose name ends in *press*.
+act. The button triggers offer only entities that report the standard button
+events: of this integration, the ones whose name ends in *press*. The channel
+and button entities described above do not fire them.
 
 ## Dial and button entities
 
