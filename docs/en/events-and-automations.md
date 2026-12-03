@@ -41,8 +41,9 @@ so a single press arrives after the double-press window.
 
 Use **either** a native automation **or** a binding for one gesture; both would
 act. The button triggers offer only entities that report the standard button
-events: of this integration, the ones whose name ends in *press*. The channel
-and button entities described above do not fire them.
+events: of this integration, the *press* entities (named *Button N press* or
+*Channel N press* unless you renamed them). The channel and button entities
+described above do not fire them.
 
 ## Dial and button entities
 

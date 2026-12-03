@@ -41,8 +41,9 @@ stisk tedy přijde až po okně pro dvojitý.
 
 Pro jedno gesto použijte **buď** nativní automatizaci, **nebo** propojení; jinak
 se provedou obě. Tlačítkové spouštěče nabízejí jen entity, které hlásí
-standardní události tlačítek: z této integrace ty, jejichž název začíná
-*Stisk*. Dřívější entity kanálů a tlačítek je nevyvolají.
+standardní události tlačítek: z této integrace entity stisku (výchozí název
+*Stisk tlačítka N* nebo *Stisk kanálu N*, pokud je nepřejmenujete). Dřívější
+entity kanálů a tlačítek je nevyvolají.
 
 ## Entity číselníku a tlačítka
 

@@ -64,7 +64,8 @@ sends nothing over Matter.
   - The transition hides the gap, it does not remove it: each batch is sent with
     the binding's *Transition*, so the light fades into the next value instead of
     jumping. The first batch of a scroll gets little or no transition (none for a
-    single notch), so the first notch reacts at once. A transition much shorter than the gap looks steppy; one
+    single notch, unless *Fade of the first notch* is set), so the first notch
+    reacts at once. A transition much shorter than the gap looks steppy; one
     longer than the gap is interrupted by the next batch.
   - The cap of 8 notches belongs to Home Assistant's own Matter integration,
     which reports one total after you stop. This integration reads the running
