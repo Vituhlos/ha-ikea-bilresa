@@ -2587,6 +2587,7 @@ async def test_a_rate_limited_value_waits_for_the_switch_off_to_finish(hass) -> 
         },
     )
     binding._min_command_interval = 0.2
+    binding._step = 4  # 4 % of 255 is 10.2 per notch, from the brightness 128
 
     assert binding._rotate_by(1, True)  # sent at once
     assert binding._rotate_by(1, True)  # waits for the interval
@@ -2610,9 +2611,10 @@ async def test_a_rate_limited_value_waits_for_the_switch_off_to_finish(hass) -> 
 
     names = [call[0] for call in calls]
     assert names[:3] == ["value", "switch-start", "switch-done"]
+    # 138 at once; the 148 that waited is replaced by the third turn's 159,
+    # which continues from the tracked 148.4 rather than from the state.
     sent = [call[1] for call in calls if call[0] == "value"]
-    assert sent == sorted(sent)
-    assert sent[-1] == max(sent) > sent[0]
+    assert sent == [138, 159]
     assert binding._pending_command is None
     assert binding._pending_unsub is None
     assert binding._switch_off_task is None
@@ -2652,6 +2654,148 @@ async def test_a_queued_value_is_dropped_when_the_switch_off_fails(hass) -> None
     assert calls == ["value"]
     assert binding._pending_command is None
     assert binding._pending_unsub is None
+
+
+_AL_LIGHT = {
+    "brightness": 128,
+    "color_temp_kelvin": 4000,
+    "min_color_temp_kelvin": 2700,
+    "max_color_temp_kelvin": 6500,
+    "supported_color_modes": ["color_temp"],
+}
+
+
+def _al_binding(hass, turn_off, **extra) -> tuple[LightBinding, list]:
+    """A binding with a real paused switch handler and recorded light calls."""
+    hass.states.async_set("switch.adaptive", "off")
+    hass.states.async_set("light.test", "on", _AL_LIGHT)
+    sent: list = []
+
+    async def turn_on(call) -> None:
+        sent.append(
+            {
+                k: v
+                for k, v in call.data.items()
+                if k in ("brightness", "color_temp_kelvin")
+            }
+        )
+
+    hass.services.async_register("switch", "turn_off", turn_off)
+    hass.services.async_register("light", "turn_on", turn_on)
+    binding = LightBinding(
+        hass,
+        {
+            CONF_NODE_ID: 101,
+            CONF_CHANNEL: 1,
+            CONF_TARGET: "light.test",
+            CONF_ROTATE_OFF_SWITCH: "switch.adaptive",
+            CONF_STEP: 4,
+            **extra,
+        },
+    )
+    binding._min_command_interval = 0.05
+    return binding, sent
+
+
+@pytest.mark.parametrize(
+    ("rotation", "ramp", "turned", "ramped"),
+    [
+        (MODE_BRIGHTNESS, MODE_COLOR_TEMP, "brightness", "color_temp_kelvin"),
+        (MODE_COLOR_TEMP, MODE_BRIGHTNESS, "color_temp_kelvin", "brightness"),
+    ],
+)
+@pytest.mark.parametrize("released", [False, True])
+async def test_turns_waiting_for_the_switch_off_keep_their_own_mode(
+    hass, rotation, ramp, turned, ramped, released
+) -> None:
+    gate = asyncio.Event()
+
+    async def turn_off(_call) -> None:
+        await gate.wait()
+        hass.states.async_set("switch.adaptive", "off")
+
+    binding, sent = _al_binding(
+        hass,
+        turn_off,
+        **{CONF_MODE: rotation, CONF_RAMP_MODE: ramp, CONF_HOLD_ACTION: HOLD_RAMP},
+    )
+    hass.states.async_set("switch.adaptive", "on")
+    binding._rotate_by(1, True)
+    binding._rotate_by(1, True)
+    binding._ramp_interval = timedelta(minutes=5)  # no tick within the test
+    binding._start_ramp()  # a hold begins before the switch is off
+    assert binding._mode == ramp
+    if released:
+        binding._stop_ramp(change_direction=False)
+        assert binding._mode == rotation
+
+    gate.set()
+    await hass.async_block_till_done()
+    await asyncio.sleep(0.2)
+    await hass.async_block_till_done()
+
+    keys = [next(iter(call)) for call in sent]
+    # Two turns, in the mode they were made for; a hold that is still on then
+    # changes its own quantity, and one that was released changes nothing.
+    assert keys == [turned, turned] + ([] if released else [ramped])
+    assert binding._mode == (rotation if released else ramp)
+    binding._stop_ramp(change_direction=False)
+    assert binding._pending_command is None
+    assert binding._pending_unsub is None
+    assert binding._switch_off_task is None
+    assert binding._switch_pending_rotations == []
+
+
+async def test_a_dropped_value_is_not_the_base_of_the_next_step(hass) -> None:
+    fail = True
+
+    async def turn_off(_call) -> None:
+        if fail:
+            raise RuntimeError("switch service failed")
+        hass.states.async_set("switch.adaptive", "off")
+
+    binding, sent = _al_binding(hass, turn_off)
+    binding._min_command_interval = 0.2
+    binding._rotate_by(1, True)  # 138 at once
+    binding._rotate_by(1, True)  # 148 waits for the interval
+    assert binding._tracked == pytest.approx(148.4)
+    hass.states.async_set("switch.adaptive", "on")
+    binding._rotate_by(1, True)  # the switch cannot be turned off
+    await hass.async_block_till_done()
+    assert sent == [{"brightness": 138}]
+    assert binding._pending_command is None
+    assert binding._tracked is None
+
+    fail = False
+    await asyncio.sleep(0.25)
+    # The light reports what the 138 reached; the step starts from it.
+    hass.states.async_set("light.test", "on", {**_AL_LIGHT, "brightness": 138})
+    binding._rotate_by(1, True)
+    await hass.async_block_till_done()
+    assert sent == [{"brightness": 138}, {"brightness": 148}]
+    assert binding._pending_unsub is None
+
+
+async def test_a_value_is_not_sent_once_the_switch_is_on_again(hass) -> None:
+    async def turn_off(_call) -> None:
+        hass.states.async_set("switch.adaptive", "off")
+
+    binding, sent = _al_binding(hass, turn_off)
+    binding._min_command_interval = 0.2
+    binding._rotate_by(1, True)
+    binding._rotate_by(1, True)  # waits for its timer
+    await hass.async_block_till_done()
+    assert sent == [{"brightness": 138}]
+
+    hass.states.async_set("switch.adaptive", "on")  # inside the interval
+    await asyncio.sleep(0.3)
+    await hass.async_block_till_done()
+
+    assert sent == [{"brightness": 138}]
+    assert binding._pending_command is None
+    assert binding._pending_unsub is None
+    assert binding._tracked is None
+    assert binding._switch_off_task is None
 
 
 def test_without_a_chosen_switch_nothing_else_is_called(monkeypatch) -> None:

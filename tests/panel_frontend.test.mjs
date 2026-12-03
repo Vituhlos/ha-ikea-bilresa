@@ -1129,6 +1129,60 @@ test("an edit made while the saved settings reload is not overwritten", async ()
   assert.equal(panel._settingsStateFor(wheel).step, 7);
 });
 
+test("an edit made during the reload keeps the unsaved values outside the saved scope", async () => {
+  for (const [scope, unsaved, during] of [
+    ["channels", { step: 7 }, { acceleration: 25 }],
+    ["channels", { step: 7 }, { step: 9 }],
+    ["dial", { channel_enabled: { 1: true, 2: false } }, { step: 4 }],
+  ]) {
+    const panel = newPanel();
+    const wheel = settingsWheel();
+    panel._snapshot = { wheels: [wheel] };
+    let release;
+    const paused = new Promise((resolve) => { release = resolve; });
+    panel._hass = {
+      callWS: async (message) => {
+        if (message.type.endsWith("overview")) {
+          await paused;
+          return panel._snapshot;
+        }
+        return { ok: true };
+      },
+    };
+    const saved = scope === "channels"
+      ? { channel_enabled: { 1: false, 2: true } }
+      : { step: 5, acceleration: 20 };
+    panel._updateSettingsDraft(wheel, { ...unsaved, ...saved });
+
+    const saving = panel._saveSettings(wheel, scope);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    panel._updateSettingsDraft(wheel, during);
+    release();
+    await saving;
+
+    const state = panel._settingsStateFor(wheel);
+    for (const [name, value] of Object.entries({ ...unsaved, ...during })) {
+      assert.deepEqual(state[name], value, `${scope}: ${name}`);
+    }
+    assert.equal(panel._settingsDraftKey, wheel.key);
+  }
+});
+
+test("a saved scope with no edit during the reload leaves no draft", async () => {
+  const panel = newPanel();
+  const wheel = settingsWheel();
+  panel._snapshot = { wheels: [wheel] };
+  panel._hass = {
+    callWS: async (message) =>
+      message.type.endsWith("overview") ? panel._snapshot : { ok: true },
+  };
+  panel._updateSettingsDraft(wheel, { step: 5, acceleration: 20 });
+
+  await panel._saveSettings(wheel, "dial");
+
+  assert.equal(panel._settingsDraft, null);
+});
+
 test("saving the dial does not carry an unsaved channel switch", async () => {
   const panel = newPanel();
   const wheel = settingsWheel();
@@ -1310,6 +1364,15 @@ test("a label the theme leaves unreadable is rewritten in black or white", () =>
     assert.equal(chosen("rgba(255, 255, 255, 0.96)", "rgba(255, 255, 255, 0.96)"), undefined);
     assert.equal(chosen("rgb(255 255 255 / 50%)", "rgb(255, 255, 255)"), undefined);
     assert.equal(chosen("rgb(20, 20, 20)", "rgb(30, 30, 30)"), "#fff");
+    // The third component is blue, never an alpha: these are opaque colours.
+    assert.equal(chosen("rgb(0, 0, 0)", "rgb(0, 0, 0)"), "#fff");
+    assert.equal(chosen("rgb(255, 0, 0)", "rgb(255, 0, 0)"), "#000");
+    assert.equal(chosen("rgb(0, 255, 0)", "rgb(0, 255, 0)"), "#000");
+    assert.equal(chosen("rgb(0, 0, 255)", "rgb(0, 0, 255)"), "#fff");
+    assert.equal(chosen("rgba(0, 0, 0, 0)", "rgb(0, 0, 0)"), undefined);
+    assert.equal(chosen("rgb(0 0 0 / 0)", "rgb(0, 0, 0)"), undefined);
+    assert.equal(chosen("rgb(0 0 0 / 1)", "rgb(0, 0, 0)"), "#fff");
+    assert.equal(chosen("rgba(0, 0, 0, 100%)", "rgb(0, 0, 0)"), "#fff");
     // Home Assistant's own pair is readable and is left alone.
     assert.equal(chosen("rgb(68, 115, 158)", white), undefined);
     assert.equal(chosen("color(srgb 1 1 1)", white), "#000");

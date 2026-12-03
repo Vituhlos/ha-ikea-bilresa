@@ -380,9 +380,33 @@ def test_a_button_ledger_says_what_its_hold_changes(
         **data,
     }
 
-    rows = _button_gesture_summaries(_hass(), stored, "en", multi_press_max=2)
+    hass = _hass(
+        {
+            "cover.blind": SimpleNamespace(
+                state="open", attributes={"supported_features": 15}
+            )
+        }
+    )
+    rows = _button_gesture_summaries(hass, stored, "en", multi_press_max=2)
 
     assert next(r for r in rows if r.gesture == "hold").action_label == expected
+
+
+@pytest.mark.parametrize(
+    "state", [None, SimpleNamespace(state="open", attributes={"supported_features": 3})]
+)
+def test_a_button_hold_on_a_cover_that_cannot_stop_does_nothing(
+    monkeypatch, state
+) -> None:
+    """Without STOP the runtime skips the hold, so the panel must not promise it."""
+    _patch(monkeypatch)
+    hass = _hass({"cover.blind": state} if state else None)
+    stored = {CONF_HOLD_ACTION: "ramp", CONF_HOLD_TARGET: "cover.blind"}
+
+    rows = _button_gesture_summaries(hass, stored, "en", multi_press_max=2)
+
+    labels = {r.gesture: r.action_label for r in rows}
+    assert labels["hold"] == labels["release"] == "No action"
 
 
 def test_multiple_dual_buttons_keep_their_bindings_separate(monkeypatch) -> None:

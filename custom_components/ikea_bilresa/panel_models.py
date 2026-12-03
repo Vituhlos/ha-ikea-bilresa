@@ -667,6 +667,16 @@ def _button_gesture_summaries(
         cover = ramp_mode == MODE_COVER or (
             ramp_mode in ("", MODE_BRIGHTNESS) and str(hold_target).startswith("cover.")
         )
+        state = hass.states.get(str(hold_target)) if cover else None
+        if cover and not (
+            state is not None
+            and state.attributes.get(ATTR_SUPPORTED_FEATURES, 0)
+            & CoverEntityFeature.STOP
+        ):
+            # The runtime skips a hold it could not stop on release.
+            summaries.append(_gesture_summary(hass, language, "hold", "action_none"))
+            summaries.append(_gesture_summary(hass, language, "release", "action_none"))
+            return summaries
         if ramp_mode in ("", MODE_BRIGHTNESS, MODE_COVER) or ramp_mode not in (
             _QUANTITY_KEYS
         ):

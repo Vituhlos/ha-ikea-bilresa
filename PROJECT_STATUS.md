@@ -1,9 +1,38 @@
 # Project status and agent handoff
 
-Last updated: **2026-12-03 by Copilot** (PR #93 CodeRabbit full-review fixes, see the first section); before that **2026-12-03 by Copilot** (PR #93 retry and switch-order review follow-up; see the first section); before that **2026-12-03 by Copilot** (PR #93 release-readiness follow-up); before that **2026-12-03 by Claude Code** (stable 0.7.0 work branch); before that **2026-11-16 by Claude Code** (branch `agent/panel-0.6.1`: PR #11 merged; `0.7.0-rc.2` released and deployed; `0.7.0-rc.3` released and deployed; PR #19 merged: scene and script gesture targets; `0.7.0-rc.4` released and deployed; PR #25 and PR #20 merged on 2026-10-29: the theme variables and an action per gesture, BILRESA-21; `0.7.0-rc.5` released and deployed on 2026-10-29; AI-BOOT-00 (BILRESA-61): pull request #78 is open, see `## Done`).
+Last updated: **2026-12-03 by Copilot** (PR #93 second review round, see the first section); before that **2026-12-03 by Copilot** (PR #93 CodeRabbit full-review fixes, see the first section); before that **2026-12-03 by Copilot** (PR #93 retry and switch-order review follow-up; see the first section); before that **2026-12-03 by Copilot** (PR #93 release-readiness follow-up); before that **2026-12-03 by Claude Code** (stable 0.7.0 work branch); before that **2026-11-16 by Claude Code** (branch `agent/panel-0.6.1`: PR #11 merged; `0.7.0-rc.2` released and deployed; `0.7.0-rc.3` released and deployed; PR #19 merged: scene and script gesture targets; `0.7.0-rc.4` released and deployed; PR #25 and PR #20 merged on 2026-10-29: the theme variables and an action per gesture, BILRESA-21; `0.7.0-rc.5` released and deployed on 2026-10-29; AI-BOOT-00 (BILRESA-61): pull request #78 is open, see `## Done`).
 The dated log up to the first handoff, and the entries `main` wrote on 2026-10-25
 (PR #16, Issue #9 / PRs #14 and #15, PR #13, the 0.6.1 language release), are in
 [docs/archive/PROJECT_STATUS_HISTORY_2026-10-25.md](docs/archive/PROJECT_STATUS_HISTORY_2026-10-25.md).
+
+## Stable 0.7.0 work branch — 2026-12-03, second review round (10 findings)
+
+Codex review 6176066815 and CodeRabbit review 6176139732 of `7d791ad`.
+Hardware validation: none; nothing here was observed on a physical BILRESA.
+Gate D stays an unaccepted proposal; the cover-stop check stays required.
+
+| # | Finding | Verdict and fix | Test |
+|---|---|---|---|
+| 1 | Queued AL turns lose their mode | Justified. Pending rotations and the pending value carry their `mode`; replay uses `_use_mode`; a value of another quantity is sent, not coalesced. | `test_turns_waiting_for_the_switch_off_keep_their_own_mode` (4 cases) |
+| 2 | `_tracked` keeps an unsent value | Justified. `_cancel_pending_command` forgets the target. | `test_a_dropped_value_is_not_the_base_of_the_next_step` |
+| 3 | Switch on again before the flush | Justified. The flush drops the value when the switch is on (bounded; the next turn switches it off again). | `test_a_value_is_not_sent_once_the_switch_is_on_again` |
+| 4 | Imprecise order test | Justified. Exact `[138, 159]`. | `test_a_rate_limited_value_waits_for_the_switch_off_to_finish` |
+| 5 | Node fallback admits a stale hold | Justified. A finished press (short_release, multi_press_complete, long_release) clears the node's press marker; only an unfinished press admits a hold on another endpoint. Limit: a lost InitialPress after an unfinished press on another endpoint cannot be told apart. | `test_a_finished_press_does_not_admit_a_hold_on_another_endpoint` |
+| 6 | Reversed tilt end positions | Not justified. HA documents `current_tilt_position` as 0 closed, 100 open for every cover and exposes no inversion attribute (`cover/__init__.py`, 2026.8, 2026.10, 2026.12). No change. | existing tilt tests |
+| 7 | Panel hold on a cover without STOP | Justified. Hold and release show "No action", like the runtime skip. | `test_a_button_hold_on_a_cover_that_cannot_stop_does_nothing` |
+| 8 | RGB blue read as alpha | Justified. Alpha is only the 4th component or after `/`. | `a label the theme leaves unreadable...` |
+| 9 | Refresh drops unsaved values | Justified. The draft stays (saved part plus unsaved part) during the refresh; fields edited meanwhile win. | `an edit made during the reload keeps the unsaved values...` |
+| 10 | Changelog placement | Justified. Entries moved into rc.8 `### Fixed`. | none |
+
+Older threads: the order test no longer depends on timing (exact values, real
+timer); the lab effects campaign maps `cover_tilt` to `cover_position` and says
+so, tilt is covered by the binding tests only.
+
+Validation (Python 3.14.10): HA 2026.10.4 2476 passed, 3 skipped, 21 xfailed;
+HA min 2476 passed, 3 skipped, 21 xfailed; HA 2026.12 2478 passed, 1 skipped,
+21 xfailed; frontend 128 passed; ruff check and mypy clean. `ruff format
+--check` still flags only `tests/lab/agentlab/ARM.md` and `README.md`.
+Next action: read the incremental Codex and CodeRabbit reviews of the final SHA.
 
 ## Stable 0.7.0 work branch — 2026-12-03, CodeRabbit full-review fixes (14 findings)
 

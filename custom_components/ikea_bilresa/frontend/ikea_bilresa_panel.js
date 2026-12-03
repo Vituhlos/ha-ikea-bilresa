@@ -1819,10 +1819,15 @@ const targetState = (item) =>
 // "color(srgb ...)" colour; a browser may keep the last form as it was written.
 const luminance = (color) => {
   const rgb = /^rgba?\(([\d.]+)[, ]+([\d.]+)[, ]+([\d.]+)/.exec(color);
-  // A translucent colour shows what is behind it, which is not known here.
-  const alpha = /^rgba?\([^)]*?(?:,|\s\/)\s*([\d.]+%?)\s*\)$/.exec(color);
-  if (alpha && Number.parseFloat(alpha[1]) / (alpha[1].endsWith("%") ? 100 : 1) < 1) {
-    return null;
+  // A translucent colour shows what is behind it, which is not known here. The
+  // alpha is the fourth component or the one after "/"; never the third.
+  const inner = /^rgba?\(([^)]*)\)$/.exec(color);
+  if (inner) {
+    const [colours, slashed] = inner[1].split("/");
+    const parts = colours.trim().split(/[\s,]+/);
+    const raw = (slashed ?? parts[3] ?? "").trim();
+    const alpha = raw.endsWith("%") ? Number.parseFloat(raw) / 100 : Number.parseFloat(raw);
+    if (raw !== "" && !(alpha >= 1)) return null;
   }
   const srgb = /^color\(srgb ([\d.]+) ([\d.]+) ([\d.]+)/.exec(color);
   if (!rgb && !srgb) return null;
@@ -4509,37 +4514,40 @@ class IkeaBilresaPanel extends HTMLElement {
             : scope === "external"
               ? { channel_enabled: latest.channel_enabled, step: latest.step, acceleration: latest.acceleration }
               : null;
-      this._settingsDraft = null;
-      this._settingsDraftKey = null;
+      // While the snapshot loads the draft is what the owner sees: what was just
+      // saved, plus the parts that were not saved. An edit made meanwhile builds
+      // on it, so it cannot fall back to the server's older values.
+      const keptNames = kept ? Object.keys(kept) : [];
+      const pre = {
+        channel_enabled: payload.channel_enabled,
+        channel_external: payload.channel_external,
+        step: payload.step,
+        acceleration: payload.acceleration,
+        ...(kept || {}),
+      };
+      this._settingsDraft = pre;
+      this._settingsDraftKey = wheel.key;
       await this._refreshSnapshot();
       const refreshed = this._snapshot?.wheels?.find(
         (item) => item.key === wheel.key,
       );
-      // An edit made while the snapshot was loading is newer than `kept`.
-      const edited =
+      const current =
         this._settingsDraft && this._settingsDraftKey === wheel.key
           ? this._settingsDraft
-          : null;
-      if (edited) {
-        // Its untouched parts come from the pre-refresh state; only the
-        // parts that were not saved are the owner's, so keep those.
-        const base = refreshed ? this._storedSettings(refreshed) : edited;
-        const pick = (names) =>
-          Object.fromEntries(names.map((name) => [name, edited[name]]));
-        const owned =
-          scope === "channels"
-            ? pick(["step", "acceleration", "channel_external"])
-            : scope === "dial"
-              ? pick(["channel_enabled", "channel_external"])
-              : scope === "external"
-                ? pick(["channel_enabled", "step", "acceleration"])
-                : edited;
-        this._settingsDraft = { ...base, ...owned };
-        this._settingsDraftKey = wheel.key;
-      } else if (kept && refreshed) {
-        this._settingsDraft = { ...this._storedSettings(refreshed), ...kept };
-        this._settingsDraftKey = refreshed.key;
-      }
+          : pre;
+      // Unsaved parts and parts edited during the refresh stay the owner's; the
+      // rest is what the server now stores.
+      const base = refreshed ? this._storedSettings(refreshed) : current;
+      const merged = { ...base };
+      Object.keys(current).forEach((name) => {
+        const changed = JSON.stringify(current[name]) !== JSON.stringify(pre[name]);
+        if (changed || keptNames.includes(name)) merged[name] = current[name];
+      });
+      const dirty = !refreshed || Object.keys(merged).some(
+        (name) => JSON.stringify(merged[name]) !== JSON.stringify(base[name]),
+      );
+      this._settingsDraft = dirty ? merged : null;
+      this._settingsDraftKey = dirty ? wheel.key : null;
       // A switch shows its own new state; text beside it only shifted the
       // header. The dial keeps its confirmation.
       this._settingsMessage =

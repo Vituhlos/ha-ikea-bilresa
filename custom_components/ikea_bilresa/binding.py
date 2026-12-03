@@ -523,8 +523,10 @@ class LightBinding:
         # the very first command look like it followed one, and delaying that
         # one is the opposite of what this is for.
         self._last_command_at: float | None = None
+        # The call, and the mode whose quantity it sets: values of two modes are
+        # never coalesced into one.
         self._pending_command: (
-            tuple[str, str, dict[str, Any], dict[str, Any]] | None
+            tuple[str, str, dict[str, Any], dict[str, Any], str] | None
         ) = None
         self._pending_unsub: Callable[[], None] | None = None
         # Recently calculated targets with the range they were derived from,
@@ -558,7 +560,7 @@ class LightBinding:
         self._ramp_action: WheelAction | None = None
         self._switch_off_task: asyncio.Task[None] | None = None
         self._switch_pending_rotations: list[
-            tuple[int, bool, WheelAction | None, bool]
+            tuple[int, bool, WheelAction | None, bool, str]
         ] = []
 
     @property
@@ -1409,12 +1411,12 @@ class LightBinding:
         switch = self._rotate_off_switch
         if self._switch_off_task is not None:
             self._switch_pending_rotations.append(
-                (notches, up, self._active_action, self._ramp_active)
+                (notches, up, self._active_action, self._ramp_active, self._mode)
             )
             return True
         if switch is not None and self.hass.states.is_state(switch, "on"):
             self._switch_pending_rotations.append(
-                (notches, up, self._active_action, self._ramp_active)
+                (notches, up, self._active_action, self._ramp_active, self._mode)
             )
             task = self.hass.async_create_task(self._switch_off_then_rotate(switch))
             # The task starts eagerly: one that already failed or finished has
@@ -1492,17 +1494,29 @@ class LightBinding:
                 self._switch_pending_rotations,
                 [],
             )
-            for notches, up, action, is_ramp in pending:
-                if self._closed:
-                    return
-                if is_ramp and not self._ramp_active:
-                    continue
-                previous_action = self._active_action
-                self._active_action = action
-                try:
-                    self._apply_rotation(notches, up)
-                finally:
-                    self._active_action = previous_action
+            try:
+                for notches, up, action, is_ramp, mode in pending:
+                    if self._closed:
+                        return
+                    if is_ramp and not self._ramp_active:
+                        continue
+                    # A hold may have changed what a step changes since this
+                    # turn was queued: it is applied to the quantity it was
+                    # made for.
+                    self._use_mode(mode)
+                    previous_action = self._active_action
+                    self._active_action = action
+                    try:
+                        self._apply_rotation(notches, up)
+                    finally:
+                        self._active_action = previous_action
+            finally:
+                if not self._closed:
+                    self._use_mode(
+                        self._ramp_mode
+                        if self._ramp_active and not self._ramp_cover
+                        else self._rotation_mode
+                    )
             completed = True
         finally:
             self._switch_off_task = None
@@ -2807,7 +2821,20 @@ class LightBinding:
         if self._min_command_interval > 0 and elapsed < self._min_command_interval:
             # Replace whatever was queued: an older absolute value has no
             # value of its own once a newer one exists.
-            self._pending_command = (domain, service, data, result)
+            if self._pending_command is not None and self._pending_command[4] != (
+                self._mode
+            ):
+                # An older value of another quantity is not redundant: send it
+                # now instead of replacing it.
+                if self._pending_unsub is not None:
+                    self._pending_unsub()
+                    self._pending_unsub = None
+                older = self._pending_command[:4]
+                self._pending_command = None
+                self._last_command_at = now
+                self._dispatch_call(*older)
+                elapsed = 0.0
+            self._pending_command = (domain, service, data, result, self._mode)
             self._trace.record(
                 "coalesced",
                 binding=self.trace_key,
@@ -2856,24 +2883,36 @@ class LightBinding:
             # The switch must be off before a value is sent: the value stays
             # queued and goes out when the switch-off completes.
             return
+        if self._pending_command is None:
+            return
+        switch = self._rotate_off_switch
+        if switch is not None and self.hass.states.is_state(switch, "on"):
+            # Switched on again while the value waited: the newer state wins.
+            # The next turn switches it off again; this value is not sent.
+            _LOGGER.debug("Dropping a queued value: %s is on again", switch)
+            self._cancel_pending_command()
+            return
         pending = self._pending_command
         self._pending_command = None
-        if pending is None:
-            return
+        mode = pending[4]
         # The range may have become invalid while the value waited.
-        if self._mode in _VALUE_RANGES:
+        if mode in _VALUE_RANGES:
             state = self._target_state()
-            if state is not None and self._value_range(state, self._mode) is None:
+            if state is not None and self._value_range(state, mode) is None:
                 self._skip_invalid_range()
                 return
         self._last_command_at = time.monotonic()
-        self._dispatch_call(*pending)
+        self._dispatch_call(*pending[:4])
 
     @callback
     def _cancel_pending_command(self) -> None:
         if self._pending_unsub is not None:
             self._pending_unsub()
             self._pending_unsub = None
+        if self._pending_command is not None:
+            # The tracked target was calculated for a value that is never
+            # sent: the next turn must start from what the light reports.
+            self._forget_target("dropped_command")
         self._pending_command = None
         # Rotations still waiting for the switch are older than whatever
         # cancelled the pending value (a press, a disconnect, an unload).

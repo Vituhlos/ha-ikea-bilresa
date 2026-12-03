@@ -7,21 +7,6 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ## [Unreleased]
 
-### Fixed
-- **Cover stop and reconnect.** A stop still owed when the Matter connection
-  returns is no longer dropped because Home Assistant still shows the cover as
-  it was before it moved; a command on the other axis (lift or tilt) no longer
-  cancels it.
-- **Wheel hold on covers without an open command** keeps stepping the position.
-- **Adaptive Lighting.** A rate-limited value waits until the switch has been
-  switched off, and is dropped if that fails.
-- **Held-button gestures.** A press left unfinished on one button no longer
-  makes the next hold on another button of the same remote count as stale.
-- **Panel.** Edits made while saved settings reload are kept; hold labels name
-  the quantity the hold changes; text colour is not corrected for translucent
-  accents.
-- **Repairs** for bindings stored before the hold action existed.
-
 ## [0.7.0-rc.8] - 2026-12-03
 
 Last release candidate before stable 0.7.0, for the hardware tests of
@@ -97,6 +82,28 @@ stable release.
   wheel, with warm white on double-press and off on hold.
 
 ### Fixed
+- **Cover stop and reconnect.** A stop still owed when the Matter connection
+  returns is no longer dropped because Home Assistant still shows the cover as
+  it was before it moved; a command on the other axis (lift or tilt) no longer
+  cancels it.
+- **Wheel hold on covers without an open command** keeps stepping the position.
+- **Adaptive Lighting.** A rate-limited value waits until the switch has been
+  switched off, and is dropped if that fails.
+- **Held-button gestures.** A press left unfinished on one button no longer
+  makes the next hold on another button of the same remote count as stale.
+- **Panel.** Edits made while saved settings reload are kept; hold labels name
+  the quantity the hold changes; text colour is not corrected for translucent
+  accents.
+- **Repairs** for bindings stored before the hold action existed.
+- **Adaptive Lighting.** A turn waiting for the switch-off keeps the quantity it
+  was made for, a value that is never sent is not the base of the next step, and
+  a value is not sent once the switch is on again.
+- **Held-button gestures.** A press that has finished no longer lets a hold on
+  another endpoint of the same remote count as live.
+- **Panel.** A button hold on a cover that cannot stop is shown as doing
+  nothing; text colour is no longer corrected for a colour whose blue component
+  was read as translucency; unsaved values outside the saved scope survive a
+  settings reload.
 - **A hold delivered late does nothing.** A hold whose press did not arrive in
   the current Matter connection, or that arrives more than ten seconds after its
   press, no longer starts a ramp, moves a cover or fires a held trigger; its

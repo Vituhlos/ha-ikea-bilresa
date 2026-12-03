@@ -193,6 +193,10 @@ class GestureEngine:
             "channel": decoded["channel"],
             "endpoint_id": endpoint_id,
         }
+        if event_type in (_SHORT_RELEASE, _COMPLETE, _LONG_RELEASE):
+            # A finished press can no longer be the gesture a later hold on
+            # another endpoint belongs to; only an unfinished one can.
+            self._node_press_started.pop(wheel.node_id, None)
         if event_type == _SHORT_RELEASE:
             self._press_started.pop(key, None)
             # Opt-in event: existing completed-click bindings keep their semantics.
