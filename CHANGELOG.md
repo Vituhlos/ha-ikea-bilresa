@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ## [Unreleased]
 
+## [0.7.0-rc.8] - 2026-12-03
+
+Last release candidate before stable 0.7.0, for the hardware tests of
+`docs/HARDWARE_TEST.md` section I. Not hardware-validated.
+
 ### Upgrading from 0.6.1
 - **Reload the browser page** (or clear the app's cache) after updating. Until
   then the panel may still run its old script and miss new actions, such as the
@@ -1600,7 +1605,8 @@ cannot be undone without a backup. Take a backup first.
 - Single-instance config flow with automatic Matter Server URL detection.
 - English and Czech translations.
 
-[Unreleased]: https://github.com/Vituhlos/ha-ikea-bilresa/compare/v0.7.0-rc.7...HEAD
+[Unreleased]: https://github.com/Vituhlos/ha-ikea-bilresa/compare/v0.7.0-rc.8...HEAD
+[0.7.0-rc.8]: https://github.com/Vituhlos/ha-ikea-bilresa/compare/v0.7.0-rc.7...v0.7.0-rc.8
 [0.7.0-rc.7]: https://github.com/Vituhlos/ha-ikea-bilresa/compare/v0.7.0-rc.6...v0.7.0-rc.7
 [0.7.0-rc.6]: https://github.com/Vituhlos/ha-ikea-bilresa/compare/v0.7.0-rc.5...v0.7.0-rc.6
 [0.7.0-rc.5]: https://github.com/Vituhlos/ha-ikea-bilresa/compare/v0.7.0-rc.4...v0.7.0-rc.5

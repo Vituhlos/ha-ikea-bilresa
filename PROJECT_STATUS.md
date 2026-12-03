@@ -22,7 +22,8 @@ repeated Matter events, cover tilt, Repairs notice for removed targets,
 Marketplace category `buttons_remotes`, CI jobs for HA 2026.8 and 2026.12.0b3;
 fixes from an independent Opus review; "Upgrading from 0.6.1" in CHANGELOG.
 
-Pushed as draft PR #93 (2026-12-03). Not done: replies to issue and PR authors
+Pushed as draft PR #93 (2026-12-03); the manifest says `0.7.0-rc.8`, not
+tagged or released. Not done: replies to issue and PR authors
 (drafts in Outline, not posted); hardware tests of E2490 and E2489 (checklist
 section I of `docs/HARDWARE_TEST.md`); #4 gets an original icon in `brand/`
 while the name and domain stay. Known risk to check on hardware: a hold
