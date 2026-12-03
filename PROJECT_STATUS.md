@@ -24,8 +24,7 @@ fixes from an independent Opus review; "Upgrading from 0.6.1" in CHANGELOG.
 
 Not done: #4 waits for the owner's name (name, domain and branding unchanged);
 replies to issue and PR authors; hardware tests of E2490 and E2489; HA
-2026.12.0 stable (only 2026.12.0b3 exists, repeat everything on the stable);
-panel check in a real browser for the newest changes.
+2026.12.0 stable (only 2026.12.0b3 exists, repeat everything on the stable).
 
 Verified (no hardware, no real Matter Server, all in isolated containers):
 
@@ -42,6 +41,12 @@ Verified (no hardware, no real Matter Server, all in isolated containers):
   2026.11.3 and 2026.12.0b3: 21 of 21 checks each.
 - matterjs-server 1.6.1 image: the dedicated listener connects (schema 15,
   minimum 11) and stays connected for 100 s with no nodes.
+- Panel in a browser on HA 2026.12.0b3: loads, German follows the profile
+  language, the first-notch fade, the switch turned off while turning and the
+  tilt mode show their stored values; with a visionOS-like theme (state icon
+  and primary text both white) the primary buttons get a black label (#22);
+  removing a binding's switch from the registry raises the German Repairs
+  notice, and no other notice of the integration appears.
 - Earlier on HA 2026.10.4: covers, helpers, media, ramp settings, volume
   ceiling and the panel in a browser (see the Outline page).
 
