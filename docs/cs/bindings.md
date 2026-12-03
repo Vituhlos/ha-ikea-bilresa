@@ -81,7 +81,8 @@ Posun žaluzie podržením tlačítka se přepínače netýká.
 
 Kolečko v režimu otáčení **Náklon lamel** naklápí lamely žaluzií, které umějí
 nastavit polohu náklonu. Stiskem lze také *Otevřít lamely*, *Zavřít lamely*
-nebo *Zastavit lamely*. Co u konkrétní žaluzie znamená otevřeno, určuje její
+nebo *Zastavit lamely*. Podržení středového tlačítka lamely naklání a po
+puštění je zastaví, pokud žaluzie umí náklon zastavit. Co u konkrétní žaluzie znamená otevřeno, určuje její
 integrace; kolečko jen posouvá polohu náklonu nahoru a dolů.
 
 ## Více světel na jednom kanálu

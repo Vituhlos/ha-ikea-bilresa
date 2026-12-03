@@ -113,3 +113,26 @@ async def test_removing_an_entity_is_noticed_and_unloading_clears(
     for unload in unloads:
         unload()
     assert issues.async_get_issue(*ISSUE) is None
+
+
+async def test_a_target_without_registry_entry_is_followed_by_its_state(
+    hass: HomeAssistant,
+) -> None:
+    hass.states.async_set("light.yaml", "on")
+    unloads = []
+    entry = _entry(target="light.yaml")
+    entry.async_on_unload = unloads.append
+    issues = ir.async_get(hass)
+    async_setup_binding_notices(hass, entry)
+    await hass.async_block_till_done()
+    assert issues.async_get_issue(*ISSUE) is None
+
+    hass.states.async_remove("light.yaml")
+    await hass.async_block_till_done()
+    assert issues.async_get_issue(*ISSUE) is not None
+
+    hass.states.async_set("light.yaml", "on")
+    await hass.async_block_till_done()
+    assert issues.async_get_issue(*ISSUE) is None
+    for unload in unloads:
+        unload()

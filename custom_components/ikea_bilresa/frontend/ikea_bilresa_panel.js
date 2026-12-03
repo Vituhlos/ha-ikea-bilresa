@@ -1815,25 +1815,27 @@ const gestureGlyph = (gesture) => {
 const targetState = (item) =>
   item?.target_state || (item?.target_missing ? "missing" : "ok");
 
-// Relative luminance (WCAG) of a computed "rgb()" or "rgba()" colour.
+// Relative luminance (WCAG) of a computed "rgb()", "rgba()" or
+// "color(srgb ...)" colour; a browser may keep the last form as it was written.
 const luminance = (color) => {
-  const channels = /^rgba?\(([\d.]+)[, ]+([\d.]+)[, ]+([\d.]+)/.exec(color);
-  if (!channels) return null;
-  const [r, g, b] = channels.slice(1, 4).map((value) => {
-    const c = Number(value) / 255;
+  const rgb = /^rgba?\(([\d.]+)[, ]+([\d.]+)[, ]+([\d.]+)/.exec(color);
+  const srgb = /^color\(srgb ([\d.]+) ([\d.]+) ([\d.]+)/.exec(color);
+  if (!rgb && !srgb) return null;
+  const [r, g, b] = (rgb || srgb).slice(1, 4).map((value) => {
+    const c = rgb ? Number(value) / 255 : Number(value);
     return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
   });
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 };
 
 // The black or white to write on `fill` when `label` cannot be read on it
-// (below 3:1, the bar for large text and controls); null leaves the theme's.
+// (below 4.5:1, the bar for normal-size text); null leaves the theme's.
 const readableLabel = (fill, label) => {
   const back = luminance(fill);
   const front = luminance(label);
   if (back === null || front === null) return null;
   const ratio = (Math.max(back, front) + 0.05) / (Math.min(back, front) + 0.05);
-  if (ratio >= 3) return null;
+  if (ratio >= 4.5) return null;
   // Where black and white contrast equally with the fill is 0.179.
   return back > 0.179 ? "#000" : "#fff";
 };
@@ -4491,14 +4493,16 @@ class IkeaBilresaPanel extends HTMLElement {
         }
         return;
       }
-      // The part that was not saved stays a draft.
+      // The part that was not saved stays a draft, including what was edited
+      // while the request was on its way.
+      const latest = this._settingsStateFor(wheel);
       const kept =
         scope === "channels"
-          ? { step: draft.step, acceleration: draft.acceleration, channel_external: draft.channel_external }
+          ? { step: latest.step, acceleration: latest.acceleration, channel_external: latest.channel_external }
           : scope === "dial"
-            ? { channel_enabled: draft.channel_enabled, channel_external: draft.channel_external }
+            ? { channel_enabled: latest.channel_enabled, channel_external: latest.channel_external }
             : scope === "external"
-              ? { channel_enabled: draft.channel_enabled, step: draft.step, acceleration: draft.acceleration }
+              ? { channel_enabled: latest.channel_enabled, step: latest.step, acceleration: latest.acceleration }
               : null;
       this._settingsDraft = null;
       this._settingsDraftKey = null;

@@ -441,6 +441,8 @@ class LightBinding:
         self._ramp_watchdog_seconds: float = _RAMP_WATCHDOG_SECONDS
         # A stop that could not be sent because the cover was unreachable.
         self._cover_stop_owed = False
+        # Whether the cover hold moves the tilt of the slats, not the cover.
+        self._ramp_tilt = False
         self._ramp_direction = data.get(CONF_RAMP_DIRECTION, DEFAULT_RAMP_DIRECTION)
         self._ramp_up = self._ramp_direction != RAMP_DIRECTION_DOWN
         self._ramp_interval = timedelta(
@@ -1416,9 +1418,11 @@ class LightBinding:
             return
         # A cover is moved and stopped, instead of stepped like a light: steps
         # run ahead of a slow cover, which then keeps going after the release.
-        # A wheel keeps stepping a cover that cannot stop.
+        # A wheel keeps stepping a cover that cannot stop. The tilt of the
+        # slats is moved and stopped the same way when it can stop.
+        self._ramp_tilt = self._ramp_mode == MODE_COVER_TILT
         self._ramp_cover = (
-            self._ramp_mode == MODE_COVER
+            self._ramp_mode in (MODE_COVER, MODE_COVER_TILT)
             and self._target.startswith("cover.")
             and (self._endpoint_id is not None or self._cover_can_stop())
         )
@@ -1474,8 +1478,11 @@ class LightBinding:
 
     def _cover_can_stop(self) -> bool:
         state = self._target_state()
+        stop = (
+            CoverEntityFeature.STOP_TILT if self._ramp_tilt else CoverEntityFeature.STOP
+        )
         return state is not None and bool(
-            state.attributes.get(ATTR_SUPPORTED_FEATURES, 0) & CoverEntityFeature.STOP
+            state.attributes.get(ATTR_SUPPORTED_FEATURES, 0) & stop
         )
 
     @callback
@@ -1486,7 +1493,9 @@ class LightBinding:
         if state is None or not self._cover_can_stop():
             self._report_activity("skipped", reason="ramp_unavailable")
             return
-        position = state.attributes.get("current_position")
+        position = state.attributes.get(
+            "current_tilt_position" if self._ramp_tilt else "current_position"
+        )
         # At an end only one way is left, whatever the last hold did.
         if self._ramp_direction == RAMP_DIRECTION_ALTERNATE and position in (0, 100):
             self._ramp_up = position == 0
@@ -1495,10 +1504,12 @@ class LightBinding:
             # command of its own: send neither.
             self._report_activity("skipped", reason="ramp_unavailable")
             return
-        verb = "open" if self._ramp_up else "close"
+        way = "open" if self._ramp_up else "close"
+        tilt = "_tilt" if self._ramp_tilt else ""
+        verb = f"{way}{tilt}"
         if not self._call_entity(
             "cover",
-            f"{verb}_cover",
+            f"{way}_cover{tilt}",
             self._target,
             result={
                 "kind": "entity_action",
@@ -1570,11 +1581,13 @@ class LightBinding:
         """Stop the cover now, or as soon as it is reachable again."""
         self._cover_stop_owed = not self._call_entity(
             "cover",
-            "stop_cover",
+            "stop_cover_tilt" if self._ramp_tilt else "stop_cover",
             self._target,
             result={
                 "kind": "entity_action",
-                "action": result_label(self._target, "stop"),
+                "action": result_label(
+                    self._target, "stop_tilt" if self._ramp_tilt else "stop"
+                ),
                 "target": self._target,
             },
         )

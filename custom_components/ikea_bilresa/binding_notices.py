@@ -11,7 +11,8 @@ from collections.abc import Container, Mapping
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import Event, HomeAssistant, callback
+from homeassistant.const import EVENT_STATE_CHANGED
+from homeassistant.core import Event, EventStateChangedData, HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.start import async_at_started
@@ -126,8 +127,22 @@ def async_setup_binding_notices(hass: HomeAssistant, entry: ConfigEntry) -> None
     def _registry_changed(_event: Event[er.EventEntityRegistryUpdatedData]) -> None:
         _refresh(hass)
 
+    @callback
+    def _appears_or_goes(data: EventStateChangedData) -> bool:
+        # An entity without a registry entry exists only as a state.
+        return data["old_state"] is None or data["new_state"] is None
+
+    @callback
+    def _state_existence(_event: Event[EventStateChangedData]) -> None:
+        _refresh(hass)
+
     entry.async_on_unload(async_at_started(hass, _refresh))
     entry.async_on_unload(
         hass.bus.async_listen(er.EVENT_ENTITY_REGISTRY_UPDATED, _registry_changed)
+    )
+    entry.async_on_unload(
+        hass.bus.async_listen(
+            EVENT_STATE_CHANGED, _state_existence, event_filter=_appears_or_goes
+        )
     )
     entry.async_on_unload(lambda: _delete_notices(hass))

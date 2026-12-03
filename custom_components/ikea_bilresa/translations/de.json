@@ -70,7 +70,7 @@
           },
           "data_description": {
             "button_response": "„Sofort“ wird beim ersten Drücken ausgeführt und erfordert, dass Mehrfachklick- und Halteaktionen deaktiviert sind. „Schnelles Loslassen“ wird nach dem ersten kurzen Loslassen ausgeführt. „Mehrfachklick-Erkennung“ wartet auf die vollständige Geste. Öffentliche BILRESA-Ereignisse bleiben in jedem Modus vollständig klassifiziert.",
-            "transition": "Schnelles Drehen erreicht Home Assistant in Stapeln von Rasterstufen. Eine einzelne Rasterstufe wird immer sofort angewendet, damit das Rad reaktionsschnell bleibt; ein größerer Stapel wird proportional zu seiner Größe über maximal diese Dauer verteilt. 0 deaktiviert die Glättung.",
+            "transition": "Schnelles Drehen erreicht Home Assistant in Stapeln von Rasterstufen. Eine einzelne Rasterstufe, mit der das Drehen beginnt, wird sofort angewendet, damit das Rad reaktionsschnell bleibt, sofern keine Überblendung der ersten Rasterstufe eingestellt ist; ein größerer Stapel wird proportional zu seiner Größe über maximal diese Dauer verteilt. 0 deaktiviert die Glättung.",
             "step_curve": "Wenn schnelles Scrollen sprunghaft wirkt – besonders im unteren Bereich –, stelle dies auf „Wahrnehmungsgerecht“ und teste es erneut. Belasse es auf „Linear“, wenn die Lampe ihre Dimmung bereits selbst ausgleicht – eine doppelte Korrektur ist schlechter als gar keine."
           }
         },
@@ -117,7 +117,7 @@
           },
           "data_description": {
             "button_response": "„Sofort“ wird beim ersten Drücken ausgeführt und erfordert, dass Mehrfachklick- und Halteaktionen deaktiviert sind. „Schnelles Loslassen“ wird nach dem ersten kurzen Loslassen ausgeführt. „Mehrfachklick-Erkennung“ wartet auf die vollständige Geste. Öffentliche BILRESA-Ereignisse bleiben in jedem Modus vollständig klassifiziert.",
-            "transition": "Schnelles Drehen erreicht Home Assistant in Stapeln von Rasterstufen. Eine einzelne Rasterstufe wird immer sofort angewendet, damit das Rad reaktionsschnell bleibt; ein größerer Stapel wird proportional zu seiner Größe über maximal diese Dauer verteilt. 0 deaktiviert die Glättung.",
+            "transition": "Schnelles Drehen erreicht Home Assistant in Stapeln von Rasterstufen. Eine einzelne Rasterstufe, mit der das Drehen beginnt, wird sofort angewendet, damit das Rad reaktionsschnell bleibt, sofern keine Überblendung der ersten Rasterstufe eingestellt ist; ein größerer Stapel wird proportional zu seiner Größe über maximal diese Dauer verteilt. 0 deaktiviert die Glättung.",
             "step_curve": "Wenn schnelles Scrollen sprunghaft wirkt – besonders im unteren Bereich –, stelle dies auf „Wahrnehmungsgerecht“ und teste es erneut. Belasse es auf „Linear“, wenn die Lampe ihre Dimmung bereits selbst ausgleicht – eine doppelte Korrektur ist schlechter als gar keine."
           }
         }

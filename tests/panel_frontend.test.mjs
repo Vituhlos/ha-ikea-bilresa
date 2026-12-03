@@ -1154,6 +1154,26 @@ test("external handling saves independently of unsaved channel and dial settings
   assert.deepEqual(panel._settingsStateFor(wheel).channel_enabled, { 1: false, 2: true });
 });
 
+for (const scope of ["external", "channels"]) {
+  test(`a dial edit made while a ${scope} save is pending survives it`, async () => {
+    const panel = newPanel();
+    const wheel = settingsWheel();
+    panel._snapshot = { wheels: [wheel] };
+    panel._hass = {
+      callWS: async (message) => {
+        if (message.type.endsWith("overview")) return panel._snapshot;
+        panel._updateSettingsDraft(wheel, { step: 7 });
+        return { ok: true };
+      },
+    };
+    panel._updateSettingsDraft(wheel, { channel_external: { 1: true } });
+
+    await panel._saveSettings(wheel, scope);
+
+    assert.equal(panel._settingsStateFor(wheel).step, 7);
+  });
+}
+
 test("an unbound channel marked as handled elsewhere asks for no binding", () => {
   const previous = globalThis.document;
   class Node {
@@ -1263,7 +1283,9 @@ test("a label the theme leaves unreadable is rewritten in black or white", () =>
     assert.equal(chosen("rgb(20, 20, 20)", "rgb(30, 30, 30)"), "#fff");
     // Home Assistant's own pair is readable and is left alone.
     assert.equal(chosen("rgb(68, 115, 158)", white), undefined);
-    assert.equal(chosen("color(srgb 1 1 1)", white), undefined);
+    assert.equal(chosen("color(srgb 1 1 1)", white), "#000");
+    // Readable for large text only (about 3.5:1) is not enough for a label.
+    assert.equal(chosen("rgb(136, 136, 136)", white), "#000");
   } finally {
     globalThis.getComputedStyle = previous.style;
     globalThis.document = previous.document;

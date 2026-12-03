@@ -407,6 +407,38 @@ def test_the_wheel_turns_the_tilt_only_where_the_cover_has_one(
     )
 
 
+@pytest.mark.parametrize(
+    ("features", "expected"),
+    [
+        # open, close, stop tilt and set tilt position
+        (16 | 32 | 64 | 128, ["open_cover_tilt", "stop_cover_tilt"]),
+        # set tilt position only: stepped, nothing to stop
+        (128, ["set_cover_tilt_position"]),
+    ],
+)
+def test_a_wheel_hold_on_the_tilt_moves_and_stops_it_when_it_can(
+    monkeypatch, features, expected
+) -> None:
+    binding, _, _ = _binding(
+        monkeypatch,
+        **{
+            CONF_TARGET: "cover.blind",
+            CONF_MODE: MODE_COVER_TILT,
+            CONF_RAMP_DIRECTION: RAMP_DIRECTION_UP,
+        },
+    )
+    del binding._rotate_by
+    binding.hass.states.get.return_value = SimpleNamespace(
+        state="open",
+        attributes={"current_tilt_position": 40, "supported_features": features},
+    )
+
+    binding._handle_action(_action(ACTION_HOLD))
+    binding._handle_action(_action(ACTION_RELEASE))
+
+    assert _cover_calls(binding) == expected
+
+
 def test_a_cover_without_stop_is_not_moved_by_a_hold(monkeypatch) -> None:
     binding, _, _ = _cover_button(monkeypatch, RAMP_DIRECTION_UP, features=3)
 

@@ -83,7 +83,8 @@ cover by holding a button does not touch the switch.
 
 A wheel with the rotation mode **Cover tilt** turns the slats of a cover that
 can set a tilt position. A press can also *Open tilt*, *Close tilt* or *Stop
-tilt*. What counts as open for a particular cover is up to its integration; the
+tilt*. Holding the centre button moves the slats and stops them on release when
+the cover can stop its tilt. What counts as open for a particular cover is up to its integration; the
 wheel only moves the tilt position up and down.
 
 ## Several lights on one channel
