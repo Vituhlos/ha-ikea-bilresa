@@ -1726,6 +1726,49 @@ test("the actions on offer are the verbs of the chosen kind of target", () => {
   );
 });
 
+test("cover actions offer toggle, movement, stop, and Run", () => {
+  const panel = withVerbs(
+    newPanel(),
+    {
+      cover: [
+        "toggle",
+        "open",
+        "close",
+        "stop",
+        "open_tilt",
+        "close_tilt",
+        "stop_tilt",
+      ],
+    },
+    {
+      click_toggle: "Toggle",
+      click_open: "Open",
+      click_close: "Close",
+      click_stop: "Stop",
+      click_open_tilt: "Open tilt",
+      click_close_tilt: "Close tilt",
+      click_stop_tilt: "Stop tilt",
+      click_run: "Run actions",
+      click_none: "No action",
+    },
+  );
+
+  assert.deepEqual(
+    panel._actionOptions("cover.blind").map(({ value }) => value),
+    [
+      "toggle",
+      "open",
+      "close",
+      "stop",
+      "open_tilt",
+      "close_tilt",
+      "stop_tilt",
+      "run",
+      "none",
+    ],
+  );
+});
+
 test("a backend that sends no verbs still offers toggle, on and off", () => {
   const panel = newPanel();
   panel._panel = { config: { labels: {} } };

@@ -101,6 +101,14 @@ stable release.
   including indirect selectors and `entity_id: all` exclusions. A successful
   service result does not prove physical actuation; the targeted Matter Server
   restart check in `docs/HARDWARE_TEST.md` remains required before stable 0.7.0.
+  One movement report received during an in-flight stop preserves at most one
+  additional retry if that stop fails.
+- **A cover hold does not issue an unsupported direction.** It checks the
+  cover's open/close or tilt-open/tilt-close feature before starting movement,
+  as well as the matching stop feature.
+- **Damaged event-history storage does not prevent startup.** Missing storage
+  envelope fields are ignored, and histories for removed Matter nodes are
+  pruned without clearing the deduplication history of other live remotes.
 - **Primary buttons stay readable in themes that give the accent and its text one
   colour:** the panel writes on them in black or white instead. A theme's own
   `bilresa-on-accent` still wins. (Issue #22.)

@@ -16,8 +16,11 @@ from custom_components.ikea_bilresa.const import (
     CONF_CHANNEL_EXTERNAL,
     CONF_CLICK_ACTION,
     CONF_CLICK_TARGET,
+    CONF_DOUBLE_ACTION,
+    CONF_DOUBLE_TARGET,
     CONF_ENDPOINT,
     CONF_HOLD_ACTION,
+    CONF_HOLD_SEQUENCE,
     CONF_MAX_VOLUME,
     CONF_MODE,
     CONF_NODE_ID,
@@ -566,9 +569,11 @@ def test_binding_save_creates_only_normalized_subentry(
     hass.config_entries.async_add_subentry.assert_called_once()
 
 
+@pytest.mark.parametrize("button", [1, 2])
 def test_button_save_maps_display_number_to_endpoint_without_leaking_it(
-    monkeypatch,
+    monkeypatch, button
 ) -> None:
+    target = "cover.blind" if button == 1 else "cover.window"
     hass, _entry = _mutation_hass(dual_button=True)
     connection = _connection()
     created = {}
@@ -583,7 +588,7 @@ def test_button_save_maps_display_number_to_endpoint_without_leaking_it(
     )
     monkeypatch.setattr(
         "custom_components.ikea_bilresa.panel_api._binding_title",
-        lambda *_args, **_kwargs: "Dual button · BTN 2",
+        lambda *_args, **_kwargs: f"Dual button · BTN {button}",
     )
     monkeypatch.setattr(
         "custom_components.ikea_bilresa.panel_api.async_dispatcher_send", MagicMock()
@@ -596,18 +601,40 @@ def test_button_save_maps_display_number_to_endpoint_without_leaking_it(
             "id": 23,
             "type": TYPE_BINDING_SAVE,
             "wheel": wheel_key(NODE_A),
-            "button": 2,
+            "button": button,
             "data": {
                 CONF_CLICK_ACTION: "toggle",
-                CONF_CLICK_TARGET: "light.second",
-                CONF_HOLD_ACTION: "none",
+                CONF_CLICK_TARGET: target,
+                CONF_DOUBLE_ACTION: "stop",
+                CONF_DOUBLE_TARGET: target,
+                CONF_HOLD_ACTION: "run",
+                CONF_HOLD_SEQUENCE: [
+                    {
+                        "action": "cover.set_cover_position",
+                        "target": {"entity_id": target},
+                        "data": {"position": 42},
+                    }
+                ],
             },
         },
     )
 
     result = connection.send_result.call_args.args[1]
     assert result["ok"] is True
-    assert dict(created["item"].data)[CONF_ENDPOINT] == "2"
+    saved = dict(created["item"].data)
+    assert saved[CONF_ENDPOINT] == str(button)
+    assert saved[CONF_CLICK_ACTION] == "toggle"
+    assert saved[CONF_CLICK_TARGET] == target
+    assert saved[CONF_DOUBLE_ACTION] == "stop"
+    assert saved[CONF_DOUBLE_TARGET] == target
+    assert saved[CONF_HOLD_ACTION] == "run"
+    assert saved[CONF_HOLD_SEQUENCE] == [
+        {
+            "action": "cover.set_cover_position",
+            "target": {"entity_id": target},
+            "data": {"position": 42},
+        }
+    ]
     assert CONF_ENDPOINT not in result["binding"]["data"]
     assert CONF_CHANNEL not in dict(created["item"].data)
 

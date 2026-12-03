@@ -467,24 +467,37 @@ Assistant more than ten seconds late, does nothing and the user holds again.
 ### Required before stable 0.7.0: one targeted physical check
 
 - [ ] **P1. Restart of the Matter Server during a hold.**
-  *Do:* with the release candidate installed, bind a cover to a hold that moves
-  it. While it is moving, stop the Matter Server long enough for Home Assistant
-  to detect the disconnect; do not issue another cover command while it is
-  down. Restore the server and observe the cover through reconnection.
-  *Expect:* if Home Assistant reports that the first stop failed, the owed stop
-  is retried after reconnect, within its two-minute expiry, and the cover stops
-  without resuming. No stop is sent after a newer Home Assistant cover command.
+  **Run A — recovery without a competing command.** With the release candidate
+  installed and the path clear, bind a cover to a hold that moves it. While it
+  is moving, stop the Matter Server long enough for Home Assistant to detect the
+  disconnect, release the hold, and issue no other cover command until the
+  cover stops or the two-minute expiry passes. Restore the server and observe
+  the cover through reconnection.
+  **Expect:** if Home Assistant reports that the first stop failed, the owed
+  stop is retried after reconnect, within its two-minute expiry, and the cover
+  stops without resuming. Record separately whether Home Assistant reported a
+  service failure and whether the physical cover actually stopped.
+  **Run B — newer-command cancellation (separate, optional if safe).** Only
+  attempt this with a clear path, continuous supervision, and a known safe
+  manual stop. Create a reported failed stop during a server interruption, then
+  issue one deliberate, safe newer open/close command from Home Assistant once
+  the cover is available. Record the order of the service calls and observed
+  movement; confirm the older owed stop does not interrupt the newer movement.
+  If the order cannot be established from the available logs and observation,
+  mark this run inconclusive. Do not infer delivery or cancellation from a
+  successful service response alone.
   *Why it is required:* source inspection shows Home Assistant awaits the Matter
   cover service and the Matter client/server propagate reported command errors;
   local tests inject that failure and verify reconnect retry. These are not
   observations of matterjs-server 1.6.1 with a Thread cover. A successful
   service result still cannot prove the motor stopped, and an ambiguous delivery
   result could leave the integration unable to distinguish a missed stop from
-  an acknowledged command. This is one unresolved delivery/actuation gap, not
-  a blanket hardware-testing requirement. Keep this check open until the
-  behavior is observed with the real server and device. A pre-release may be
-  installed only as a clearly labelled test candidate, not as evidence of a
-  stable release.
+  an acknowledged command. Run A is the required delivery/actuation check; Run
+  B is separate and must not be attempted if its ordering or safety is uncertain.
+  This is one unresolved delivery/actuation gap, not a blanket hardware-testing
+  requirement. Keep Run A open until observed with the real server and device.
+  A pre-release may be installed only as a clearly labelled test candidate, not
+  as evidence of a stable release.
 
 A check of quick presses after a restart of the remote (P2 in the earlier
 draft) is no longer asked for: an event repeats only when both its number and

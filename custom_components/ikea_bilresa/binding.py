@@ -177,6 +177,18 @@ ATTR_MIN_KELVIN = "min_color_temp_kelvin"
 ATTR_MAX_KELVIN = "max_color_temp_kelvin"
 
 _UNAVAILABLE = (None, "unknown", "unavailable")
+_COVER_SERVICE_REQUIRED_FEATURES = {
+    "open_cover": CoverEntityFeature.OPEN,
+    "close_cover": CoverEntityFeature.CLOSE,
+    "set_cover_position": CoverEntityFeature.SET_POSITION,
+    "stop_cover": CoverEntityFeature.STOP,
+    "toggle": CoverEntityFeature.OPEN | CoverEntityFeature.CLOSE,
+    "open_cover_tilt": CoverEntityFeature.OPEN_TILT,
+    "close_cover_tilt": CoverEntityFeature.CLOSE_TILT,
+    "stop_cover_tilt": CoverEntityFeature.STOP_TILT,
+    "set_cover_tilt_position": CoverEntityFeature.SET_TILT_POSITION,
+    "toggle_cover_tilt": (CoverEntityFeature.OPEN_TILT | CoverEntityFeature.CLOSE_TILT),
+}
 
 
 # How long our tracked target stays authoritative before we resync from state.
@@ -451,6 +463,8 @@ class LightBinding:
         self._cover_stop_owed_moving_state = "opening"
         self._cover_stop_inflight = False
         self._cover_stop_reconnect_pending = False
+        self._cover_stop_retry_pending = False
+        self._cover_stop_retry_used = False
         self._cover_stop_attempt = 0
         self._cover_stop_context_id: str | None = None
         # Whether the cover hold moves the tilt of the slats, not the cover.
@@ -809,7 +823,12 @@ class LightBinding:
             if self._cover_stop_owed_tilt or (
                 new_state.state == self._cover_stop_owed_moving_state
             ):
-                self._retry_owed_cover_stop()
+                if self._cover_stop_inflight:
+                    if not self._cover_stop_retry_used:
+                        self._cover_stop_retry_pending = True
+                elif not self._cover_stop_retry_used:
+                    self._cover_stop_retry_used = True
+                    self._retry_owed_cover_stop()
             else:
                 # The cover is at rest or moving the other way; don't let the
                 # hold's delayed stop interrupt that movement.
@@ -1527,6 +1546,19 @@ class LightBinding:
             # command of its own: send neither.
             self._report_activity("skipped", reason="ramp_unavailable")
             return
+        if self._ramp_tilt:
+            movement_feature = (
+                CoverEntityFeature.OPEN_TILT
+                if self._ramp_up
+                else CoverEntityFeature.CLOSE_TILT
+            )
+        else:
+            movement_feature = (
+                CoverEntityFeature.OPEN if self._ramp_up else CoverEntityFeature.CLOSE
+            )
+        if not (state.attributes.get(ATTR_SUPPORTED_FEATURES, 0) & movement_feature):
+            self._report_activity("skipped", reason="ramp_unavailable")
+            return
         way = "open" if self._ramp_up else "close"
         self._cover_moving_state = "opening" if self._ramp_up else "closing"
         tilt = "_tilt" if self._ramp_tilt else ""
@@ -1608,6 +1640,8 @@ class LightBinding:
         self._cover_stop_owed_at = time.monotonic()
         self._cover_stop_owed_tilt = self._ramp_tilt
         self._cover_stop_owed_moving_state = self._cover_moving_state
+        self._cover_stop_retry_pending = False
+        self._cover_stop_retry_used = False
         self._retry_owed_cover_stop(check_movement=False)
 
     @callback
@@ -1634,6 +1668,7 @@ class LightBinding:
             return
 
         self._cover_stop_reconnect_pending = False
+        self._cover_stop_retry_pending = False
         self._cover_stop_inflight = True
         self._cover_stop_attempt += 1
         attempt = self._cover_stop_attempt
@@ -1693,7 +1728,13 @@ class LightBinding:
         self._cover_stop_inflight = False
         self._cover_stop_context_id = None
         self._track_owed_cover_stop()
-        if self._cover_stop_reconnect_pending and self._is_connected():
+        retry_after_failure = self._cover_stop_reconnect_pending
+        if self._cover_stop_retry_pending and not self._cover_stop_retry_used:
+            self._cover_stop_retry_used = True
+            retry_after_failure = True
+        self._cover_stop_reconnect_pending = False
+        self._cover_stop_retry_pending = False
+        if retry_after_failure and self._is_connected():
             self._retry_owed_cover_stop()
 
     @callback
@@ -1705,7 +1746,12 @@ class LightBinding:
     def _for_cover(self, data: Mapping[str, Any]) -> bool:
         if data.get("domain") != "cover":
             return False
+        required_features = _COVER_SERVICE_REQUIRED_FEATURES.get(data.get("service"))
+        if required_features is None:
+            return False
         service_data = data.get("service_data") or {}
+        if not isinstance(service_data, Mapping):
+            return False
         target = data.get("target")
         target_data = (
             {**service_data, **target} if isinstance(target, Mapping) else service_data
@@ -1718,11 +1764,21 @@ class LightBinding:
             excluded = (
                 extract_excluded(self.hass, selection) if extract_excluded else set()
             )
-            return self._target not in excluded
-        # The event carries the target as chosen: an area, a device, a floor
-        # or a label reaches the cover only through the registries.
-        selected = async_extract_referenced_entity_ids(self.hass, selection)
-        return self._target in selected.referenced | selected.indirectly_referenced
+            targeted = self._target not in excluded
+        else:
+            # The event carries the target as chosen: an area, a device, a floor
+            # or a label reaches the cover only through the registries.
+            selected = async_extract_referenced_entity_ids(self.hass, selection)
+            targeted = self._target in (
+                selected.referenced | selected.indirectly_referenced
+            )
+        if not targeted:
+            return False
+        state = self.hass.states.get(self._target)
+        if state is None or state.state == "unavailable":
+            return False
+        supported_features = state.attributes.get(ATTR_SUPPORTED_FEATURES, 0)
+        return (supported_features & required_features) == required_features
 
     @callback
     def _cover_commanded(self, event: Event) -> None:
@@ -1737,6 +1793,8 @@ class LightBinding:
         self._cover_stop_owed = False
         self._cover_stop_inflight = False
         self._cover_stop_reconnect_pending = False
+        self._cover_stop_retry_pending = False
+        self._cover_stop_retry_used = False
         self._cover_stop_context_id = None
         if self._owed_stop_unsub is not None:
             self._owed_stop_unsub()

@@ -9,6 +9,7 @@ from types import SimpleNamespace
 from typing import Any
 from unittest.mock import Mock
 
+from homeassistant.components.cover import CoverEntityFeature
 from homeassistant.core import ServiceRegistry
 from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import entity_registry as er
@@ -508,6 +509,51 @@ def test_a_cover_without_stop_is_not_moved_by_a_hold(monkeypatch) -> None:
     assert _cover_calls(binding) == []
 
 
+@pytest.mark.parametrize(
+    ("tilt", "direction", "features", "expected"),
+    [
+        (False, RAMP_DIRECTION_UP, CoverEntityFeature.STOP, []),
+        (False, RAMP_DIRECTION_DOWN, CoverEntityFeature.STOP, []),
+        (
+            True,
+            RAMP_DIRECTION_UP,
+            CoverEntityFeature.STOP_TILT | CoverEntityFeature.CLOSE_TILT,
+            [],
+        ),
+        (
+            True,
+            RAMP_DIRECTION_DOWN,
+            CoverEntityFeature.STOP_TILT | CoverEntityFeature.OPEN_TILT,
+            [],
+        ),
+        (
+            True,
+            RAMP_DIRECTION_UP,
+            CoverEntityFeature.STOP_TILT | CoverEntityFeature.OPEN_TILT,
+            ["open_cover_tilt", "stop_cover_tilt"],
+        ),
+        (
+            True,
+            RAMP_DIRECTION_DOWN,
+            CoverEntityFeature.STOP_TILT | CoverEntityFeature.CLOSE_TILT,
+            ["close_cover_tilt", "stop_cover_tilt"],
+        ),
+    ],
+)
+def test_a_hold_only_starts_supported_cover_movement(
+    monkeypatch, tilt, direction, features, expected
+) -> None:
+    binding, _, _ = _cover_button(monkeypatch, direction, features=features)
+    if tilt:
+        binding._ramp_tilt = True
+        binding.hass.states.get.return_value.attributes["current_tilt_position"] = 50
+
+    binding._handle_dispatched_action(_button_action(101, 1, ACTION_HOLD))
+    binding._handle_dispatched_action(_button_action(101, 1, ACTION_RELEASE))
+
+    assert _cover_calls(binding) == expected
+
+
 def _cover_report(binding, state: str) -> None:
     new_state = SimpleNamespace(
         state=state,
@@ -575,6 +621,10 @@ def test_an_owed_stop_never_stops_a_newer_movement(
     _cover_report(binding, "unavailable")
     binding._handle_dispatched_action(_button_action(101, 1, ACTION_RELEASE))
     if other_command:
+        binding.hass.states.get.return_value = SimpleNamespace(
+            state="opening",
+            attributes={"current_position": 50, "supported_features": 15},
+        )
         binding.hass.bus.fire(
             "call_service",
             {
@@ -598,11 +648,21 @@ async def test_a_cover_command_through_its_area_counts_as_newer(hass) -> None:
         "cover", "demo", "blind", suggested_object_id="blind"
     )
     er.async_get(hass).async_update_entity("cover.blind", area_id=area.id)
+    hass.states.async_set(
+        "cover.blind",
+        "opening",
+        {"current_position": 50, "supported_features": 15},
+    )
     binding = SimpleNamespace(hass=hass, _target="cover.blind")
 
     def newer(service_data: dict) -> bool:
         return LightBinding._for_cover(
-            binding, {"domain": "cover", "service_data": service_data}
+            binding,
+            {
+                "domain": "cover",
+                "service": "open_cover",
+                "service_data": service_data,
+            },
         )
 
     assert newer({"entity_id": "cover.blind"})
@@ -610,41 +670,180 @@ async def test_a_cover_command_through_its_area_counts_as_newer(hass) -> None:
     assert newer({"area_id": [area.id]})
     assert not newer({"area_id": "kitchen"})
     assert not LightBinding._for_cover(
-        binding, {"domain": "light", "service_data": {"area_id": area.id}}
+        binding,
+        {
+            "domain": "light",
+            "service": "open_cover",
+            "service_data": {"area_id": area.id},
+        },
     )
 
 
 @pytest.mark.parametrize(
-    ("excluded", "expected"),
-    [({"cover.blind"}, False), ({"cover.other"}, True)],
+    ("service", "feature"),
+    [
+        ("open_cover", CoverEntityFeature.OPEN),
+        ("close_cover", CoverEntityFeature.CLOSE),
+        ("set_cover_position", CoverEntityFeature.SET_POSITION),
+        ("stop_cover", CoverEntityFeature.STOP),
+        ("toggle", CoverEntityFeature.OPEN | CoverEntityFeature.CLOSE),
+        ("open_cover_tilt", CoverEntityFeature.OPEN_TILT),
+        ("close_cover_tilt", CoverEntityFeature.CLOSE_TILT),
+        ("stop_cover_tilt", CoverEntityFeature.STOP_TILT),
+        ("set_cover_tilt_position", CoverEntityFeature.SET_TILT_POSITION),
+        (
+            "toggle_cover_tilt",
+            CoverEntityFeature.OPEN_TILT | CoverEntityFeature.CLOSE_TILT,
+        ),
+    ],
 )
-def test_an_all_cover_command_honors_exclusions(
-    monkeypatch, excluded, expected
+async def test_cover_service_cancellation_uses_core_feature_requirements(
+    hass, monkeypatch, service, feature
 ) -> None:
-    extract_excluded = Mock(return_value=excluded)
+    hass.states.async_set(
+        "cover.blind",
+        "opening",
+        {"supported_features": feature},
+    )
+    binding = SimpleNamespace(hass=hass, _target="cover.blind")
     monkeypatch.setattr(
-        binding_module.target_helpers,
-        "async_extract_excluded_entity_ids",
-        extract_excluded,
-        raising=False,
+        binding_module,
+        "async_extract_referenced_entity_ids",
+        lambda *_args: SimpleNamespace(
+            referenced={"cover.blind"}, indirectly_referenced=set()
+        ),
     )
-    binding = SimpleNamespace(hass=Mock(), _target="cover.blind")
 
-    assert (
-        LightBinding._for_cover(
-            binding,
-            {
-                "domain": "cover",
-                "service_data": {},
-                "target": {
-                    "entity_id": "all",
-                    "exclude": {"entity_id": "cover.blind"},
-                },
-            },
-        )
-        is expected
+    assert LightBinding._for_cover(
+        binding,
+        {
+            "domain": "cover",
+            "service": service,
+            "service_data": {"entity_id": "cover.blind"},
+        },
     )
-    extract_excluded.assert_called_once()
+    hass.states.async_set(
+        "cover.blind",
+        "opening",
+        {"supported_features": 0},
+    )
+    assert not LightBinding._for_cover(
+        binding,
+        {
+            "domain": "cover",
+            "service": service,
+            "service_data": {"entity_id": "cover.blind"},
+        },
+    )
+
+
+async def test_an_unknown_state_with_supported_features_is_not_excluded(
+    hass, monkeypatch
+):
+    hass.states.async_set(
+        "cover.blind",
+        "unknown",
+        {"supported_features": CoverEntityFeature.OPEN},
+    )
+    binding = SimpleNamespace(hass=hass, _target="cover.blind")
+    monkeypatch.setattr(
+        binding_module,
+        "async_extract_referenced_entity_ids",
+        lambda *_args: SimpleNamespace(
+            referenced={"cover.blind"}, indirectly_referenced=set()
+        ),
+    )
+
+    assert LightBinding._for_cover(
+        binding,
+        {
+            "domain": "cover",
+            "service": "open_cover",
+            "service_data": {"entity_id": "cover.blind"},
+        },
+    )
+
+
+@pytest.mark.parametrize(
+    ("excluded_entity", "expected_owed"),
+    [("cover.blind", True), ("cover.other", False)],
+)
+async def test_an_actual_all_cover_service_event_honors_exclusions(
+    hass, excluded_entity, expected_owed
+) -> None:
+    if not hasattr(binding_module.target_helpers, "async_extract_excluded_entity_ids"):
+        pytest.skip("This Home Assistant version does not support target exclusions")
+
+    connected = [False]
+    binding = _live_cover_binding(hass, connected)
+    er.async_get(hass).async_get_or_create(
+        "cover", "demo", "blind", suggested_object_id="blind"
+    )
+    er.async_get(hass).async_get_or_create(
+        "cover", "demo", "other", suggested_object_id="other"
+    )
+    hass.states.async_set(
+        "cover.other",
+        "open",
+        {"current_position": 50, "supported_features": 15},
+    )
+
+    async def open_cover(_call) -> None:
+        return None
+
+    hass.services.async_register("cover", "open_cover", open_cover)
+    available_state = binding._available_state
+    binding._available_state = lambda _target: None
+    binding._send_cover_stop()
+    binding._available_state = available_state
+    assert binding._cover_stop_owed
+
+    await hass.services.async_call(
+        "cover",
+        "open_cover",
+        {},
+        target={
+            "entity_id": "all",
+            "exclude": {"entity_id": excluded_entity},
+        },
+        blocking=True,
+    )
+
+    assert binding._cover_stop_owed is expected_owed
+    binding._clear_owed_stop()
+
+
+async def test_an_unsupported_cover_service_does_not_cancel_an_owed_stop(hass) -> None:
+    connected = [False]
+    binding = _live_cover_binding(hass, connected)
+    er.async_get(hass).async_get_or_create(
+        "cover", "demo", "blind", suggested_object_id="blind"
+    )
+    hass.states.async_set(
+        "cover.blind",
+        "opening",
+        {"current_position": 50, "supported_features": CoverEntityFeature.STOP},
+    )
+
+    async def open_cover(_call) -> None:
+        return None
+
+    hass.services.async_register("cover", "open_cover", open_cover)
+    available_state = binding._available_state
+    binding._available_state = lambda _target: None
+    binding._send_cover_stop()
+    binding._available_state = available_state
+
+    await hass.services.async_call(
+        "cover",
+        "open_cover",
+        {},
+        target={"entity_id": "cover.blind"},
+        blocking=True,
+    )
+
+    assert binding._cover_stop_owed
+    binding._clear_owed_stop()
 
 
 def test_an_owed_stop_ends_with_the_binding(monkeypatch) -> None:
@@ -745,6 +944,46 @@ async def test_reconnect_during_a_stop_retries_after_the_failure(
 
     assert calls == ["stop_cover", "stop_cover"]
     assert not binding._cover_stop_owed
+
+
+async def test_a_movement_report_during_a_failed_stop_requests_one_retry(
+    hass, monkeypatch
+) -> None:
+    connected = [True]
+    first_started = asyncio.Event()
+    fail_first = asyncio.Event()
+    calls = []
+
+    async def call_service(_registry, _domain, service, _data=None, **_kwargs):
+        calls.append(service)
+        if len(calls) == 1:
+            first_started.set()
+            await fail_first.wait()
+        raise RuntimeError("Matter disconnected")
+
+    monkeypatch.setattr(ServiceRegistry, "async_call", call_service)
+    binding = _live_cover_binding(hass, connected)
+    binding._send_cover_stop()
+    await first_started.wait()
+
+    new_state = hass.states.get("cover.blind")
+    binding._handle_target_state_change(
+        SimpleNamespace(data={"entity_id": "cover.blind", "new_state": new_state})
+    )
+    assert binding._cover_stop_retry_pending
+
+    fail_first.set()
+    await hass.async_block_till_done()
+
+    assert calls == ["stop_cover", "stop_cover"]
+    assert binding._cover_stop_owed
+    assert binding._cover_stop_retry_used
+
+    binding._handle_target_state_change(
+        SimpleNamespace(data={"entity_id": "cover.blind", "new_state": new_state})
+    )
+    await hass.async_block_till_done()
+    assert calls == ["stop_cover", "stop_cover"]
 
 
 async def test_a_stop_does_not_cancel_its_own_owed_stop(hass) -> None:
@@ -3295,6 +3534,25 @@ def test_a_gesture_set_to_run_runs_its_sequence_with_the_gesture_in_it(
     assert variables["device"] == "Test wheel"
     assert context is not None
     assert _statuses(binding) == ["pending", "accepted"]
+
+
+def test_a_run_action_dispatches_a_fixed_cover_position(monkeypatch) -> None:
+    sequence = [
+        {
+            "action": "cover.set_cover_position",
+            "target": {"entity_id": "cover.blind"},
+            "data": {"position": 42},
+        }
+    ]
+    binding = _sequence_binding(monkeypatch, "hold", sequence)
+
+    _press(binding, "hold")
+    _drain(binding)
+
+    [script] = _FakeScript.built
+    assert script.sequence == sequence
+    assert binding.validated == [sequence]
+    assert len(script.runs) == 1
 
 
 def test_runs_are_queued_so_two_quick_presses_keep_their_order(monkeypatch) -> None:

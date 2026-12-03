@@ -137,7 +137,15 @@ class BilresaCoordinator:
         self._stopping = False
         self._seen_store = Store(self.hass, 1, f"{DOMAIN}.seen_events")
         try:
-            stored = await self._seen_store.async_load() or {}
+            try:
+                stored = await self._seen_store.async_load()
+            except KeyError as err:
+                if err.args not in (("data",), ("version",)):
+                    raise
+                # Store envelopes with a missing version or data key are damaged.
+                _LOGGER.warning("Ignoring the stored Matter event history: %s", err)
+                stored = None
+            stored = stored or {}
             for node, identities in stored.items():
                 self._seen_events[int(node) if node.isdigit() else node] = deque(
                     (tuple(identity) for identity in identities), maxlen=512
@@ -531,9 +539,13 @@ class BilresaCoordinator:
     @callback
     def _remove_node(self, data) -> None:
         node_id = data if isinstance(data, int) else (data or {}).get("node_id")
+        if (
+            self._seen_events.pop(node_id, None) is not None
+            and self._seen_store is not None
+        ):
+            self._seen_store.async_delay_save(self._seen_data, 10)
         if node_id in self.wheels:
             wheel = self.wheels.pop(node_id)
-            self._seen_events.pop(node_id, None)
             if self._device_links is not None:
                 self._device_links.forget(node_id)
             _LOGGER.info("BILRESA wheel removed: node %s '%s'", node_id, wheel.name)
