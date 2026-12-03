@@ -1406,9 +1406,11 @@ class LightBinding:
             self._switch_pending_rotations.append(
                 (notches, up, self._active_action, self._ramp_active)
             )
-            self._switch_off_task = self.hass.async_create_task(
-                self._switch_off_then_rotate(switch)
-            )
+            task = self.hass.async_create_task(self._switch_off_then_rotate(switch))
+            # The task starts eagerly: one that already failed or finished has
+            # run its cleanup and must not be recorded as still waiting.
+            if not task.done():
+                self._switch_off_task = task
             return True
         return self._apply_rotation(notches, up)
 
@@ -1455,36 +1457,40 @@ class LightBinding:
     async def _switch_off_then_rotate(self, switch: str) -> None:
         """Wait for switch-off before applying the first queued rotation."""
         try:
-            await self.hass.services.async_call(
-                "switch", "turn_off", {ATTR_ENTITY_ID: switch}, blocking=True
-            )
-        except Exception:
-            _LOGGER.exception(
-                "Could not turn off %s before rotating; skipping queued changes",
-                switch,
-            )
+            try:
+                await self.hass.services.async_call(
+                    "switch", "turn_off", {ATTR_ENTITY_ID: switch}, blocking=True
+                )
+            except Exception:
+                _LOGGER.exception(
+                    "Could not turn off %s before rotating; skipping queued changes",
+                    switch,
+                )
+                pending, self._switch_pending_rotations = (
+                    self._switch_pending_rotations,
+                    [],
+                )
+                if self._ramp_active and any(item[3] for item in pending):
+                    self._stop_ramp(change_direction=False)
+                return
+
             pending, self._switch_pending_rotations = (
                 self._switch_pending_rotations,
                 [],
             )
+            for notches, up, action, is_ramp in pending:
+                if self._closed:
+                    return
+                if is_ramp and not self._ramp_active:
+                    continue
+                previous_action = self._active_action
+                self._active_action = action
+                try:
+                    self._apply_rotation(notches, up)
+                finally:
+                    self._active_action = previous_action
+        finally:
             self._switch_off_task = None
-            if self._ramp_active and any(item[3] for item in pending):
-                self._stop_ramp(change_direction=False)
-            return
-
-        pending, self._switch_pending_rotations = self._switch_pending_rotations, []
-        self._switch_off_task = None
-        for notches, up, action, is_ramp in pending:
-            if self._closed:
-                return
-            if is_ramp and not self._ramp_active:
-                continue
-            previous_action = self._active_action
-            self._active_action = action
-            try:
-                self._apply_rotation(notches, up)
-            finally:
-                self._active_action = previous_action
 
     @callback
     def _rotate_mode(self, notches: int, up: bool) -> bool:
@@ -1722,6 +1728,15 @@ class LightBinding:
             self._clear_owed_stop()
             return
 
+        # Spend the retry budget before dispatching: Home Assistant starts the
+        # service task eagerly, so an immediate failure re-enters this method
+        # before the dispatch returns and must already see the budget as used.
+        consumes_retry = self._cover_stop_retry_pending
+        was_reconnect_pending = self._cover_stop_reconnect_pending
+        if consumes_retry:
+            self._cover_stop_retry_used = True
+        self._cover_stop_retry_pending = False
+        self._cover_stop_reconnect_pending = False
         self._cover_stop_inflight = True
         self._cover_stop_attempt += 1
         attempt = self._cover_stop_attempt
@@ -1744,14 +1759,14 @@ class LightBinding:
             on_failure=lambda: self._cover_stop_failed(attempt),
             on_success=lambda: self._cover_stop_succeeded(attempt),
         ):
+            # Not dispatched: nothing was attempted, so nothing was spent.
             self._cover_stop_inflight = False
             self._cover_stop_context_id = None
+            if consumes_retry:
+                self._cover_stop_retry_used = False
+                self._cover_stop_retry_pending = True
+            self._cover_stop_reconnect_pending = was_reconnect_pending
             self._track_owed_cover_stop()
-            return
-        if self._cover_stop_retry_pending:
-            self._cover_stop_retry_used = True
-        self._cover_stop_retry_pending = False
-        self._cover_stop_reconnect_pending = False
 
     @callback
     def _track_owed_cover_stop(self) -> None:
@@ -2678,6 +2693,9 @@ class LightBinding:
         """Stop whatever the gesture actions are still doing (on unload)."""
         self._closed = True
         self._switch_pending_rotations.clear()
+        if self._switch_off_task is not None:
+            self._switch_off_task.cancel()
+            self._switch_off_task = None
         for script in self._scripts.values():
             self.hass.async_create_task(script.async_stop())
         self._scripts.clear()
@@ -2776,6 +2794,9 @@ class LightBinding:
             self._pending_unsub()
             self._pending_unsub = None
         self._pending_command = None
+        # Rotations still waiting for the switch are older than whatever
+        # cancelled the pending value (a press, a disconnect, an unload).
+        self._switch_pending_rotations.clear()
 
     @callback
     def _dispatch_call(

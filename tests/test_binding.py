@@ -1053,7 +1053,7 @@ async def test_a_retry_budget_survives_a_stop_not_accepted_for_dispatch(
 
     def call_entity(*args, **kwargs):
         dispatches.append(args[1])
-        if len(dispatches) == 1:
+        if len(dispatches) <= 2:
             return False
         return actual_call(*args, **kwargs)
 
@@ -2244,6 +2244,7 @@ async def test_rotation_waits_for_switch_off_completion(hass) -> None:
         },
     )
 
+    binding._min_command_interval = 0.0  # every batch dispatches at once
     assert binding._rotate_by(1, True)
     await switch_started.wait()
     assert calls == ["switch-start"]
@@ -2328,6 +2329,62 @@ async def test_release_cancels_a_ramp_waiting_for_switch_off(hass) -> None:
 
     assert calls == ["switch"]
     assert not binding._ramp_active
+    assert binding._switch_pending_rotations == []
+
+
+async def _suspended_switch_binding(hass):
+    hass.states.async_set("switch.adaptive", "on")
+    hass.states.async_set("light.test", "on", {"brightness": 128})
+    started = asyncio.Event()
+    finish = asyncio.Event()
+    calls = []
+
+    async def turn_off(_call) -> None:
+        calls.append("switch")
+        started.set()
+        await finish.wait()
+        hass.states.async_set("switch.adaptive", "off")
+
+    async def turn_on(_call) -> None:
+        calls.append("value")
+
+    hass.services.async_register("switch", "turn_off", turn_off)
+    hass.services.async_register("light", "turn_on", turn_on)
+    binding = LightBinding(
+        hass,
+        {
+            CONF_NODE_ID: 101,
+            CONF_CHANNEL: 1,
+            CONF_TARGET: "light.test",
+            CONF_ROTATE_OFF_SWITCH: "switch.adaptive",
+        },
+    )
+    binding._min_command_interval = 0.0
+    assert binding._rotate_by(1, True)
+    await started.wait()
+    return binding, finish, calls
+
+
+async def test_a_press_discards_rotations_waiting_for_the_switch(hass) -> None:
+    binding, finish, calls = await _suspended_switch_binding(hass)
+
+    binding._invalidate_tracking("press_changed_target")
+    assert binding._switch_pending_rotations == []
+    finish.set()
+    await hass.async_block_till_done()
+
+    assert calls == ["switch"]
+    assert binding._switch_off_task is None
+
+
+async def test_unload_cancels_the_task_waiting_for_the_switch(hass) -> None:
+    binding, _finish, calls = await _suspended_switch_binding(hass)
+
+    binding._stop_sequences()
+    await asyncio.wait_for(hass.async_block_till_done(), 2)
+
+    assert calls == ["switch"]
+    assert binding._switch_off_task is None
     assert binding._switch_pending_rotations == []
 
 
