@@ -79,8 +79,8 @@ jobs:
 
   versions:
     name: Unit tests (Home Assistant ${{ matrix.name }})
-    # The oldest version hacs.json allows, and the newest release line. The
-    # 2026.12 pin stays on the beta until 2026.12.0 is out, then moves to it.
+    # The oldest version hacs.json allows, and the newest stable release. The
+    # lab tests import coverage, which pytest-cov brings.
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -90,7 +90,7 @@ jobs:
             install: pytest-homeassistant-custom-component==0.13.354 pytest-cov==7.1.0
             flags: ""
           - name: "2026.12"
-            install: pytest-homeassistant==2026.12.0b3
+            install: pytest-homeassistant==2026.12.0 pytest-cov==7.1.0
             flags: "-p no:respx"
     steps:
       - uses: actions/checkout@v7
@@ -118,6 +118,6 @@ jobs:
       # newest release brings the newest Home Assistant (pre-)release together
       # with matching pytest plugins. The older community package stopped at
       # 2026.10.4 and is what the pinned job above still uses.
-      - run: pip install --upgrade --pre pytest-homeassistant
+      - run: pip install --upgrade --pre pytest-homeassistant pytest-cov==7.1.0
       - run: pip list | grep -i -E "^homeassistant |pytest-homeassistant"
       - run: pytest -q -p no:respx
