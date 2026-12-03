@@ -395,6 +395,101 @@ controls. Record the Home Assistant version, browser, theme and language.
       refused for a scene; the live activity says "Run"; scene cycling runs a
       scene that was never activated.
 
+## I. Stable 0.7.0 (E2490 and E2489 together)
+
+The last physical gate before 0.7.0. Install the release candidate through the
+Marketplace on Home Assistant 2026.12.0 or newer, reload the browser page, keep a
+backup taken on 0.6.1, and keep the raw capture of the section above running.
+Each test says what to do and what must happen; write down the time of each
+gesture so the capture can be matched.
+
+**I1. Upgrade from 0.6.1**
+- [ ] *Do:* update from 0.6.1 with the existing bindings, restart, open the panel.
+  *Expect:* every binding and channel switch as before, no new Repairs notice,
+  entity ids unchanged, one new *press* entity per physical button
+  (three on the E2490, two on the E2489).
+
+**I2. Existing behaviour unchanged (both remotes)**
+- [ ] *Do:* single, double and (E2490) triple press, hold and release on every
+  channel or button with its existing binding.
+  *Expect:* each gesture acts exactly once, as on 0.6.1; the channel and button
+  event entities and the `ikea_bilresa_event` bus show the same events as before.
+- [ ] *Do:* slow and fast rotation on each E2490 channel.
+  *Expect:* the same responsiveness as on 0.6.1, no extra command per notch.
+
+**I3. Native button automations (HA 2026.12)**
+- [ ] *Do:* one automation per trigger on the *press* entity of E2489 button 1:
+  *Button pressed* (1 press), *Button pressed* (2 presses), *Button held* with a
+  1 s interval, *Button hold ended*; each increments a counter. Press once,
+  press twice, hold for 5 s.
+  *Expect:* 1 press → only the first counter +1; 2 presses → only the second +1;
+  hold 5 s → held +5 (start and a repeat each second, ±1 by the timing of
+  the release) and hold ended +1.
+- [ ] *Do:* the same on an E2490 channel with *Button pressed* (3 presses), and
+  turn the wheel while holding its centre button.
+  *Expect:* the triple press fires once; turning does not end the hold.
+- [ ] *Do:* an automation on E2489 button 2 *pressed* with the condition
+  *Button is being held* on button 1. Press button 2, then hold button 1 and
+  press button 2.
+  *Expect:* the action runs only in the second case.
+- [ ] *Do:* the trigger pickers in the automation editor.
+  *Expect:* the button triggers offer the *press* entities; the channel and
+  button entities of the integration are not offered.
+
+**I4. Native and binding on one gesture**
+- [ ] *Do:* a binding toggles a lamp on E2489 button 1, and a native automation
+  on the same button increments a counter. Press five times quickly.
+  *Expect:* the lamp toggles five times (ends opposite to where it started), the
+  counter +5, nothing twice.
+
+**I5. Lost release and connection (both remotes)**
+- [ ] *Do:* hold a button that ramps a lamp, then restart the Matter Server
+  add-on while holding; release after it is back.
+  *Expect:* the ramp stops when the connection drops and does not resume; the
+  *Button held* repeats stop; a press afterwards works once.
+- [ ] *Do:* hold for 40 s without releasing (or take the battery out mid-hold
+  and put it back).
+  *Expect:* the lamp ramp stops at the latest after 30 s (slow ramp settings:
+  after the time noted in the bindings guide); native repeats end after 30 s.
+- [ ] *Do:* restart Home Assistant while nothing is held.
+  *Expect:* no button automation fires during the start.
+
+**I6. Covers (#37)**
+- [ ] *Do:* E2489 button 1 *Ramp or move while held* up, button 2 down, on a
+  real blind that supports stop. Hold 2 s, release; repeat downwards.
+  *Expect:* the blind moves while held and stops within about a second of the
+  release; at a fully open blind, holding *up* sends nothing.
+- [ ] *Do:* the same with the wheel's centre button (hold mode cover).
+  *Expect:* moves and stops on release instead of stepping.
+- [ ] *Do:* restart the Matter Server while the blind is moving.
+  *Expect:* the blind is told to stop.
+- [ ] *Do:* a blind with tilt: wheel mode *Cover tilt*, and presses *Open tilt*,
+  *Close tilt*, *Stop tilt*.
+  *Expect:* the slats follow the wheel and the presses.
+
+**I7. Holds and rotation settings (#88, #89, #70, #90)**
+- [ ] *Do:* hold with *Time between steps* 1 s and *Notches per step* 3.
+  *Expect:* one larger step per second.
+- [ ] *Do:* wheel set to colour temperature, *What the hold changes* brightness.
+  *Expect:* turning changes the colour temperature, holding dims the same lamp.
+- [ ] *Do:* *Fade of the first notch* 0.4 s, turn one notch slowly at a time.
+  *Expect:* each first notch fades instead of jumping; 0 s jumps as before.
+- [ ] *Do:* *Switch turned off while turning* = an Adaptive Lighting switch;
+  turn the wheel, then turn the switch on with a press.
+  *Expect:* the switch turns off before the first change and the lamp keeps
+  the value you set; with the switch back on, Adaptive Lighting takes over.
+
+**I8. Panel and others**
+- [ ] *Do:* open the panel in Czech, English and German, light and dark theme.
+  *Expect:* all texts in the chosen language, buttons readable.
+- [ ] *Do:* media player volume with *Maximum volume* 40 %, turn up fast.
+  *Expect:* never above 40 %.
+- [ ] *Do:* delete a lamp used by a binding.
+  *Expect:* a Repairs notice names the binding; it disappears after choosing
+  another target.
+- [ ] *Do:* look at the integration and Marketplace pages.
+  *Expect:* the BILRESA icon instead of the placeholder.
+
 ## Recorded runs
 
 A complete B4 hardware run is recorded across the RC.2, RC.3 and RC.4 sections
