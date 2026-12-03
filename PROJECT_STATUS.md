@@ -9,8 +9,8 @@ The dated log up to the first handoff, and the entries `main` wrote on 2026-10-2
 
 Branch `release/0.7.0-work`, based on `agent/panel-0.6.1`. PR #93 remains open;
 no tag or release exists. The manifest is `0.7.0-rc.8`; existing stored
-bindings are unchanged. This follow-up started from
-`1bf7c09e33ed7ce948e81caaeaed616bdf83f329`.
+bindings are unchanged. The focused code/test commit is
+`88d8fe31e951253e4096862d396c972d12859043`; this handoff update follows it.
 
 The follow-up changes `binding.py` and `coordinator.py`; adds focused tests in
 `tests/test_binding.py`, `tests/test_repeated_events.py`,
@@ -19,21 +19,28 @@ The follow-up changes `binding.py` and `coordinator.py`; adds focused tests in
 this handoff. `docs/DEVELOPMENT.md` already states the evidence-based Gate D
 policy and was not changed.
 
-Verified in code: cover holds check the direction-specific movement feature as
-well as the matching stop feature. An owed stop is not cancelled by an
-unsupported or excluded newer cover service; actual Home Assistant service
-events and target exclusions are covered where the HA test version supports
-them. A qualifying movement report during an in-flight stop preserves at most
-one retry after a reported failure; existing expiry, reconnect and cancellation
-behavior remain. Malformed `data`/`version` storage envelopes are ignored
-without swallowing unrelated `KeyError`s, and removal of a Matter node prunes
-only that node's event history. Issue #37's E2489 button choices, independent
-endpoint saves and fixed-position Run action are covered in panel/runtime tests.
+Verified in code against Home Assistant Core 2026.12.0
+(`homeassistant/components/cover/services.py`): cover holds check the
+direction-specific movement feature as well as the matching stop feature. An
+owed stop is not cancelled by an unsupported or excluded newer cover service;
+actual Home Assistant service events and target exclusions are covered where
+the HA test version supports them. A qualifying movement report during an
+in-flight stop preserves at most one retry after a reported failure; existing
+expiry, reconnect and cancellation behavior remain. Malformed `data`/`version`
+storage envelopes are ignored without swallowing unrelated `KeyError`s, and
+removal of a Matter node prunes only that node's event history. Issue #37's
+E2489 button choices, independent endpoint saves and fixed-position Run action
+are covered in panel/runtime tests.
 
 ## Verified
 
 - `ruff check` and `ruff format --check` pass on all five modified Python files.
 - `node --test tests/panel_frontend.test.mjs`: 109 passed.
+- `python -m compileall -q custom_components/ikea_bilresa tests/test_binding.py
+  tests/test_repeated_events.py tests/test_panel_api.py` and `git diff --check`
+  pass.
+- Manifest `0.7.0-rc.8`, changelog section/link, and both README latest-stable
+  references are consistent; the 0.6.1 upgrade and rollback warnings remain.
 - `python tools/check.py --fast`: JSON, compile, syntax, diff, lint, mypy and
   Node pass. The format gate reports only the two pre-existing Agent Lab
   Markdown examples in `tests/lab/agentlab/README.md` and `ARM.md`.
@@ -47,6 +54,8 @@ endpoint saves and fixed-position Run action are covered in panel/runtime tests.
 - No live Home Assistant browser/action-editor test or physical test was run.
   The existing frontend tests exercise the native editor/fallback paths and
   cache-busted panel URL; this is code/test evidence, not live UI evidence.
+- Secret scanning found no secrets, and CodeQL reported zero alerts on the
+  pushed code/test commit.
 
 ## Remaining
 
@@ -58,18 +67,22 @@ endpoint saves and fixed-position Run action are covered in panel/runtime tests.
 - The maintainer has not explicitly accepted the evidence-based Gate D proposal.
   Do not claim approval. Lack of local cover hardware does not itself block a
   clearly labelled rc.8 test-candidate pre-release after CI and review gates.
-- Current-head CI and fresh Codex/CodeRabbit reviews remain pending for this
-  follow-up. The latest prior CI/review findings were on earlier commits; inspect
-  current-head results after pushing.
+- Current-head CI run
+  [47106412044](https://github.com/Vituhlos/ha-ikea-bilresa/actions/runs/47106412044)
+  is `action_required` with zero jobs; PR checks are pending. CI run
+  `47098775116` passed on the preceding `1bf7c09` head only. Request maintainer
+  approval for the current run or its replacement after the handoff update; do
+  not report either as passed. Fresh Codex and CodeRabbit reviews have not yet
+  been requested for this follow-up.
 - The PR description still says the physical check is only recommended and
   none blocks stable, contrary to section I and the changelog. Available PR
   tools cannot edit its description; maintainer correction remains needed.
 - Issue #37 reply and the volunteer request are drafts only. Do not post them;
   no contributor has been contacted.
-- **Next action:** finish local checks, scan changed files for secrets, commit
-  and push this focused follow-up to the existing branch, then request fresh
-  reviews and verify current-head CI. Record the resulting SHA and statuses.
-  The maintainer decides Gate D acceptance and handles release actions.
+- **Next action:** request fresh Codex/CodeRabbit reviews on the final head and
+  ask the maintainer to approve the current CI run or its replacement. Record
+  the final SHA and results. The maintainer decides Gate D acceptance, corrects
+  the PR description and handles release actions.
 
 ## Maximum volume for wheel bindings — 2026-11-13
 

@@ -90,14 +90,15 @@ unchanged. This lifecycle path is therefore Hardware-verified on RC.4.
 
 ## Additional compatibility evidence
 
-The following items remain useful follow-up evidence for real Matter Server
-9.1.0 deployments; they are not independent release blockers for stable 0.7.0.
-Gate D is evidence-based: use firmware emulation, the Agent Lab and isolated
-Home Assistant wherever they reach the behavior, and retain only the specific
-physical checks for gaps those methods cannot answer. For 0.7.0, the remaining
-delivery/actuation gap is the targeted cover check in
-`docs/HARDWARE_TEST.md` section I, not a blanket requirement to repeat every
-historical compatibility scenario. These items are not completed validation:
+These items remain evidence needed before claiming full hardware compatibility
+with real Matter Server 9.1.0 deployments; they are not independent release
+blockers for stable 0.7.0. Gate D is evidence-based: use firmware emulation,
+the Agent Lab and isolated Home Assistant wherever they reach the behavior,
+and retain only the specific physical checks for gaps those methods cannot
+answer. For 0.7.0, the remaining delivery/actuation gap is the targeted cover
+check in `docs/HARDWARE_TEST.md` section I, not a blanket requirement to repeat
+every historical compatibility scenario. These items are not completed
+validation:
 
 1. Capture sanitized runtime fixtures from both the core-client subscription
    and dedicated-WebSocket paths on add-on 9.1.0.
