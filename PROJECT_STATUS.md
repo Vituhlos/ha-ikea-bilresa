@@ -22,7 +22,10 @@ repeated Matter events, cover tilt, Repairs notice for removed targets,
 Marketplace category `buttons_remotes`, CI jobs for HA 2026.8 and 2026.12.0b3;
 fixes from an independent Opus review; "Upgrading from 0.6.1" in CHANGELOG.
 
-Pushed as draft PR #93 (2026-12-03); the manifest says `0.7.0-rc.8`, not
+PR #93 pushed (2026-12-03), marked ready for review after the final Codex and
+CodeRabbit round (an owed cover stop now ends on a command through an area,
+device or `all`; a damaged event history never blocks setup; history saved
+after cleanup; Gate D text aligned), CI green, merge waits for the owner; the manifest says `0.7.0-rc.8`, not
 tagged or released. Not done: replies to issue and PR authors
 (drafts in Outline, not posted); merge and release (owner's decision).
 Section I of `docs/HARDWARE_TEST.md` rates blocks A to H by evidence; no
