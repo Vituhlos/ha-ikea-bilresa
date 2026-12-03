@@ -1819,6 +1819,11 @@ const targetState = (item) =>
 // "color(srgb ...)" colour; a browser may keep the last form as it was written.
 const luminance = (color) => {
   const rgb = /^rgba?\(([\d.]+)[, ]+([\d.]+)[, ]+([\d.]+)/.exec(color);
+  // A translucent colour shows what is behind it, which is not known here.
+  const alpha = /^rgba?\([^)]*?(?:,|\s\/)\s*([\d.]+%?)\s*\)$/.exec(color);
+  if (alpha && Number.parseFloat(alpha[1]) / (alpha[1].endsWith("%") ? 100 : 1) < 1) {
+    return null;
+  }
   const srgb = /^color\(srgb ([\d.]+) ([\d.]+) ([\d.]+)/.exec(color);
   if (!rgb && !srgb) return null;
   const [r, g, b] = (rgb || srgb).slice(1, 4).map((value) => {
@@ -4510,7 +4515,28 @@ class IkeaBilresaPanel extends HTMLElement {
       const refreshed = this._snapshot?.wheels?.find(
         (item) => item.key === wheel.key,
       );
-      if (kept && refreshed) {
+      // An edit made while the snapshot was loading is newer than `kept`.
+      const edited =
+        this._settingsDraft && this._settingsDraftKey === wheel.key
+          ? this._settingsDraft
+          : null;
+      if (edited) {
+        // Its untouched parts come from the pre-refresh state; only the
+        // parts that were not saved are the owner's, so keep those.
+        const base = refreshed ? this._storedSettings(refreshed) : edited;
+        const pick = (names) =>
+          Object.fromEntries(names.map((name) => [name, edited[name]]));
+        const owned =
+          scope === "channels"
+            ? pick(["step", "acceleration", "channel_external"])
+            : scope === "dial"
+              ? pick(["channel_enabled", "channel_external"])
+              : scope === "external"
+                ? pick(["channel_enabled", "step", "acceleration"])
+                : edited;
+        this._settingsDraft = { ...base, ...owned };
+        this._settingsDraftKey = wheel.key;
+      } else if (kept && refreshed) {
         this._settingsDraft = { ...this._storedSettings(refreshed), ...kept };
         this._settingsDraftKey = refreshed.key;
       }

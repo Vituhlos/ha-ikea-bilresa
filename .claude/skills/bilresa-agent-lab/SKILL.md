@@ -49,8 +49,10 @@ or device. Every result is a simulation: `hardware_claim` is `none`, always.
 
 A lab result never becomes a hardware observation, and it cannot answer the
 questions above. For everything else (what the emulated firmware sends and how
-the integration acts on it) it is the release evidence, and no physical test is
-asked for (`docs/DEVELOPMENT.md`, Gate D).
+the integration acts on it) it is the evidence the proposed Gate D
+(`docs/DEVELOPMENT.md`) names for that part. Gate D is **not yet accepted by the
+maintainer**: until it is, do not use a lab result to waive a physical check the
+current release gate requires (`docs/HARDWARE_TEST.md`).
 
 ## Method
 

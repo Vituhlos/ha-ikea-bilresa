@@ -449,6 +449,26 @@ def test_a_multi_light_capture_is_refused_not_replayed_as_one_light(
         replay(capture, monkeypatch, initial_value=255)
 
 
+@pytest.mark.parametrize("mode", ["cover_tilt", "cover_position", "color_temp"])
+def test_a_capture_in_an_unsupported_mode_is_refused(monkeypatch, mode) -> None:
+    capture = {
+        "capture_version": CAPTURE_VERSION,
+        "bindings": {"14:channel:1": {"mode": mode, "target": "cover.blind"}},
+        "rows": _rows(
+            {
+                "t": 0.0,
+                "kind": "rotate",
+                "binding": "14:channel:1",
+                "notches": 1,
+                "direction": "down",
+            },
+        ),
+    }
+
+    with pytest.raises(NotImplementedError, match=mode):
+        replay(capture, monkeypatch, initial_value=255)
+
+
 def test_a_capture_with_member_rows_but_no_targets_is_refused(monkeypatch) -> None:
     capture = {
         "capture_version": CAPTURE_VERSION,

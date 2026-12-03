@@ -663,15 +663,19 @@ def _button_gesture_summaries(
     hold_target_action = data.get(CONF_HOLD_TARGET_ACTION, DEFAULT_TARGET_ACTION)
     if hold_action == HOLD_RAMP:
         direction = str(data.get(CONF_RAMP_DIRECTION, "alternate"))
-        cover = str(hold_target).startswith("cover.")
+        ramp_mode = str(data.get(CONF_RAMP_MODE) or "")
+        cover = ramp_mode == MODE_COVER or (
+            ramp_mode in ("", MODE_BRIGHTNESS) and str(hold_target).startswith("cover.")
+        )
+        if ramp_mode in ("", MODE_BRIGHTNESS, MODE_COVER) or ramp_mode not in (
+            _QUANTITY_KEYS
+        ):
+            hold_key = f"action_{'cover_' if cover else ''}ramp_{direction}"
+        else:
+            # Name what the hold changes when it is not the brightness.
+            hold_key = _QUANTITY_KEYS[ramp_mode]
         summaries.append(
-            _gesture_summary(
-                hass,
-                language,
-                "hold",
-                f"action_{'cover_' if cover else ''}ramp_{direction}",
-                hold_target,
-            )
+            _gesture_summary(hass, language, "hold", hold_key, hold_target)
         )
         summaries.append(
             _gesture_summary(

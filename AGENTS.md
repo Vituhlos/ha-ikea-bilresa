@@ -42,8 +42,12 @@ guardrails the task touches.
 - Current product scope is private/home use. Default-HACS store publication
   and stable releases are deferred until the integration is finished, automated
   tests are comprehensive, and the release's evidence gate passes
-  (`docs/DEVELOPMENT.md`, Gate D): physical checks are needed only where the
-  firmware emulation, the lab and an isolated Home Assistant cannot reach.
+  (`docs/DEVELOPMENT.md`, Gate D). The evidence-based Gate D is a **proposal the
+  maintainer has not accepted**: until he does, the physical checks the current
+  release gate requires (notably the cover-stop check, `docs/HARDWARE_TEST.md`
+  section I) stay required and the proposal waives none of them. If accepted,
+  physical checks would be needed only where the firmware emulation, the lab and
+  an isolated Home Assistant cannot reach.
   A maintainer-authorized GitHub pre-release may be published earlier solely as
   a clearly labelled hardware-test candidate when installation is needed to
   perform the checks. Its release notes must list pending hardware checks, the

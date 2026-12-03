@@ -46,6 +46,7 @@ from custom_components.ikea_bilresa.model import (
 )
 from custom_components.ikea_bilresa.panel_models import (
     CONTRACT_VERSION,
+    _button_gesture_summaries,
     _wheel_gesture_summaries,
     async_overview_snapshot,
     wheel_key,
@@ -349,6 +350,37 @@ def test_a_wheel_ledger_says_what_its_hold_changes(monkeypatch, data, expected) 
     }
 
     rows = _wheel_gesture_summaries(hass, stored, "en")
+
+    assert next(r for r in rows if r.gesture == "hold").action_label == expected
+
+
+@pytest.mark.parametrize(
+    ("data", "expected"),
+    [
+        ({}, "Dim"),
+        ({CONF_RAMP_MODE: "brightness"}, "Dim"),
+        ({CONF_RAMP_MODE: "color_temp"}, "White temperature"),
+        ({CONF_RAMP_MODE: "volume"}, "Volume"),
+        ({"hold_target": "cover.blind"}, "Close while held"),
+        (
+            {"hold_target": "cover.blind", CONF_RAMP_MODE: "cover_position"},
+            "Close while held",
+        ),
+        ({"hold_target": "cover.blind", CONF_RAMP_MODE: "cover_tilt"}, "Tilt"),
+    ],
+)
+def test_a_button_ledger_says_what_its_hold_changes(
+    monkeypatch, data, expected
+) -> None:
+    _patch(monkeypatch)
+    stored = {
+        CONF_HOLD_ACTION: "ramp",
+        CONF_HOLD_TARGET: "light.desk",
+        CONF_RAMP_DIRECTION: "down",
+        **data,
+    }
+
+    rows = _button_gesture_summaries(_hass(), stored, "en", multi_press_max=2)
 
     assert next(r for r in rows if r.gesture == "hold").action_label == expected
 

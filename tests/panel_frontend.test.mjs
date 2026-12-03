@@ -1103,6 +1103,32 @@ test("a channel switch saves the switches and leaves a dial draft alone", async 
   assert.equal(panel._settingsStateFor(wheel).step, 9);
 });
 
+test("an edit made while the saved settings reload is not overwritten", async () => {
+  const panel = newPanel();
+  const wheel = settingsWheel();
+  panel._snapshot = { wheels: [wheel] };
+  let release;
+  const paused = new Promise((resolve) => { release = resolve; });
+  panel._hass = {
+    callWS: async (message) => {
+      if (message.type.endsWith("overview")) {
+        await paused;
+        return panel._snapshot;
+      }
+      return { ok: true };
+    },
+  };
+  panel._updateSettingsDraft(wheel, { channel_enabled: { 1: true, 2: false } });
+
+  const saving = panel._saveSettings(wheel, "channels");
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  panel._updateSettingsDraft(wheel, { step: 7 });
+  release();
+  await saving;
+
+  assert.equal(panel._settingsStateFor(wheel).step, 7);
+});
+
 test("saving the dial does not carry an unsaved channel switch", async () => {
   const panel = newPanel();
   const wheel = settingsWheel();
@@ -1279,7 +1305,10 @@ test("a label the theme leaves unreadable is rewritten in black or white", () =>
   try {
     globalThis.document = { createElement: () => ({ style: {}, remove: () => undefined }) };
     const white = "rgb(255, 255, 255)";
-    assert.equal(chosen("rgba(255, 255, 255, 0.96)", "rgba(255, 255, 255, 0.96)"), "#000");
+    assert.equal(chosen("rgba(255, 255, 255, 1)", "rgba(255, 255, 255, 1)"), "#000");
+    // A translucent colour shows its backdrop, which is unknown: left alone.
+    assert.equal(chosen("rgba(255, 255, 255, 0.96)", "rgba(255, 255, 255, 0.96)"), undefined);
+    assert.equal(chosen("rgb(255 255 255 / 50%)", "rgb(255, 255, 255)"), undefined);
     assert.equal(chosen("rgb(20, 20, 20)", "rgb(30, 30, 30)"), "#fff");
     // Home Assistant's own pair is readable and is left alone.
     assert.equal(chosen("rgb(68, 115, 158)", white), undefined);

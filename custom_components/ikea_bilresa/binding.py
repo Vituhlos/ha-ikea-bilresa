@@ -191,6 +191,10 @@ _COVER_SERVICE_REQUIRED_FEATURES = {
 }
 
 
+def _is_tilt_service(service: str) -> bool:
+    return "tilt" in service
+
+
 # How long our tracked target stays authoritative before we resync from state.
 _RESYNC_AFTER = 3.0
 # A multi-light binding waits for the bulbs' late acknowledgements, so it keeps
@@ -465,6 +469,9 @@ class LightBinding:
         self._cover_stop_reconnect_pending = False
         self._cover_stop_retry_pending = False
         self._cover_stop_retry_used = False
+        # False from a connection change until the cover reports again: a state
+        # read before that may predate the movement and decides nothing.
+        self._cover_state_fresh = True
         self._cover_stop_attempt = 0
         self._cover_stop_context_id: str | None = None
         # Whether the cover hold moves the tilt of the slats, not the cover.
@@ -761,6 +768,7 @@ class LightBinding:
         self._suppress_scroll_until = 0.0
         self._reset_velocity()
         self._stop_ramp(change_direction=False)
+        self._cover_state_fresh = False
         if self._is_connected() and self._cover_stop_owed:
             self._cover_stop_reconnect_pending = True
             self._retry_owed_cover_stop()
@@ -823,6 +831,8 @@ class LightBinding:
             self._command_authoritative_until = 0.0
             self._stop_ramp(change_direction=False)
             return
+        if entity_id == self._target:
+            self._cover_state_fresh = True
         if self._cover_stop_owed and entity_id == self._target:
             if self._cover_stop_owed_tilt or (
                 new_state.state == self._cover_stop_owed_moving_state
@@ -1456,6 +1466,7 @@ class LightBinding:
 
     async def _switch_off_then_rotate(self, switch: str) -> None:
         """Wait for switch-off before applying the first queued rotation."""
+        completed = False
         try:
             try:
                 await self.hass.services.async_call(
@@ -1472,6 +1483,9 @@ class LightBinding:
                 )
                 if self._ramp_active and any(item[3] for item in pending):
                     self._stop_ramp(change_direction=False)
+                # A value that was waiting for its rate-limit timer is just as
+                # unsafe to send with the switch still on.
+                self._cancel_pending_command()
                 return
 
             pending, self._switch_pending_rotations = (
@@ -1489,8 +1503,11 @@ class LightBinding:
                     self._apply_rotation(notches, up)
                 finally:
                     self._active_action = previous_action
+            completed = True
         finally:
             self._switch_off_task = None
+        if completed and not self._closed:
+            self._resume_pending_command()
 
     @callback
     def _rotate_mode(self, notches: int, up: bool) -> bool:
@@ -1519,13 +1536,14 @@ class LightBinding:
             return
         # A cover is moved and stopped, instead of stepped like a light: steps
         # run ahead of a slow cover, which then keeps going after the release.
-        # A wheel keeps stepping a cover that cannot stop. The tilt of the
-        # slats is moved and stopped the same way when it can stop.
+        # A wheel keeps stepping a cover that cannot stop, or cannot move the
+        # held way. The tilt of the slats is moved and stopped the same way when
+        # it can stop.
         self._ramp_tilt = self._ramp_mode == MODE_COVER_TILT
         self._ramp_cover = (
             self._ramp_mode in (MODE_COVER, MODE_COVER_TILT)
             and self._target.startswith("cover.")
-            and (self._endpoint_id is not None or self._cover_can_stop())
+            and (self._endpoint_id is not None or self._cover_can_move_and_stop())
         )
         if self._ramp_cover:
             self._start_cover_ramp()
@@ -1586,6 +1604,29 @@ class LightBinding:
             state.attributes.get(ATTR_SUPPORTED_FEATURES, 0) & stop
         )
 
+    def _cover_start_direction(self, state: State) -> bool:
+        """The way a cover hold would move now: at an end only one way is left."""
+        position = state.attributes.get(
+            "current_tilt_position" if self._ramp_tilt else "current_position"
+        )
+        if self._ramp_direction == RAMP_DIRECTION_ALTERNATE and position in (0, 100):
+            return position == 0
+        return self._ramp_up
+
+    def _cover_can_move_and_stop(self) -> bool:
+        """Whether the cover can both move the held way and stop."""
+        state = self._target_state()
+        if state is None or not self._cover_can_stop():
+            return False
+        up = self._cover_start_direction(state)
+        if self._ramp_tilt:
+            feature = (
+                CoverEntityFeature.OPEN_TILT if up else CoverEntityFeature.CLOSE_TILT
+            )
+        else:
+            feature = CoverEntityFeature.OPEN if up else CoverEntityFeature.CLOSE
+        return bool(state.attributes.get(ATTR_SUPPORTED_FEATURES, 0) & feature)
+
     @callback
     def _start_cover_ramp(self) -> None:
         """Move the cover while the button is held; ``_stop_ramp`` stops it."""
@@ -1598,8 +1639,7 @@ class LightBinding:
             "current_tilt_position" if self._ramp_tilt else "current_position"
         )
         # At an end only one way is left, whatever the last hold did.
-        if self._ramp_direction == RAMP_DIRECTION_ALTERNATE and position in (0, 100):
-            self._ramp_up = position == 0
+        self._ramp_up = self._cover_start_direction(state)
         if position == (100 if self._ramp_up else 0):
             # Nothing to move, and some motors treat a stop at rest as a
             # command of its own: send neither.
@@ -1725,7 +1765,13 @@ class LightBinding:
             and not self._cover_stop_owed_tilt
             and (state.state != self._cover_stop_owed_moving_state)
         ):
-            self._clear_owed_stop()
+            if self._cover_state_fresh:
+                self._clear_owed_stop()
+            else:
+                # Possibly the state from before the movement began: keep the
+                # stop owed and let the cover's next report, or the watchdog,
+                # decide.
+                self._track_owed_cover_stop()
             return
 
         # Spend the retry budget before dispatching: Home Assistant starts the
@@ -1857,6 +1903,14 @@ class LightBinding:
     def _cover_commanded(self, event: Event) -> None:
         context = getattr(event, "context", None)
         if context is not None and context.id == self._cover_stop_context_id:
+            return
+        # Lift and tilt move independently: only a command for the axis the
+        # stop is owed on replaces it.
+        service = event.data.get("service")
+        if (
+            isinstance(service, str)
+            and _is_tilt_service(service) != self._cover_stop_owed_tilt
+        ):
             return
         self._clear_owed_stop()
 
@@ -2768,13 +2822,40 @@ class LightBinding:
                     self._flush_pending_command,
                 )
             return
+        # Sent now, so an older queued value has nothing left to add.
+        if self._pending_unsub is not None:
+            self._pending_unsub()
+            self._pending_unsub = None
+        self._pending_command = None
         self._last_command_at = now
         self._dispatch_call(domain, service, data, result)
+
+    @callback
+    def _resume_pending_command(self) -> None:
+        """Send a value that waited out the switch-off, within the rate limit."""
+        if self._pending_command is None or self._pending_unsub is not None:
+            return
+        elapsed = (
+            float("inf")
+            if self._last_command_at is None
+            else time.monotonic() - self._last_command_at
+        )
+        remaining = self._min_command_interval - elapsed
+        if remaining > 0:
+            self._pending_unsub = async_call_later(
+                self.hass, remaining, self._flush_pending_command
+            )
+        else:
+            self._flush_pending_command()
 
     @callback
     def _flush_pending_command(self, _now=None) -> None:
         """Send the newest queued value once the interval has passed."""
         self._pending_unsub = None
+        if self._switch_off_task is not None:
+            # The switch must be off before a value is sent: the value stays
+            # queued and goes out when the switch-off completes.
+            return
         pending = self._pending_command
         self._pending_command = None
         if pending is None:
@@ -2877,7 +2958,14 @@ class LightBinding:
             self._invalidate_tracking("press_changed_target")
         self._signal_targets_commanded(dispatched_targets, domain, service)
         # A newer command to the target replaces a stop it still owed.
-        if clear_owed_stop and self._target in dispatched_targets:
+        if (
+            clear_owed_stop
+            and self._target in dispatched_targets
+            and (
+                domain != "cover"
+                or _is_tilt_service(service) == self._cover_stop_owed_tilt
+            )
+        ):
             self._clear_owed_stop()
         action = self._active_action
         self._report_activity("pending", result=result, action=action)

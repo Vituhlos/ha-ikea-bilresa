@@ -1,11 +1,53 @@
 # Project status and agent handoff
 
-Last updated: **2026-12-03 by Copilot** (PR #93 retry and switch-order review follow-up; see the first section); before that **2026-12-03 by Copilot** (PR #93 release-readiness follow-up); before that **2026-12-03 by Claude Code** (stable 0.7.0 work branch); before that **2026-11-16 by Claude Code** (branch `agent/panel-0.6.1`: PR #11 merged; `0.7.0-rc.2` released and deployed; `0.7.0-rc.3` released and deployed; PR #19 merged: scene and script gesture targets; `0.7.0-rc.4` released and deployed; PR #25 and PR #20 merged on 2026-10-29: the theme variables and an action per gesture, BILRESA-21; `0.7.0-rc.5` released and deployed on 2026-10-29; AI-BOOT-00 (BILRESA-61): pull request #78 is open, see `## Done`).
+Last updated: **2026-12-03 by Copilot** (PR #93 CodeRabbit full-review fixes, see the first section); before that **2026-12-03 by Copilot** (PR #93 retry and switch-order review follow-up; see the first section); before that **2026-12-03 by Copilot** (PR #93 release-readiness follow-up); before that **2026-12-03 by Claude Code** (stable 0.7.0 work branch); before that **2026-11-16 by Claude Code** (branch `agent/panel-0.6.1`: PR #11 merged; `0.7.0-rc.2` released and deployed; `0.7.0-rc.3` released and deployed; PR #19 merged: scene and script gesture targets; `0.7.0-rc.4` released and deployed; PR #25 and PR #20 merged on 2026-10-29: the theme variables and an action per gesture, BILRESA-21; `0.7.0-rc.5` released and deployed on 2026-10-29; AI-BOOT-00 (BILRESA-61): pull request #78 is open, see `## Done`).
 The dated log up to the first handoff, and the entries `main` wrote on 2026-10-25
 (PR #16, Issue #9 / PRs #14 and #15, PR #13, the 0.6.1 language release), are in
 [docs/archive/PROJECT_STATUS_HISTORY_2026-10-25.md](docs/archive/PROJECT_STATUS_HISTORY_2026-10-25.md).
 
-## Stable 0.7.0 work branch — 2026-12-03, CI regression fix
+## Stable 0.7.0 work branch — 2026-12-03, CodeRabbit full-review fixes (14 findings)
+
+Review 6173505229 on PR #93 (3 Major, 11 Minor) was checked finding by finding;
+all 14 were justified. Each new test was confirmed to fail on the previous code
+(except finding 9, which pins existing behaviour through the real path).
+
+| # | Sev. | Cause | Fix | Regression test |
+|---|------|-------|-----|-----------------|
+| 1 | Major | The reconnect signal reaches the binding before HA's cover state reflects the movement, so a stale state dropped the owed STOP | `_cover_state_fresh` (cleared on reconnect, set by a state report of the target); a mismatching state ends the stop only when fresh | `test_a_reconnect_does_not_decide_...`, `test_a_report_after_a_reconnect_...` |
+| 2 | Major | Any cover command cancelled the owed STOP, either axis | Cancelled only by a command on the same axis (lift/tilt), external and internal path | `test_an_external_command_replaces_...`, `test_a_command_of_the_binding_replaces_...` |
+| 3 | Major | Effects fuzz generated `cover_tilt`, which the lab cover cannot judge (`KeyError`) | `_for_effects` judges it as `cover_position`; no tilt model added | `test_an_effects_campaign_never_judges_a_cover_tilt_binding` |
+| 4 | Minor | Panel overwrote edits made while the saved settings reloaded | Edit made during `_refreshSnapshot` is merged over the refreshed state | `an edit made while the saved settings reload is not overwritten` |
+| 5 | Minor | Contrast treated rgba as opaque | Translucent colours skip the automatic correction (backdrop unknown) | `a label the theme leaves unreadable...` (extended) |
+| 6 | Minor | Button hold labels ignored `ramp_mode` | Label names the ramped quantity; cover/brightness unchanged | `test_a_button_ledger_says_what_its_hold_changes` |
+| 7 | Minor | The rate-limit timer sent a queued value during the async switch-off | Flush waits for the switch-off, resumes after success, drops the value on failure; direct dispatch discards an older queued value | `test_a_rate_limited_value_waits_...`, `test_a_queued_value_is_dropped_...` |
+| 8 | Minor | Wheel hold needed OPEN/CLOSE to use move-and-stop | Wheel steps via SET_POSITION when move-and-stop is unsupported; buttons keep requiring stop | extended `test_a_wheel_hold_moves_a_cover_that_can_stop` |
+| 9 | Minor | Test called `_clear_owed_stop()` directly | Uses the real unsubscribe (listener and timer removed) | `test_unloading_the_binding_removes_...` |
+| 10 | Minor | Replay returned empty runs for unsupported modes | `NotImplementedError` outside `REPLAY_MODES` (brightness, volume), documented in `tests/replay.py` | `test_a_capture_in_an_unsupported_mode_is_refused` |
+| 11 | Minor | A stale `_press_started` of another endpoint beat a fresh cross-group press | A start older than the guard yields to the node's newest press | `test_an_old_press_start_does_not_override_a_new_group_change` (both directions) |
+| 12 | Minor | An accepted hold left the stale marker, so its LongRelease was dropped | `_stale_holds.discard(key)` on an accepted hold | `test_an_accepted_hold_clears_the_stale_marker_of_its_endpoint` |
+| 13 | Minor | Repairs read a missing `hold_action` as none | Uses `DEFAULT_HOLD_ACTION`, as runtime (no migration) | `test_only_targets_in_use_are_checked` (new case) |
+| 14 | Minor | Gate D wording inconsistent | AGENTS.md, CONTRIBUTING.md, bilresa-agent-lab SKILL.md say proposed, not accepted | `tests/test_docs.py` |
+
+Also: `CHANGELOG.md` `[Unreleased]` entry.
+
+Validation on this working tree (Python 3.14.10, not hardware):
+
+- `pytest -q`: pinned HA 2026.10.4: 2466 passed, 0 failed, 3 skipped,
+  21 xfailed. Minimum HA (`pytest-homeassistant-custom-component==0.13.354`):
+  2466 passed, 0 failed, 3 skipped, 21 xfailed. HA 2026.12: 2468 passed,
+  0 failed, 1 skipped, 21 xfailed.
+- `ruff check .`: pass. `ruff format --check` flags only the two known Markdown
+  files (`tests/lab/agentlab/ARM.md`, `README.md`), unchanged. `mypy` in the clean
+  venv: no issues. Frontend `node --test` (3 files): 126 passed.
+- Not run: hassfest and the HACS validator (CI only; Docker not used locally),
+  `tools/check.py` (its combined venv reports the known mypy noise).
+- Hardware: none. The maintainer has no motorised blinds; the section I cover-stop
+  check stays required and Gate D stays a proposal.
+- Risks: finding 1 relies on a state report of the target arriving after a
+  reconnect; if none arrives the owed stop is bounded by the watchdog.
+- **Next action:** read CI and the reviews on the pushed head.
+
+## Earlier: stable 0.7.0 work branch — 2026-12-03, CI regression fix
 
 Branch `release/0.7.0-work`; PR #93 remains open; no tag or release exists.
 Manifest `0.7.0-rc.8`; stored bindings are unchanged. Head `37edee11` failed

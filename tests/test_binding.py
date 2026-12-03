@@ -863,18 +863,6 @@ async def test_an_unsupported_cover_service_does_not_cancel_an_owed_stop(hass) -
     binding._clear_owed_stop()
 
 
-def test_an_owed_stop_ends_with_the_binding(monkeypatch) -> None:
-    binding, _, _ = _cover_button(monkeypatch, RAMP_DIRECTION_UP)
-    binding._handle_dispatched_action(_button_action(101, 1, ACTION_HOLD))
-    _cover_report(binding, "unavailable")
-    binding._handle_dispatched_action(_button_action(101, 1, ACTION_RELEASE))
-    assert len(binding.hass.bus.listeners) == 1
-
-    binding._clear_owed_stop()
-
-    assert binding.hass.bus.listeners == []
-
-
 def _live_cover_binding(hass, connected, *, tilt: bool = False) -> LightBinding:
     hass.states.async_set(
         "cover.blind",
@@ -1075,6 +1063,184 @@ async def test_a_retry_budget_survives_a_stop_not_accepted_for_dispatch(
     await hass.async_block_till_done()
 
     assert dispatches == ["stop_cover", "stop_cover"]
+    assert not binding._cover_stop_owed
+
+
+_ALL_COVER_FEATURES = 15 | 16 | 32 | 64 | 128
+
+
+def _fail_cover_stops(hass) -> list[str]:
+    """Register cover services where every stop fails, so the stop stays owed."""
+    calls: list[str] = []
+
+    async def stop_cover(_call) -> None:
+        calls.append("stop_cover")
+        raise RuntimeError("Matter disconnected")
+
+    async def stop_cover_tilt(_call) -> None:
+        calls.append("stop_cover_tilt")
+        raise RuntimeError("Matter disconnected")
+
+    async def noop(_call) -> None:
+        return None
+
+    hass.services.async_register("cover", "stop_cover", stop_cover)
+    hass.services.async_register("cover", "stop_cover_tilt", stop_cover_tilt)
+    for service in ("open_cover", "open_cover_tilt"):
+        hass.services.async_register("cover", service, noop)
+    return calls
+
+
+async def test_unloading_the_binding_removes_the_owed_stop_listener_and_timer(
+    hass,
+) -> None:
+    release = asyncio.Event()
+
+    async def stop_cover(_call) -> None:
+        await release.wait()
+
+    hass.services.async_register("cover", "stop_cover", stop_cover)
+    binding = _live_cover_binding(hass, [True])
+    unsubscribe = binding.async_attach()
+    binding._send_cover_stop()
+    await asyncio.sleep(0)
+    assert binding._cover_stop_owed
+    assert binding._owed_stop_unsub is not None
+    assert binding._owed_stop_expiry_unsub is not None
+
+    unsubscribe()
+
+    assert not binding._cover_stop_owed
+    assert binding._owed_stop_unsub is None
+    assert binding._owed_stop_expiry_unsub is None
+    release.set()
+    await hass.async_block_till_done()
+
+
+async def test_a_reconnect_does_not_decide_an_owed_stop_from_a_stale_state(
+    hass,
+) -> None:
+    connected = [False]
+    calls = _fail_cover_stops(hass)
+    binding = _live_cover_binding(hass, connected)
+    binding._send_cover_stop()
+    await hass.async_block_till_done()
+    assert calls == ["stop_cover"]
+
+    # Home Assistant still reports the state from before the hold began.
+    hass.states.async_set("cover.blind", "open", {"supported_features": 15})
+    connected[0] = True
+    binding._handle_connection_change()
+    await hass.async_block_till_done()
+    assert binding._cover_stop_owed
+    assert calls == ["stop_cover"]
+
+    # A report after the reconnect shows the cover moving: now it is stopped.
+    hass.states.async_set("cover.blind", "opening", {"supported_features": 15})
+    binding._handle_target_state_change(
+        SimpleNamespace(
+            data={
+                "entity_id": "cover.blind",
+                "new_state": hass.states.get("cover.blind"),
+            }
+        )
+    )
+    await hass.async_block_till_done()
+    assert calls == ["stop_cover", "stop_cover"]
+    binding._clear_owed_stop()
+
+
+@pytest.mark.parametrize("new_state", ["open", "closing", "closed"])
+async def test_a_report_after_a_reconnect_that_is_not_the_movement_ends_the_stop(
+    hass, new_state
+) -> None:
+    connected = [False]
+    calls = _fail_cover_stops(hass)
+    binding = _live_cover_binding(hass, connected)
+    binding._send_cover_stop()
+    await hass.async_block_till_done()
+    hass.states.async_set("cover.blind", "open", {"supported_features": 15})
+    connected[0] = True
+    binding._handle_connection_change()
+    assert binding._cover_stop_owed
+
+    hass.states.async_set("cover.blind", new_state, {"supported_features": 15})
+    binding._handle_target_state_change(
+        SimpleNamespace(
+            data={
+                "entity_id": "cover.blind",
+                "new_state": hass.states.get("cover.blind"),
+            }
+        )
+    )
+    await hass.async_block_till_done()
+
+    assert not binding._cover_stop_owed
+    assert calls == ["stop_cover"]
+    assert binding._owed_stop_unsub is None
+    assert binding._owed_stop_expiry_unsub is None
+
+
+@pytest.mark.parametrize(
+    ("owed_tilt", "other_axis", "same_axis"),
+    [
+        (False, "open_cover_tilt", "open_cover"),
+        (True, "open_cover", "open_cover_tilt"),
+    ],
+)
+async def test_an_external_command_replaces_an_owed_stop_only_on_its_axis(
+    hass, owed_tilt, other_axis, same_axis
+) -> None:
+    _fail_cover_stops(hass)
+    binding = _live_cover_binding(hass, [True], tilt=owed_tilt)
+    hass.states.async_set(
+        "cover.blind", "opening", {"supported_features": _ALL_COVER_FEATURES}
+    )
+    unsubscribe = binding.async_attach()
+    binding._send_cover_stop()
+    await hass.async_block_till_done()
+    assert binding._cover_stop_owed
+
+    await hass.services.async_call(
+        "cover", other_axis, {"entity_id": "cover.blind"}, blocking=True
+    )
+    await hass.async_block_till_done()
+    assert binding._cover_stop_owed
+
+    await hass.services.async_call(
+        "cover", same_axis, {"entity_id": "cover.blind"}, blocking=True
+    )
+    await hass.async_block_till_done()
+    assert not binding._cover_stop_owed
+    unsubscribe()
+
+
+@pytest.mark.parametrize(
+    ("owed_tilt", "other_axis", "same_axis"),
+    [
+        (False, "open_cover_tilt", "open_cover"),
+        (True, "open_cover", "open_cover_tilt"),
+    ],
+)
+async def test_a_command_of_the_binding_replaces_an_owed_stop_only_on_its_axis(
+    hass, owed_tilt, other_axis, same_axis
+) -> None:
+    _fail_cover_stops(hass)
+    binding = _live_cover_binding(hass, [True], tilt=owed_tilt)
+    hass.states.async_set(
+        "cover.blind", "opening", {"supported_features": _ALL_COVER_FEATURES}
+    )
+    binding._send_cover_stop()
+    await hass.async_block_till_done()
+    assert binding._cover_stop_owed
+    result = {"kind": "entity_action", "action": "x", "target": "cover.blind"}
+
+    assert binding._call_entity("cover", other_axis, "cover.blind", result=result)
+    await hass.async_block_till_done()
+    assert binding._cover_stop_owed
+
+    assert binding._call_entity("cover", same_axis, "cover.blind", result=result)
+    await hass.async_block_till_done()
     assert not binding._cover_stop_owed
 
 
@@ -1374,9 +1540,13 @@ def test_a_button_hold_takes_the_configured_property(monkeypatch) -> None:
     assert binding._mode_target_valid
 
 
-@pytest.mark.parametrize(("features", "moves"), [(15, True), (7, False)])
+@pytest.mark.parametrize(
+    ("features", "moves"),
+    # Without STOP, or without OPEN for the upward hold, it is stepped instead.
+    [(15, True), (7, False), (4 | 8, False)],
+)
 def test_a_wheel_hold_moves_a_cover_that_can_stop(monkeypatch, features, moves) -> None:
-    """A cover that cannot stop keeps being stepped, as before."""
+    """A cover that cannot move the held way and stop keeps being stepped."""
     binding, _, _ = _binding(
         monkeypatch, **{CONF_MODE: MODE_COVER, CONF_TARGET: "cover.blind"}
     )
@@ -2386,6 +2556,102 @@ async def test_unload_cancels_the_task_waiting_for_the_switch(hass) -> None:
     assert calls == ["switch"]
     assert binding._switch_off_task is None
     assert binding._switch_pending_rotations == []
+
+
+async def test_a_rate_limited_value_waits_for_the_switch_off_to_finish(hass) -> None:
+    hass.states.async_set("switch.adaptive", "off")
+    hass.states.async_set("light.test", "on", {"brightness": 128})
+    switch_started = asyncio.Event()
+    finish_switch = asyncio.Event()
+    calls: list[tuple[str, int | None]] = []
+
+    async def turn_off(_call) -> None:
+        calls.append(("switch-start", None))
+        switch_started.set()
+        await finish_switch.wait()
+        hass.states.async_set("switch.adaptive", "off")
+        calls.append(("switch-done", None))
+
+    async def turn_on(call) -> None:
+        calls.append(("value", call.data["brightness"]))
+
+    hass.services.async_register("switch", "turn_off", turn_off)
+    hass.services.async_register("light", "turn_on", turn_on)
+    binding = LightBinding(
+        hass,
+        {
+            CONF_NODE_ID: 101,
+            CONF_CHANNEL: 1,
+            CONF_TARGET: "light.test",
+            CONF_ROTATE_OFF_SWITCH: "switch.adaptive",
+        },
+    )
+    binding._min_command_interval = 0.2
+
+    assert binding._rotate_by(1, True)  # sent at once
+    assert binding._rotate_by(1, True)  # waits for the interval
+    assert binding._pending_command is not None
+    await hass.async_block_till_done()
+    sent_before = [call for call in calls if call[0] == "value"]
+    assert len(sent_before) == 1
+
+    hass.states.async_set("switch.adaptive", "on")
+    assert binding._rotate_by(1, True)
+    await switch_started.wait()
+    # The timer of the queued value runs out while the switch is still turning off.
+    await asyncio.sleep(0.3)
+    assert [call[0] for call in calls] == ["value", "switch-start"]
+    assert binding._pending_command is not None
+
+    finish_switch.set()
+    await hass.async_block_till_done()
+    await asyncio.sleep(0.3)
+    await hass.async_block_till_done()
+
+    names = [call[0] for call in calls]
+    assert names[:3] == ["value", "switch-start", "switch-done"]
+    sent = [call[1] for call in calls if call[0] == "value"]
+    assert sent == sorted(sent)
+    assert sent[-1] == max(sent) > sent[0]
+    assert binding._pending_command is None
+    assert binding._pending_unsub is None
+    assert binding._switch_off_task is None
+
+
+async def test_a_queued_value_is_dropped_when_the_switch_off_fails(hass) -> None:
+    hass.states.async_set("switch.adaptive", "off")
+    hass.states.async_set("light.test", "on", {"brightness": 128})
+    calls = []
+
+    async def turn_off(_call) -> None:
+        raise RuntimeError("switch service failed")
+
+    async def turn_on(_call) -> None:
+        calls.append("value")
+
+    hass.services.async_register("switch", "turn_off", turn_off)
+    hass.services.async_register("light", "turn_on", turn_on)
+    binding = LightBinding(
+        hass,
+        {
+            CONF_NODE_ID: 101,
+            CONF_CHANNEL: 1,
+            CONF_TARGET: "light.test",
+            CONF_ROTATE_OFF_SWITCH: "switch.adaptive",
+        },
+    )
+    binding._min_command_interval = 0.2
+    binding._rotate_by(1, True)
+    binding._rotate_by(1, True)
+    hass.states.async_set("switch.adaptive", "on")
+    binding._rotate_by(1, True)
+    await hass.async_block_till_done()
+    await asyncio.sleep(0.3)
+    await hass.async_block_till_done()
+
+    assert calls == ["value"]
+    assert binding._pending_command is None
+    assert binding._pending_unsub is None
 
 
 def test_without_a_chosen_switch_nothing_else_is_called(monkeypatch) -> None:

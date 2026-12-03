@@ -33,6 +33,7 @@ from .const import (
     CONF_TARGET,
     CONF_TRIPLE_ACTION,
     CONF_TRIPLE_TARGET,
+    DEFAULT_HOLD_ACTION,
     DOMAIN,
     HOLD_RAMP,
     HOLD_TOGGLE,
@@ -55,7 +56,7 @@ def used_targets(data: Mapping[str, Any]) -> list[str]:
     # Scene cycling replaces the short press, so its target is not used.
     if not scenes:
         presses.append((CONF_CLICK_TARGET, CONF_CLICK_ACTION))
-    hold = data.get(CONF_HOLD_ACTION)
+    hold = data.get(CONF_HOLD_ACTION, DEFAULT_HOLD_ACTION)
     if hold == HOLD_TOGGLE:
         presses.append((CONF_HOLD_TARGET, CONF_HOLD_TARGET_ACTION))
     # A button ramps its hold target; a wheel ramps what it turns.

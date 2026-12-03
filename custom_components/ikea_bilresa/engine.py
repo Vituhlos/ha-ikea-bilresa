@@ -222,13 +222,19 @@ class GestureEngine:
                 **base, type=ACTION_PRESS, presses=presses, counted=count is not None
             )
         if event_type == _LONG_PRESS:
-            since: float | None
-            if observed_duration_ms is not None:
-                since = observed_duration_ms / 1000
-            elif (started := self._node_press_started.get(wheel.node_id)) is not None:
-                since = self._clock() - started
-            else:
-                since = None
+            since: float | None = (
+                None if observed_duration_ms is None else observed_duration_ms / 1000
+            )
+            started = self._node_press_started.get(wheel.node_id)
+            if (since is None or since > _LATE_HOLD_SECONDS) and started is not None:
+                # No start of this endpoint, or one left behind when an earlier
+                # press ended on another endpoint after a group change: the
+                # newest press of the node is the one this hold belongs to.
+                node_since = self._clock() - started
+                if 0 <= node_since <= _LATE_HOLD_SECONDS:
+                    since = node_since
+                    observed_duration_ms = None
+                    self._press_started.pop(key, None)
             if since is None or not 0 <= since <= _LATE_HOLD_SECONDS:
                 self._stale_holds.add(key)
                 self.stale_holds_dropped += 1
@@ -240,6 +246,7 @@ class GestureEngine:
                     None if since is None else round(since, 2),
                 )
                 return None
+            self._stale_holds.discard(key)
             return WheelAction(
                 **base,
                 type=ACTION_HOLD,

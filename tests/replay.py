@@ -12,6 +12,9 @@ Two things this buys, both of which today's session did without:
 * two candidate fixes are compared on *identical* input, instead of on two
   different turns of a wheel that can never be repeated exactly.
 
+Replay supports the ``brightness`` and ``volume`` modes only; a capture in any
+other mode is refused with ``NotImplementedError``.
+
 The simulated target deliberately models the real one: it applies whatever
 absolute value it is sent, and it only *reports* that value back when the
 capture says a report arrived. That separation is the whole point — the defect
@@ -160,6 +163,10 @@ class _Target:
         )
 
 
+# The modes whose target the simulation can model (see _Target).
+REPLAY_MODES = ("brightness", "volume")
+
+
 def _binding_data(
     config: dict[str, Any], node_id: int, channel: int, rows: list[dict[str, Any]]
 ) -> dict[str, Any]:
@@ -169,11 +176,19 @@ def _binding_data(
         raise NotImplementedError(
             "replay cannot reproduce a capture of a multi-light binding yet"
         )
+    mode = config.get("mode", "brightness")
+    if mode not in REPLAY_MODES:
+        # The simulated target is a light brightness or a player volume; any
+        # other mode would be driven against a state it never reports.
+        raise NotImplementedError(
+            f"replay cannot reproduce a capture in mode {mode!r}; "
+            f"supported modes: {', '.join(REPLAY_MODES)}"
+        )
     return {
         CONF_NODE_ID: node_id,
         CONF_CHANNEL: channel,
         CONF_TARGET: config.get("target") or "light.replay",
-        CONF_MODE: config.get("mode", "brightness"),
+        CONF_MODE: mode,
         CONF_MAX_VOLUME: config.get("max_volume", 100),
         CONF_STEP: config.get("step", 3),
         CONF_ACCELERATION: config.get("acceleration", 0),

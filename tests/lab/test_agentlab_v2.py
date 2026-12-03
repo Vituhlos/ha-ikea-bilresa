@@ -7,7 +7,7 @@ import pytest
 
 from custom_components.ikea_bilresa.binding_config import validate_binding_data
 from custom_components.ikea_bilresa.const import MODES
-from tests.lab.agentlab.fuzz import Options, evaluate, fuzz, generate
+from tests.lab.agentlab.fuzz import Options, evaluate, fuzz, generate, judge
 from tests.lab.agentlab.minimize import minimize
 from tests.lab.agentlab.oracles import FUZZ_INVARIANTS
 from tests.lab.agentlab.recording import (
@@ -237,6 +237,16 @@ def test_v2_extras_only_add_to_the_seed_and_reach_the_new_paths() -> None:
     assert ramps and malformed
     effects = generate(3, Options(version=2, effects=True))
     assert not any(op["op"] == "availability" for op in effects["ops"])
+
+
+def test_an_effects_campaign_never_judges_a_cover_tilt_binding() -> None:
+    """The lab cover has no tilt: its effect oracles raised KeyError on one."""
+    for seed in range(120):
+        recording = generate(seed, Options(version=2, effects=True))
+        modes = {b.get("mode") for b in recording["bindings"]}
+        modes |= {b.get("ramp_mode") for b in recording["bindings"]}
+        assert "cover_tilt" not in modes
+        judge(recording)  # raised KeyError for a cover_tilt binding
 
 
 def test_a_leftover_press_start_is_stale_engine_state() -> None:

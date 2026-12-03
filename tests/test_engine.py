@@ -448,6 +448,65 @@ def test_a_hold_reported_on_the_next_group_after_its_press_is_live(
     assert hold is not None and hold.type == ACTION_HOLD
 
 
+@pytest.mark.parametrize(("first", "second"), [(3, 6), (6, 3)])
+def test_an_old_press_start_does_not_override_a_new_group_change(
+    wheel: BilresaWheel, first: int, second: int
+) -> None:
+    """Each press ends on the other group's endpoint, twice, 20 s apart."""
+    now = [5.0]
+    engine = GestureEngine(clock=lambda: now[0])
+    engine.process(wheel, _decoded(first, ROLE_BUTTON, "initial_press"))
+    now[0] += 0.7
+    hold = engine.process(wheel, _decoded(second, ROLE_BUTTON, "long_press"))
+    release = engine.process(wheel, _decoded(second, ROLE_BUTTON, "long_release"))
+    assert hold is not None and hold.type == ACTION_HOLD
+    assert release is not None and release.type == ACTION_RELEASE
+
+    # The first endpoint's start was never closed; the opposite change follows.
+    now[0] += 20.0
+    engine.process(wheel, _decoded(second, ROLE_BUTTON, "initial_press"))
+    now[0] += 0.7
+    hold = engine.process(wheel, _decoded(first, ROLE_BUTTON, "long_press"))
+    release = engine.process(wheel, _decoded(first, ROLE_BUTTON, "long_release"))
+
+    assert hold is not None and hold.type == ACTION_HOLD
+    assert hold.endpoint_id == first
+    assert hold.observed_duration_ms is None
+    assert release is not None and release.type == ACTION_RELEASE
+    assert engine.stale_holds_dropped == 0
+
+
+def test_an_endpoints_own_start_older_than_the_guard_is_still_a_stale_hold(
+    wheel: BilresaWheel,
+) -> None:
+    """A late hold with no newer press on the node stays dropped."""
+    now = [5.0]
+    engine = GestureEngine(clock=lambda: now[0])
+    engine.process(wheel, _decoded(3, ROLE_BUTTON, "initial_press"))
+    now[0] += 12.0
+
+    assert engine.process(wheel, _decoded(3, ROLE_BUTTON, "long_press")) is None
+    assert engine.stale_holds_dropped == 1
+
+
+def test_an_accepted_hold_clears_the_stale_marker_of_its_endpoint(
+    wheel: BilresaWheel,
+) -> None:
+    now = [5.0]
+    engine = GestureEngine(clock=lambda: now[0])
+    # A hold whose press was never seen, and whose release is lost.
+    assert engine.process(wheel, _decoded(6, ROLE_BUTTON, "long_press")) is None
+    now[0] += 30.0
+    # The next hold on that endpoint is accepted through its group's press.
+    engine.process(wheel, _decoded(3, ROLE_BUTTON, "initial_press"))
+    now[0] += 0.7
+    hold = engine.process(wheel, _decoded(6, ROLE_BUTTON, "long_press"))
+    release = engine.process(wheel, _decoded(6, ROLE_BUTTON, "long_release"))
+
+    assert hold is not None and hold.type == ACTION_HOLD
+    assert release is not None and release.type == ACTION_RELEASE
+
+
 def test_hold_duration_uses_one_uninterrupted_monotonic_press(
     wheel: BilresaWheel,
 ) -> None:

@@ -58,7 +58,9 @@ tests and pytest on every pull request — but **green CI is not hardware
 validation**. Changes to event decoding, control bindings, timing, reconnect
 behavior or supported targets need evidence that reaches them: the lab and its
 firmware models, a real Home Assistant, and a physical BILRESA where those cannot
-reach (see [docs/HARDWARE_TEST.md](docs/HARDWARE_TEST.md)). Say in the PR what
+reach (see [docs/HARDWARE_TEST.md](docs/HARDWARE_TEST.md)). This evidence-based
+rule is a proposal the maintainer has not accepted yet; until he does, the
+physical checks the current release gate requires stay required. Say in the PR what
 you ran; an honest "not tested on hardware" is always acceptable, an unverified
 "works" is not.
 

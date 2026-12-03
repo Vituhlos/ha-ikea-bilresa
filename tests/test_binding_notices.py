@@ -49,6 +49,8 @@ def _entry(**data) -> SimpleNamespace:
         ({"click_action": "none", "click_target": "light.unused"}, []),
         ({"hold_action": "none", "hold_target": "light.unused"}, []),
         ({"hold_action": "toggle", "hold_target": "fan.a"}, ["fan.a"]),
+        # A binding stored before hold_action existed runs the default hold.
+        ({"hold_target": "fan.a"}, ["fan.a"]),
         ({"hold_action": "ramp", "hold_target": "light.unused"}, []),
         (
             {"endpoint": "1", "hold_action": "ramp", "hold_target": "cover.a"},
