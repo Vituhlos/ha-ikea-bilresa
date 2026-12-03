@@ -87,6 +87,10 @@ Last release candidate before stable 0.7.0, for the hardware tests of
   remembered across a reload and a restart, so the same events delivered again
   are dropped. A press and its hold arriving together still work, and a new hold
   works at once. If a press is lost on the way, hold again.
+- **A lost Matter Server is noticed within a second through Home Assistant's
+  own Matter client.** The integration looked every five seconds, so a hold
+  could keep a lamp ramping or a cover moving that long after the server went
+  away, and the button entities stayed available meanwhile.
 - **A delayed stop never stops a newer movement.** A stop a cover could not
   receive during a hold is sent when it returns only if it is still moving the
   way the hold moved it, within two minutes, and nobody has commanded the cover
