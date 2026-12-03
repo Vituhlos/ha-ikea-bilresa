@@ -166,3 +166,23 @@ everything on the stable release.
   list and stays connected while the server pings. Core's Matter integration
   moved to matter-python-client 1.6.1; `subscribe_events` and `get_nodes` keep
   the signatures the integration uses.
+
+### Repeated on Home Assistant 2026.12.0 stable (2026-12-03)
+
+Same isolation, image `ghcr.io/home-assistant/home-assistant:2026.12.0`
+(`sha256:c9919da0…`), `pytest-homeassistant` 2026.12.0, matter-python-client
+1.6.1. Compared with 2026.12.0b3 the button trigger and condition code is
+unchanged; the stable release only filters the trigger pickers to entities that
+declare the standard event types, so the older channel and button entities are
+no longer offered there.
+
+- Test suite: 2379 passed, 1 skipped, 21 xfailed.
+- Standard button triggers and condition: 34 of 34 checks as on the beta.
+- First-notch fade (#70), switch turned off while turning (#90), and a light
+  ramp and a cover hold across a lost connection: 17 of 17. *Is being held*
+  was true 4.6 s after the hold began, right after the reconnect, and false
+  after 30 s; meanwhile nothing repeated, the light kept its level and the
+  cover was not moved again. Upstream bounds the condition by the time the
+  event was received plus 30 s (`HOLD_TIMEOUT`), and the integration's own
+  ramps and cover moves never read it.
+- Upgrade from 0.6.1 and restore of its storage: 21 of 21.

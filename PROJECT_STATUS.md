@@ -22,9 +22,12 @@ repeated Matter events, cover tilt, Repairs notice for removed targets,
 Marketplace category `buttons_remotes`, CI jobs for HA 2026.8 and 2026.12.0b3;
 fixes from an independent Opus review; "Upgrading from 0.6.1" in CHANGELOG.
 
-Not done: #4 waits for the owner's name (name, domain and branding unchanged);
-replies to issue and PR authors; hardware tests of E2490 and E2489; HA
-2026.12.0 stable (only 2026.12.0b3 exists, repeat everything on the stable).
+Pushed as draft PR #93 (2026-12-03). Not done: replies to issue and PR authors
+(drafts in Outline, not posted); hardware tests of E2490 and E2489 (checklist
+section I of `docs/HARDWARE_TEST.md`); #4 gets an original icon in `brand/`
+while the name and domain stay. Known risk to check on hardware: a hold
+delivered again by the Matter Server after a Home Assistant restart could move
+a cover for up to two minutes (dedup memory is not kept across restarts).
 
 Verified (no hardware, no real Matter Server, all in isolated containers):
 
@@ -41,6 +44,10 @@ Verified (no hardware, no real Matter Server, all in isolated containers):
   2026.11.3 and 2026.12.0b3: 21 of 21 checks each.
 - matterjs-server 1.6.1 image: the dedicated listener connects (schema 15,
   minimum 11) and stays connected for 100 s with no nodes.
+- HA 2026.12.0 stable: test suite 2379 passed; standard triggers 34/34; #70,
+  #90 and holds across a lost connection 17/17; upgrade from 0.6.1 21/21.
+- Final Opus review: one real defect fixed (a cover that dropped to
+  unavailable during a hold was never stopped); no other findings confirmed.
 - Panel in a browser on HA 2026.12.0b3: loads, German follows the profile
   language, the first-notch fade, the switch turned off while turning and the
   tilt mode show their stored values; with a visionOS-like theme (state icon
