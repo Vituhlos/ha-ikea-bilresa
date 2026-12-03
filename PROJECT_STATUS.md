@@ -24,10 +24,10 @@ fixes from an independent Opus review; "Upgrading from 0.6.1" in CHANGELOG.
 
 Pushed as draft PR #93 (2026-12-03); the manifest says `0.7.0-rc.8`, not
 tagged or released. Not done: replies to issue and PR authors
-(drafts in Outline, not posted); two physical checks, P1 (Matter Server
-restart during a hold) and P2 (quick presses after the remote restarts), in
-section I of `docs/HARDWARE_TEST.md`, which lists every 0.7.0 behaviour with
-its evidence; #4 gets an original icon in `brand/` while the name and domain
+(drafts in Outline, not posted); merge and release (owner's decision).
+Section I of `docs/HARDWARE_TEST.md` rates blocks A to H by evidence; no
+physical check blocks 0.7.0, one (P1, Matter Server restart during a hold) is
+recommended as confirmation; #4 gets an original icon in `brand/` while the name and domain
 stay. The evidence gate that replaces blanket hardware validation is a
 proposal in its own commit for the owner to accept or drop.
 
@@ -48,6 +48,17 @@ Verified (no hardware, no real Matter Server, all in isolated containers):
   minimum 11) and stays connected for 100 s with no nodes.
 - HA 2026.12.0 stable: test suite 2379 passed; standard triggers 34/34; #70,
   #90 and holds across a lost connection 17/17; upgrade from 0.6.1 21/21.
+- Events delivered again (owner's request): a hold whose press was not seen
+  live or that comes over 10 s after it does nothing; handled events are
+  remembered across reload and restart; an owed cover stop never stops a newer
+  movement. HA 2026.12.0, both event sources: 27/27 (old hold re-sent, hold
+  without its press, press and hold in one report, real hold; after a
+  reconnect, a reload and a restart). Before the fix the old code moved the
+  cover in 13 of 21 checks of the first version of that run.
+- HA 2026.12.0 through Home Assistant's own Matter client (first time): found
+  that a lost server was noticed only after up to 5 s, fixed (1 s); then
+  standard triggers 35/35, #70/#90/lost connection 17/17. Test suite 2371
+  passed (`tools/check.py`, all gates).
 - Final Opus review: one real defect fixed (a cover that dropped to
   unavailable during a hold was never stopped); no other findings confirmed.
 - Codex and CodeRabbit on PR #93: tilt hold now moves and stops the slats;

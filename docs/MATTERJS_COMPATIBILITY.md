@@ -186,3 +186,27 @@ no longer offered there.
   event was received plus 30 s (`HOLD_TIMEOUT`), and the integration's own
   ramps and cover moves never read it.
 - Upgrade from 0.6.1 and restore of its storage: 21 of 21.
+
+### Events delivered again, and the core Matter client in isolation (2026-12-03)
+
+From source, not observed on a device: matterjs-server 1.6.1 pushes node
+events to clients only as they arrive; the 25 events it keeps per node are used
+only in its `diagnostics` answer. matter.js 0.18.1 (`NetworkClient`) stores the
+highest event number it has seen per node and opens every new subscription with
+`eventFilters: [{eventMin: max + 1}]`, so after a resubscribe a device sends
+only newer events. A restart of Home Assistant, a reload or a new WebSocket
+therefore does not bring old events back; a crash of the server before it
+stored the number, or a device delivering what it buffered during an outage,
+still could. The integration does not rely on this: it drops events it has
+handled (number and timestamp, remembered across a reload and a restart) and a
+hold whose press it did not see live (`docs/HARDWARE_TEST.md`, section I).
+
+Home Assistant 2026.12.0 was run for the first time with its own Matter
+integration set up on the lab's imitation, so the integration used
+`core_matter_client` as in production: standard triggers 35 of 35, #70, #90 and
+holds across a lost connection 17 of 17, events delivered again 27 of 27. The
+run found that a lost server was noticed only after up to five seconds (the
+core entry leaves the loaded state within a second, the integration looked
+every five); since `0.7.0-rc.8` it looks every second. The server stays an
+imitation: the real matterjs-server with a Thread device behind it is the
+recommended, non-blocking check P1.

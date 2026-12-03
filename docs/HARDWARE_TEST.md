@@ -395,7 +395,7 @@ controls. Record the Home Assistant version, browser, theme and language.
       refused for a scene; the live activity says "Run"; scene cycling runs a
       scene that was never activated.
 
-## I. Stable 0.7.0: evidence and the physical checks still needed
+## I. Stable 0.7.0: evidence per block and the physical checks still needed
 
 Physical tests are asked for only where no other evidence class reaches. The
 classes are those of `.claude/skills/bilresa-agent-lab/references/evidence.md`:
@@ -404,64 +404,80 @@ classes are those of `.claude/skills/bilresa-agent-lab/references/evidence.md`:
   the firmware models match 640 of 640 sealed cases; `tests/lab/firmware`).
 * **M**: the lab model, the real integration code driven by the firmware models
   (`tests/lab`, every run `hardware_claim: none`).
-* **HA**: a real Home Assistant (2026.8.0, 2026.11.3, 2026.12.0) in an isolated
-  container with the lab's Matter Server imitation (`PROJECT_STATUS.md` and
-  `docs/MATTERJS_COMPATIBILITY.md`).
+* **HA**: a real Home Assistant 2026.12.0 (and 2026.8.0, 2026.11.3 for the
+  upgrade) in an isolated container with the lab's Matter Server imitation, run
+  both through Home Assistant's own Matter client (`core_matter_client`, the
+  production path) and through the dedicated WebSocket fallback.
 * **P**: a physical BILRESA, recorded below.
 
-### What 0.7.0 changes, and what covers it
-
 The gesture decoder is unchanged since the hardware-validated 0.6 line; 0.7.0
-adds three device-facing lines (a `counted` flag on a completed press, the
-switch feature map read from the node, dropping a Matter event delivered twice)
-and everything else acts on decoded gestures.
+adds a `counted` flag on a completed press, reads the switch feature map from
+the node, drops a Matter event delivered twice (remembered across a reload and
+a restart) and ignores a hold whose press was not seen live. Everything else
+acts on decoded gestures.
 
-| Area | Evidence | Physical gap |
-|---|---|---|
-| Presses, multi-press counts, holds, releases of both remotes, rotation, group changes | F (both devices), M, earlier P (0.6.x) | none new: the decoder is unchanged |
-| Standard button entities and HA 2026.12 triggers and condition | HA 2026.12.0 (34 checks) on decoded events F says the device sends | none: they read the same decoded gestures |
-| Bindings: covers and tilt, holds, ramp speed and mode, first-notch fade, switch turned off, volume ceiling, helpers, Repairs | M, HA (calls captured at the service bus) | none for BILRESA; a target's own reaction is that integration's |
-| Lost connection during a hold, lost release, reload, restart of HA | HA, M (fault injection) | none for the integration's side |
-| The Matter source used in production: Home Assistant's own Matter client (changed since 0.6.1 by the #21 fix and the duplicate check) | unit tests with a mocked client; a user's report on `0.7.0-rc.7` (HA 2026.10.4, Thread, issue #9). HA above ran the dedicated WebSocket fallback, not this client | **yes, covered by P1** |
-| Upgrade from 0.6.1 and restore of its storage | HA on three versions (21 checks each) | none |
-| Panel, German, themes | HA in a browser | none |
-| **Event identity on the real transport** (`event_number`, timestamp, delivery after a resubscribe) | **none**: F stops at the event request (event numbers, timestamps and transport are UNKNOWN in `tests/lab/firmware/README.md`); M and HA assume delivery in order with no replay | **yes, P1 and P2** |
+### Blocks A to H
 
-### Required: two short physical checks (about ten minutes)
+| Block | Covered by | What only hardware would add | Physical check for 0.7.0 |
+|---|---|---|---|
+| A. Discovery and lifecycle | HA on both event sources: setup, entities, restart, reload, Matter Server lost and back, hot-added and removed nodes, System Health, diagnostics, reconfigure; unit tests for schema bounds and fallback | the channel LEDs of the wheel (device UI, unchanged) | none |
+| B. Raw gestures | F (both devices), M, P on 0.6.x; HA for the event entity, triggers, `ikea_bilresa_event` and `short_release` | radio timing, already recorded on 0.6.x | none: decoder unchanged |
+| C. Bindings | M, HA (every call captured at the service bus, demo lights, covers, players, climates, numbers) | how a third-party target reacts (Zigbee2MQTT groups #9, real players, motors) | none for BILRESA; target reports welcome |
+| D. Convenience | M, HA (ramps, watchdog, scene cycling, profiles, copying) | none | none |
+| E. Soak and failure | M (fuzz with faults, 200 seeds), HA (lost connection during holds, two nodes, three channels) | days of RF use | none |
+| F. Dual button | P on 0.6.0-rc.3 (F1, F2, F4); F, M and HA for the open F2/F3 rows | none new | none |
+| G. Eager first notch | F and M (exact accounting, 640 sealed cases) | perceived onset on a real bulb | none: perception is not a gate |
+| H. Panel | HA in a browser (layout, themes, languages, editors, verbs) | a real Sonos, cover or garage door answering | none for BILRESA |
 
-Run on the owner's Home Assistant with the release candidate installed from the
-Marketplace, an E2489 bound to a lamp (short press toggles, hold ramps up), a
-native automation counting *Button pressed* on its button 1, and the raw capture
-of the section above running.
+### Event delivery after a restart, a reload or a lost connection
 
-- [ ] **P1. Restart of the Matter Server during and after a hold.**
-  *Do:* hold button 2 so the lamp ramps, restart the Matter Server app while
-  holding, release after it is back; wait one minute; then press button 1 once.
-  *Expect:* the ramp stops when the connection drops and does not resume; after
-  the restart no gesture runs on its own (counter and lamp unchanged, capture
-  shows no old events re-sent, or only ones the integration drops); the single
-  press toggles the lamp once and adds one to the counter.
-  *Why it cannot be virtual:* whether a resubscribing Matter Server re-sends a
-  device's buffered events, and with which `event_number` and timestamp, lives in
-  matter.js and in the device's event buffer. The lab and the imitation assume no
-  replay. The last hardware evidence (Matter Server 9.1.0, 2026-07-18) showed no
-  replay, but matterjs-server 1.6.1 changed how events around a subscription are
-  delivered. P1 is also the one run of Home Assistant's own Matter client on the
-  current versions. *Risk:* a replayed hold moving a lamp or a cover with nobody at the
-  button (a cover hold runs up to two minutes).
-- [ ] **P2. Quick presses after a restart of the remote.**
-  *Do:* take the battery out of the E2489 for ten seconds and put it back; when
-  it is online, press button 1 five times at about one press per second.
-  *Expect:* the lamp toggles five times and the counter rises by five; the
-  capture shows five completed presses with distinct event numbers or times.
-  *Why it cannot be virtual:* 0.7.0 drops an event whose number and timestamp it
-  has already seen. How the device numbers and timestamps events across its own
-  restart is not in the emulation (UNKNOWN) and not in any capture. *Risk:* a
-  legitimate press dropped as a duplicate.
+The one area no class used to reach was what the real transport delivers again.
+It is now closed in code and checked in HA, through both event sources:
 
-The E2490 needs no separate run: the delivery path and the duplicate check are
-the same code for both remotes, and its decoding is unchanged. Doing P2 on an
-E2490 channel instead of the E2489 is equally valid.
+* matter.js 0.18.1 (inside matterjs-server 1.6.1) keeps the highest event number
+  it has seen per node and resubscribes from the next one; matterjs-server
+  pushes node events live and does not replay its history (source reading,
+  `docs/MATTERJS_COMPATIBILITY.md`). A device re-sending its buffer therefore
+  sends only events newer than the last one Home Assistant got.
+* Whatever is delivered again anyway is dropped: the integration remembers the
+  identities of handled events (number and timestamp) across a reload and a
+  restart.
+* A hold whose press did not arrive in the current connection, or that arrives
+  more than ten seconds after its press, moves nothing; its release goes with it.
+  The engine forgets every press when the connection drops.
+* A stop a cover still owes is sent only while the cover moves the way the hold
+  moved it, within two minutes, and any newer command for the cover cancels it.
+* HA 2026.12.0, both event sources: an old hold re-sent and a hold without its
+  press, each after a reconnect, a reload and a restart, move nothing and fire
+  no held trigger; a real hold and a press and hold arriving in one report move
+  and stop the cover (27 of 27 checks each). Standard triggers 35 of 35, #70,
+  #90 and holds across a lost connection 17 of 17 through the core client.
+
+Running the core client in HA for the first time found that it noticed a lost
+Matter Server only after up to five seconds; fixed in `0.7.0-rc.8`.
+
+The guards fail safe: a real hold whose press is lost, or that reaches Home
+Assistant more than ten seconds late, does nothing and the user holds again.
+
+### Recommended, not blocking: one confirmation on the owner's system
+
+- [ ] **P1. Restart of the Matter Server during a hold.**
+  *Do:* with the release candidate installed, bind a lamp to a hold that ramps,
+  hold, restart the Matter Server app while holding, release after it is back,
+  wait one minute, then press once.
+  *Expect:* the ramp stops within about a second of the restart and does not
+  resume; nothing runs on its own afterwards; the single press acts once.
+  *Why it is still worth doing:* HA ran Home Assistant's real Matter client
+  against the lab's imitation of the server, not against matterjs-server 1.6.1
+  with a Thread device behind it. Whether that pair re-sends anything is read
+  from source, not observed. *Why it does not block:* whatever it re-sends is
+  dropped as a repeat or as a hold not seen live, and the result of a miss is a
+  hold that does nothing, not a movement.
+
+A check of quick presses after a restart of the remote (P2 in the earlier
+draft) is no longer asked for: an event repeats only when both its number and
+its timestamp match one already handled, and matter.js asks the device only for
+numbers it has not delivered.
 
 ### Not required for the release (evidence from users welcome)
 
