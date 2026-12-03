@@ -45,16 +45,16 @@
     "notch_conservation_by_channel"
    ]
   },
-  "108": {
-   "detail": "37a7bec8a0a6ea2e",
+  "106": {
+   "detail": "229f118e4c8066c0",
    "violated": [
     "hold_pairing"
    ]
   },
-  "11": {
-   "detail": "fcd076e2817f9bcc",
+  "108": {
+   "detail": "37a7bec8a0a6ea2e",
    "violated": [
-    "no_stale_engine_state"
+    "hold_pairing"
    ]
   },
   "110": {
@@ -80,7 +80,7 @@
    ]
   },
   "114": {
-   "detail": "2648e9c2823a3d4a",
+   "detail": "f21aeb33394a2df4",
    "violated": [
     "hold_pairing"
    ]
@@ -167,8 +167,9 @@
    ]
   },
   "145": {
-   "detail": "bd2308a873a69653",
+   "detail": "ac9f82f67e3388b4",
    "violated": [
+    "hold_pairing",
     "no_stale_engine_state",
     "notch_conservation",
     "notch_conservation_by_channel"
@@ -287,6 +288,12 @@
     "completion_conservation"
    ]
   },
+  "171": {
+   "detail": "f12fbd413e84a423",
+   "violated": [
+    "hold_pairing"
+   ]
+  },
   "175": {
    "detail": "850eb3d3ba77abb5",
    "violated": [
@@ -323,7 +330,7 @@
    ]
   },
   "19": {
-   "detail": "84967e795e33c27e",
+   "detail": "774da70cd3bfc4a2",
    "violated": [
     "hold_pairing",
     "notch_conservation",
@@ -358,9 +365,10 @@
    ]
   },
   "26": {
-   "detail": "1cc946de9add1ad7",
+   "detail": "72e56b261e23f544",
    "violated": [
     "completion_conservation",
+    "hold_pairing",
     "no_stale_engine_state",
     "notch_conservation",
     "notch_conservation_by_channel",
@@ -437,6 +445,12 @@
    "detail": "8982422b5d97adba",
    "violated": [
     "completion_conservation"
+   ]
+  },
+  "46": {
+   "detail": "bd6f742970346769",
+   "violated": [
+    "hold_pairing"
    ]
   },
   "5": {
@@ -583,8 +597,9 @@
    ]
   },
   "85": {
-   "detail": "9393c83d42194baa",
+   "detail": "ca76afe84221d67a",
    "violated": [
+    "hold_pairing",
     "notch_conservation",
     "notch_conservation_by_channel"
    ]
@@ -603,7 +618,7 @@
    ]
   },
   "88": {
-   "detail": "97828f8f4f849ab6",
+   "detail": "ac429804e46565bf",
    "violated": [
     "hold_pairing",
     "no_stale_engine_state",

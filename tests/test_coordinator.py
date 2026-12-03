@@ -82,6 +82,10 @@ async def test_initial_core_failure_falls_back_and_records_reason(monkeypatch) -
         "custom_components.ikea_bilresa.coordinator.async_get_clientsession",
         lambda _hass: Mock(),
     )
+    monkeypatch.setattr(
+        "custom_components.ikea_bilresa.coordinator.Store",
+        lambda *_args: Mock(async_load=AsyncMock(return_value=None)),
+    )
 
     coordinator = BilresaCoordinator(hass, "ws://matter/ws")
     await coordinator.async_start()

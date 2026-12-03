@@ -289,7 +289,8 @@ U podržení vyberte cover jako cíl podržení a směr: *Vždy nahoru* na tlač
 *Vždy dolů* na tlačítku 2 tvoří dvojici, *Střídat směr* obslouží obojí jedním
 tlačítkem a u plně otevřené nebo zavřené rolety začne opačným směrem. Cover musí
 umět zastavit. Kdyby se puštění ztratilo, dostane po dvou minutách povel
-k zastavení.
+k zastavení. Podržení, které do Home Assistantu dorazí pozdě (po výpadku
+spojení, reloadu nebo restartu), nepohne ničím; podržte tlačítko znovu.
 
 Na pevnou polohu nastavte gesto na **Spustit akce** a přidejte
 akci Home Assistantu pro nastavení polohy coveru. Kolečko mění polohu režimem

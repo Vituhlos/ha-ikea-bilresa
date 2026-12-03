@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import asyncio
 from collections import deque
-from collections.abc import Awaitable, Callable, Iterable
+from collections.abc import Awaitable, Callable, Iterable, Mapping
 from datetime import timedelta
 import logging
 import math
@@ -33,8 +33,9 @@ from homeassistant.const import (
     ATTR_FLOOR_ID,
     ATTR_LABEL_ID,
     ATTR_SUPPORTED_FEATURES,
+    EVENT_CALL_SERVICE,
 )
-from homeassistant.core import Context, HomeAssistant, State, callback
+from homeassistant.core import Context, Event, HomeAssistant, State, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.dispatcher import (
     async_dispatcher_connect,
@@ -444,6 +445,9 @@ class LightBinding:
         self._cover_stop_owed_at = 0.0
         # Whether the cover hold moves the tilt of the slats, not the cover.
         self._ramp_tilt = False
+        # The state the cover reports while the hold's movement runs.
+        self._cover_moving_state = "opening"
+        self._owed_stop_unsub: Callable[[], None] | None = None
         self._ramp_direction = data.get(CONF_RAMP_DIRECTION, DEFAULT_RAMP_DIRECTION)
         self._ramp_up = self._ramp_direction != RAMP_DIRECTION_DOWN
         self._ramp_interval = timedelta(
@@ -620,6 +624,7 @@ class LightBinding:
         @callback
         def unsubscribe() -> None:
             self._stop_ramp(change_direction=False)
+            self._clear_owed_stop()
             self._stop_sequences()
             self._cancel_pending_command()
             self._fast_press_started = None
@@ -787,15 +792,17 @@ class LightBinding:
             self._stop_ramp(change_direction=False)
             return
         if self._cover_stop_owed and entity_id == self._target:
-            # Only a cover still on the way needs it: some motors take a stop
-            # at rest as a command of its own. The cover's state says nothing
-            # about its slats, so a tilt is stopped while it could still move.
-            self._cover_stop_owed = False
-            if (
+            # Only the movement this hold started, still under way: some motors
+            # take a stop at rest as a command of their own, and a cover going
+            # the other way was sent there by someone else. The cover's state
+            # says nothing about its slats, so a tilt is stopped while it could
+            # still move.
+            owed_tilt = self._ramp_tilt
+            in_time = (
                 time.monotonic() - self._cover_stop_owed_at < _COVER_WATCHDOG_SECONDS
-                if self._ramp_tilt
-                else new_state.state in ("opening", "closing")
-            ):
+            )
+            self._clear_owed_stop()
+            if in_time and (owed_tilt or new_state.state == self._cover_moving_state):
                 self._send_cover_stop()
         # Matter may batch one continuous scroll for several seconds while the
         # target reports older absolute values between decoded deltas. Keep the
@@ -1511,6 +1518,7 @@ class LightBinding:
             self._report_activity("skipped", reason="ramp_unavailable")
             return
         way = "open" if self._ramp_up else "close"
+        self._cover_moving_state = "opening" if self._ramp_up else "closing"
         tilt = "_tilt" if self._ramp_tilt else ""
         verb = f"{way}{tilt}"
         if not self._call_entity(
@@ -1585,6 +1593,7 @@ class LightBinding:
     @callback
     def _send_cover_stop(self) -> None:
         """Stop the cover now, or as soon as it is reachable again."""
+        self._clear_owed_stop()
         self._cover_stop_owed_at = time.monotonic()
         self._cover_stop_owed = not self._call_entity(
             "cover",
@@ -1598,6 +1607,31 @@ class LightBinding:
                 "target": self._target,
             },
         )
+
+        if self._cover_stop_owed:
+            # Any newer command for the cover, from Home Assistant, an
+            # automation or another binding, replaces the stop it still owed.
+            self._owed_stop_unsub = self.hass.bus.async_listen(
+                EVENT_CALL_SERVICE, self._cover_commanded, event_filter=self._for_cover
+            )
+
+    @callback
+    def _for_cover(self, data: Mapping[str, Any]) -> bool:
+        if data.get("domain") != "cover":
+            return False
+        target = (data.get("service_data") or {}).get(ATTR_ENTITY_ID)
+        return self._target in ([target] if isinstance(target, str) else target or ())
+
+    @callback
+    def _cover_commanded(self, _event: Event) -> None:
+        self._clear_owed_stop()
+
+    @callback
+    def _clear_owed_stop(self) -> None:
+        self._cover_stop_owed = False
+        if self._owed_stop_unsub is not None:
+            self._owed_stop_unsub()
+            self._owed_stop_unsub = None
 
     def _accelerate(self, notches: int, direction: str | None = None) -> int:
         return self._accelerator.accelerate(notches, direction)
@@ -2589,7 +2623,7 @@ class LightBinding:
         self._signal_targets_commanded(dispatched_targets, domain, service)
         # A newer command to the target replaces a stop it still owed.
         if self._target in dispatched_targets:
-            self._cover_stop_owed = False
+            self._clear_owed_stop()
         action = self._active_action
         self._report_activity("pending", result=result, action=action)
         self._command_seq += 1

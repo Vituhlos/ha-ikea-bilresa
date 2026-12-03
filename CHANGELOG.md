@@ -80,6 +80,17 @@ Last release candidate before stable 0.7.0, for the hardware tests of
   wheel, with warm white on double-press and off on hold.
 
 ### Fixed
+- **A hold delivered late does nothing.** A hold whose press did not arrive in
+  the current Matter connection, or that arrives more than ten seconds after its
+  press, no longer starts a ramp, moves a cover or fires a held trigger; its
+  release is ignored with it. Events Home Assistant has already handled are
+  remembered across a reload and a restart, so the same events delivered again
+  are dropped. A press and its hold arriving together still work, and a new hold
+  works at once. If a press is lost on the way, hold again.
+- **A delayed stop never stops a newer movement.** A stop a cover could not
+  receive during a hold is sent when it returns only if it is still moving the
+  way the hold moved it, within two minutes, and nobody has commanded the cover
+  since.
 - **Primary buttons stay readable in themes that give the accent and its text one
   colour:** the panel writes on them in black or white instead. A theme's own
   `bilresa-on-accent` still wins. (Issue #22.)

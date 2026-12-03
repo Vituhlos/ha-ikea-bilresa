@@ -293,7 +293,8 @@ For the hold, choose the cover as the hold target and a direction: *Always up*
 on button 1 and *Always down* on button 2 make a pair, *Alternate* uses one button
 for both and starts the other way when the cover is fully open or closed. The
 cover must support stopping. Without a release (a lost event) the cover is told
-to stop after two minutes.
+to stop after two minutes. A hold that reaches Home Assistant late, after a
+lost connection, a reload or a restart, moves nothing; hold the button again.
 
 To move to a fixed position, set a gesture to **Run actions** and add
 Home Assistant's *set cover position* action with the position you want. A wheel turns a cover's

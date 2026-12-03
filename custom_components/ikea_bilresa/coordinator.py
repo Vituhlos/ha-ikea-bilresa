@@ -16,6 +16,7 @@ from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.event import async_call_later
+from homeassistant.helpers.storage import Store
 
 from .binding import LightBinding
 from .channel_controls import DEFAULT_SETTINGS, WheelSettings
@@ -92,6 +93,9 @@ class BilresaCoordinator:
         self._recent_events: deque[dict[str, Any]] = deque(maxlen=20)
         # Per node, the identities of the events seen last, to drop repeats.
         self._seen_events: dict[Any, deque[tuple[Any, ...]]] = {}
+        # Kept across a reload and a restart: an event re-sent then is still
+        # the same event, and an old hold must not move anything again.
+        self._seen_store: Store[dict[str, list[list[Any]]]] | None = None
         self._actions_dispatched = 0
         self._actions_suppressed = 0
         self._connection_count = 0
@@ -130,6 +134,12 @@ class BilresaCoordinator:
 
     async def async_start(self) -> None:
         self._stopping = False
+        self._seen_store = Store(self.hass, 1, f"{DOMAIN}.seen_events")
+        stored = await self._seen_store.async_load() or {}
+        for node, identities in stored.items():
+            self._seen_events[int(node) if node.isdigit() else node] = deque(
+                (tuple(identity) for identity in identities), maxlen=512
+            )
         try:
             await self._client.start()
         except CoreMatterUnavailable as err:
@@ -147,6 +157,8 @@ class BilresaCoordinator:
 
     async def async_stop(self) -> None:
         self._stopping = True
+        if self._seen_store is not None:
+            await self._seen_store.async_save(self._seen_data())
         self._detach_bindings()
         if self._disconnect_timer is not None:
             self._disconnect_timer()
@@ -336,7 +348,15 @@ class BilresaCoordinator:
         if identity in seen:
             return True
         seen.append(identity)
+        if self._seen_store is not None:
+            self._seen_store.async_delay_save(self._seen_data, 10)
         return False
+
+    def _seen_data(self) -> dict[str, list[list[Any]]]:
+        return {
+            str(node): [list(identity) for identity in seen]
+            for node, seen in self._seen_events.items()
+        }
 
     @callback
     def _handle_attribute_updated(self, data: Any) -> None:
@@ -514,6 +534,10 @@ class BilresaCoordinator:
     def _set_connected(self, connected: bool) -> None:
         if connected and not self.connected:
             self._connection_count += 1
+        if not connected and self.connected:
+            # A press begun before the link dropped cannot be told from one
+            # delivered late once it is back: start from nothing.
+            self._engine.reset()
         self.connected = connected
         if connected:
             if self._disconnect_timer is not None:

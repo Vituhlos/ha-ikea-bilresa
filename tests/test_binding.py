@@ -77,6 +77,23 @@ def _monotonic_values(*values: float):
     return lambda: next(iterator, last)
 
 
+class _Bus:
+    """The part of Home Assistant's event bus a binding listens on."""
+
+    def __init__(self) -> None:
+        self.listeners: list[tuple[str, Any, Any]] = []
+
+    def async_listen(self, event_type, listener, event_filter=None):
+        entry = (event_type, listener, event_filter)
+        self.listeners.append(entry)
+        return lambda: self.listeners.remove(entry)
+
+    def fire(self, event_type: str, data: dict) -> None:
+        for kind, listener, event_filter in list(self.listeners):
+            if kind == event_type and (event_filter is None or event_filter(data)):
+                listener(SimpleNamespace(event_type=event_type, data=data))
+
+
 def _binding(monkeypatch, **overrides) -> tuple[LightBinding, Mock, Mock]:
     state = SimpleNamespace(state="on", attributes={"brightness": 128})
 
@@ -88,6 +105,7 @@ def _binding(monkeypatch, **overrides) -> tuple[LightBinding, Mock, Mock]:
         states=SimpleNamespace(get=Mock(return_value=state)),
         services=SimpleNamespace(async_call=Mock(return_value=object())),
         async_create_task=Mock(side_effect=_close_task),
+        bus=_Bus(),
     )
     interval_unsub = Mock()
     watchdog_unsub = Mock()
@@ -521,6 +539,52 @@ def test_a_stop_owed_to_an_unreachable_cover_is_sent_when_it_returns(
     _cover_report(binding, "opening")
     _cover_report(binding, "opening")
     assert _cover_calls(binding) == ["open_cover", "stop_cover"]
+
+
+@pytest.mark.parametrize(
+    ("returns", "other_command", "expected"),
+    [
+        # back still opening, nobody else touched it: the hold's movement
+        ("opening", None, ["open_cover", "stop_cover"]),
+        # back closing: someone sent it the other way
+        ("closing", None, ["open_cover"]),
+        # opening again, but because Home Assistant was told to open it
+        ("opening", "open_cover", ["open_cover"]),
+    ],
+)
+def test_an_owed_stop_never_stops_a_newer_movement(
+    monkeypatch, returns, other_command, expected
+) -> None:
+    binding, _, _ = _cover_button(monkeypatch, RAMP_DIRECTION_UP)
+    binding._handle_dispatched_action(_button_action(101, 1, ACTION_HOLD))
+    _cover_report(binding, "unavailable")
+    binding._handle_dispatched_action(_button_action(101, 1, ACTION_RELEASE))
+    if other_command:
+        binding.hass.bus.fire(
+            "call_service",
+            {
+                "domain": "cover",
+                "service": other_command,
+                "service_data": {"entity_id": ["cover.blind"]},
+            },
+        )
+
+    _cover_report(binding, returns)
+
+    assert _cover_calls(binding) == expected
+    assert binding.hass.bus.listeners == []
+
+
+def test_an_owed_stop_ends_with_the_binding(monkeypatch) -> None:
+    binding, _, _ = _cover_button(monkeypatch, RAMP_DIRECTION_UP)
+    binding._handle_dispatched_action(_button_action(101, 1, ACTION_HOLD))
+    _cover_report(binding, "unavailable")
+    binding._handle_dispatched_action(_button_action(101, 1, ACTION_RELEASE))
+    assert len(binding.hass.bus.listeners) == 1
+
+    binding._clear_owed_stop()
+
+    assert binding.hass.bus.listeners == []
 
 
 @pytest.mark.parametrize("returns", ["open", "closed"])

@@ -355,7 +355,9 @@ def test_button_click_counts(wheel: BilresaWheel, count: int, presses: int) -> N
 
 
 def test_button_hold_and_release(wheel: BilresaWheel) -> None:
-    engine = GestureEngine()
+    times = iter((10.0, 10.72, 11.5, 11.5))
+    engine = GestureEngine(clock=lambda: next(times))
+    engine.process(wheel, _decoded(3, ROLE_BUTTON, "initial_press"))
     hold = engine.process(wheel, _decoded(3, ROLE_BUTTON, "long_press"))
     release = engine.process(wheel, _decoded(3, ROLE_BUTTON, "long_release"))
     assert hold.type == ACTION_HOLD
@@ -366,7 +368,13 @@ def test_button_hold_and_release(wheel: BilresaWheel) -> None:
 def test_short_release_precedes_completed_click(
     wheel: BilresaWheel, count: int
 ) -> None:
-    engine = GestureEngine()
+    now = [0.0]
+
+    def clock() -> float:
+        now[0] += 0.4  # every event 0.4 s after the one before
+        return now[0]
+
+    engine = GestureEngine(clock=clock)
     for _ in range(count):
         assert engine.process(wheel, _decoded(3, ROLE_BUTTON, "initial_press")) is None
         action = engine.process(wheel, _decoded(3, ROLE_BUTTON, "short_release"))
@@ -384,6 +392,60 @@ def test_short_release_precedes_completed_click(
     release = engine.process(wheel, _decoded(3, ROLE_BUTTON, "long_release"))
     assert hold is not None and hold.type == ACTION_HOLD
     assert release is not None and release.type == ACTION_RELEASE
+
+
+@pytest.mark.parametrize(
+    ("press", "gap"),
+    [
+        (False, None),  # no press seen in this connection
+        (True, 12.0),  # hold arriving long after its press
+    ],
+)
+def test_a_hold_not_seen_starting_live_acts_on_nothing(
+    wheel: BilresaWheel, press: bool, gap: float | None
+) -> None:
+    now = [100.0]
+    engine = GestureEngine(clock=lambda: now[0])
+    if press:
+        engine.process(wheel, _decoded(3, ROLE_BUTTON, "initial_press"))
+        now[0] += gap
+
+    assert engine.process(wheel, _decoded(3, ROLE_BUTTON, "long_press")) is None
+    assert engine.process(wheel, _decoded(3, ROLE_BUTTON, "long_release")) is None
+    assert engine.stale_holds_dropped == 1
+
+    # The next real press and hold work.
+    engine.process(wheel, _decoded(3, ROLE_BUTTON, "initial_press"))
+    now[0] += 0.72
+    hold = engine.process(wheel, _decoded(3, ROLE_BUTTON, "long_press"))
+    now[0] += 1.0
+    release = engine.process(wheel, _decoded(3, ROLE_BUTTON, "long_release"))
+    assert hold is not None and hold.type == ACTION_HOLD
+    assert release is not None and release.type == ACTION_RELEASE
+
+
+def test_a_press_and_hold_in_one_report_is_live(wheel: BilresaWheel) -> None:
+    """Hardware has delivered a press and its next event in one report."""
+    engine = GestureEngine(clock=lambda: 3.0)
+    engine.process(wheel, _decoded(3, ROLE_BUTTON, "initial_press"))
+
+    hold = engine.process(wheel, _decoded(3, ROLE_BUTTON, "long_press"))
+
+    assert hold is not None and hold.type == ACTION_HOLD
+
+
+def test_a_hold_reported_on_the_next_group_after_its_press_is_live(
+    wheel: BilresaWheel,
+) -> None:
+    """The emulated firmware moves a press held across a group change."""
+    now = [5.0]
+    engine = GestureEngine(clock=lambda: now[0])
+    engine.process(wheel, _decoded(3, ROLE_BUTTON, "initial_press"))
+    now[0] += 0.7
+
+    hold = engine.process(wheel, _decoded(6, ROLE_BUTTON, "long_press"))
+
+    assert hold is not None and hold.type == ACTION_HOLD
 
 
 def test_hold_duration_uses_one_uninterrupted_monotonic_press(

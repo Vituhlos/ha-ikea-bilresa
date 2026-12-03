@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import AsyncMock, Mock
 
 from custom_components.ikea_bilresa.coordinator import BilresaCoordinator
 
@@ -51,3 +51,24 @@ def test_a_removed_node_forgets_its_events(monkeypatch) -> None:
     coordinator._remove_node(7)
 
     assert 7 not in coordinator._seen_events
+
+
+async def test_an_event_seen_before_a_reload_is_still_a_repeat(hass) -> None:
+    """A reload or a restart starts a new coordinator; the memory stays."""
+    first = BilresaCoordinator(hass, "ws://matter/ws")
+    first._client = Mock(start=AsyncMock(), stop=AsyncMock())
+    await first.async_start()
+    first._handle_node_event = Mock()
+    first._on_event("node_event", _event(41, stamp=1234))
+    await first.async_stop()
+
+    second = BilresaCoordinator(hass, "ws://matter/ws")
+    second._client = Mock(start=AsyncMock(), stop=AsyncMock())
+    await second.async_start()
+    second._handle_node_event = Mock()
+    second._on_event("node_event", _event(41, stamp=1234))  # re-sent old hold
+    second._on_event("node_event", _event(42, stamp=1300))  # a new event
+
+    assert second._handle_node_event.call_count == 1
+    assert second._ignored_counts["repeated_event"] == 1
+    await second.async_stop()
