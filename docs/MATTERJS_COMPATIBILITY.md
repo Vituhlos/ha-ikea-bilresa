@@ -208,5 +208,7 @@ holds across a lost connection 17 of 17, events delivered again 27 of 27. The
 run found that a lost server was noticed only after up to five seconds (the
 core entry leaves the loaded state within a second, the integration looked
 every five); since `0.7.0-rc.8` it looks every second. The server stays an
-imitation: the real matterjs-server with a Thread device behind it is the
-recommended, non-blocking check P1.
+imitation. The targeted Matter Server restart-during-hold check is still
+required before stable 0.7.0 (P1 in `docs/HARDWARE_TEST.md`): source inspection
+and the isolated run do not establish how a real server and Thread device
+deliver or act on a cover stop during an outage.

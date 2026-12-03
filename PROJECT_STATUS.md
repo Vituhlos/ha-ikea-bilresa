@@ -12,95 +12,80 @@ PR #93 is open and pushed; no tag or release exists.
 The internal plan and table of every issue and PR is the Outline page
 *Release 0.7.0* (collection *BILRESA – interní vývojová dokumentace*).
 
-Done on the branch: PRs #86, #73 and #75 merged with authorship; #37 cover
-actions, hold-to-move and stop on release (button and wheel); #88 ramp speed;
-#89 hold mode independent of rotation; #22 readable accent label; #70 fade of
-the first notch; #90 switch turned off while turning (Adaptive Lighting); #87
-German (contributor's 0.6.1 files plus new texts, not reviewed by a native
-speaker); #92 standard button event entities for HA 2026.12, dropping of
-repeated Matter events, cover tilt, Repairs notice for removed targets,
-Marketplace category `buttons_remotes`, CI jobs for HA 2026.8 and 2026.12.0b3;
-fixes from an independent Opus review; "Upgrading from 0.6.1" in CHANGELOG.
+Done on the branch: community PRs #86, #73 and #75 with authorship; #37 cover
+actions and hold-to-move; #88 ramp speed; #89 independent hold mode; #22
+readable accent labels; #70 first-notch fade; #90 turn off a switch while
+turning; #87 German; #92 standard button entities, duplicate-event suppression,
+cover tilt, Repairs notice and Marketplace category; the independent Opus fixes;
+and 0.6.1 upgrade/rollback notes. German translation still needs native-speaker
+review.
 
-PR #93 is marked ready for review; the manifest says `0.7.0-rc.8`, not tagged
-or released. CI passed on the previously reviewed head, not on this follow-up.
-Codex's indirect-target finding is
-fixed; the latest CodeRabbit review identified an `entity_id: all` exclusion
-case, which is fixed in this handoff. Its Gate D concern is reflected in
-`docs/HARDWARE_TEST.md`: until the stop-after-outage behavior is fixed and
-verified, the Matter Server restart during a hold remains one required check
-before a stable release. This is a specific hardware gap, not blanket physical
-testing. A pre-release is only a test candidate; its description must keep this
-check open. The proposed Gate D evidence policy remains for the owner to accept
-or reject. Not done: merge and release (owner's decision).
-Files changed in this follow-up: `binding.py`, `tests/test_binding.py`,
-`CHANGELOG.md`, `docs/HARDWARE_TEST.md`, and this status file.
+The manifest is `0.7.0-rc.8`; it is not tagged or released. Existing stored
+bindings are unchanged. Latest pushed head before this follow-up:
+`1124dd2c5889f697f5870bf3af5a63671dd32cb2`.
 
-Verified (no hardware, no real Matter Server, all in isolated containers):
+This follow-up changes `binding.py` and `coordinator.py`, adds regression cases
+in `tests/test_binding.py` and adapts the coordinator test fake in
+`tests/test_coordinator.py`; it updates `CHANGELOG.md`, `docs/DEVELOPMENT.md`,
+`docs/HARDWARE_TEST.md`, `docs/MATTERJS_COMPATIBILITY.md`, and this handoff.
+An owed cover stop now awaits Home Assistant's service result, remains bounded
+to two minutes, retries after a reported failure and reconnect, and is cancelled
+by any newer Home Assistant cover command, including indirect targets and
+`entity_id: all` exclusions. Position stops retain their direction check;
+tilt stops retain their existing separate semantics.
 
-- `tools/check.py --full` locally on HA 2026.9.4: every gate ok, 2379 passed,
-  mypy only the two known errors; frontend 110 passed.
-- Full pytest on HA 2026.8.0, 2026.11.3 and 2026.12.0b3: 2379 passed, 1
-  skipped, 21 xfailed each (one language test fixed before the final run).
-- Real HA 2026.12.0b3 + lab Matter Server imitation: 34 of 34 checks of the
-  standard button triggers, the condition, repeats, duplicates, quick presses,
-  lost connection and release, reload and restart, beside the existing entities
-  and a binding. Observation: *is being held* can stay true up to 30 s after a
-  reconnect (Home Assistant's own rule; documented).
-- Upgrade from 0.6.1 and restore of the 0.6.1 storage on HA 2026.8.0,
-  2026.11.3 and 2026.12.0b3: 21 of 21 checks each.
-- matterjs-server 1.6.1 image: the dedicated listener connects (schema 15,
-  minimum 11) and stays connected for 100 s with no nodes.
-- HA 2026.12.0 stable: test suite 2379 passed; standard triggers 34/34; #70,
-  #90 and holds across a lost connection 17/17; upgrade from 0.6.1 21/21.
-- Events delivered again (owner's request): a hold whose press was not seen
-  live or that comes over 10 s after it does nothing; handled events are
-  remembered across reload and restart; an owed cover stop never stops a newer
-  movement. HA 2026.12.0, both event sources: 27/27 (old hold re-sent, hold
-  without its press, press and hold in one report, real hold; after a
-  reconnect, a reload and a restart). Before the fix the old code moved the
-  cover in 13 of 21 checks of the first version of that run.
-- HA 2026.12.0 through Home Assistant's own Matter client (first time): found
-  that a lost server was noticed only after up to 5 s, fixed (1 s); then
-  standard triggers 35/35, #70/#90/lost connection 17/17. Test suite 2371
-  passed (`tools/check.py`, all gates).
-- Final Opus review: one real defect fixed (a cover that dropped to
-  unavailable during a hold was never stopped); no other findings confirmed.
-- Codex and CodeRabbit on PR #93: tilt hold now moves and stops the slats;
-  owed tilt stop; label contrast 4.5:1; dial edit during a save kept; Repairs
-  follow state-only targets; form text. Declined with reasons in the PR:
-  waiting for the switch of #90 before each notch. CI green on 2026.8 and
-  2026.12.0.
-- Latest review follow-up: a regression test was added for `entity_id: all`
-  exclusions; the 2026.12-only exclusion helper is feature-detected for HA
-  2026.8. Validation is pending, and CodeRabbit has not reviewed this follow-up.
-- CI run `47090611559` passed on the previous head
-  `3f95426dd02cad9bc1b120f5dfb1f403cbf8c35d`; it does not validate the current
-  edits. `python tools/check.py --full` reports JSON, compile, syntax, diff,
-  mypy and Node gates as ok; format and lint cannot run because Ruff is absent,
-  and pytest cannot run (`No module named pytest`). The focused command
-  `python -m pytest -q tests/test_binding.py -k
-  all_cover_command_honors_exclusions` is blocked by the same missing pytest.
-  `python -m compileall -q custom_components/ikea_bilresa/binding.py
-  tests/test_binding.py`, `git diff --check`, and a manual manifest/changelog
-  version check pass.
-- Hardware validation: not performed in this cloud environment. The Matter
-  Server restart-during-hold check remains required before a stable release;
-  no physical result is claimed.
-- Panel in a browser on HA 2026.12.0b3: loads, German follows the profile
-  language, the first-notch fade, the switch turned off while turning and the
-  tilt mode show their stored values; with a visionOS-like theme (state icon
-  and primary text both white) the primary buttons get a black label (#22);
-  removing a binding's switch from the registry raises the German Repairs
-  notice, and no other notice of the integration appears.
-- Earlier on HA 2026.10.4: covers, helpers, media, ramp settings, volume
-  ceiling and the panel in a browser (see the Outline page).
-- Known risk: a stop action accepted by Home Assistant but failing during a
-  Matter outage is not retried solely because the connection returns. The P1
-  physical check remains open; CodeQL and secret scanning have not yet run.
-- Next action: run the existing CI matrix and review the new head, then have
-  the owner decide whether to accept the proposed Gate D policy; publish rc.8
-  only as a test candidate with the P1 check clearly listed as pending.
+## Verified
+
+- On the existing HA 2026.10.4 / Python 3.14.10 test environment:
+  `python -m pytest -q tests/test_binding.py` — 511 passed;
+  `python -m pytest -q tests/test_coordinator.py -k button_binding_keys` — 1
+  passed; `python tools/check.py --full` — 2,411 passed, 21 xfailed, all
+  functional/static gates passed except formatting of two untouched Markdown
+  code examples in `tests/lab/agentlab/README.md` and `ARM.md`. Ruff lint and
+  formatting checks on the changed Python files pass.
+- The full check reports JSON, compile, syntax, diff, lint, mypy (0 errors),
+  Node, and pytest gates passed. The repository-wide formatter discrepancy is
+  pre-existing and outside this change; no Agent Lab files were edited.
+- Agent Lab `describe` confirms the lab never reaches real Matter/service
+  delivery. `fuzz --v2 --effects --seeds 0:200` exits with
+  `KeyError('cover_tilt')`; the same run fails on the unchanged `1124dd2` tree,
+  so this is not caused by the retry changes. No fault campaign result is
+  claimed.
+- Source audit: HA's Matter cover stop awaits `send_device_command`; HA turns
+  Matter errors into service errors; matterjs-server 1.6.1 awaits the device
+  invocation and returns failures through the Python client. Local tests inject
+  service failures and cover reconnect without a state event, retry while a
+  call is in flight, repeated reconnect, direction/tilt, cancellation, expiry
+  and cleanup. This source/test evidence does not prove a physical motor
+  stopped, or distinguish a success response from an unobserved actuation
+  failure.
+- CI run `47092625957` on `1124dd2` failed only Ruff E501 at
+  `tests/test_binding.py:618`; the line is fixed. Other CI checks passed, but
+  no CI run yet validates this follow-up.
+- Version and upgrade/rollback consistency are covered by the existing tests;
+  no stored binding schema or migration changed.
+
+## Remaining
+
+- **P1 remains required before stable 0.7.0:** restart the real Matter Server
+  during a cover hold and observe stop delivery with a real Thread cover. The
+  implementation retries reported service failures, but a successful HA
+  service result is not proof of motor actuation. This is one specific evidence
+  gap, not a blanket physical-testing requirement. No hardware validation was
+  performed in this cloud session.
+- The proposed evidence-based Gate D policy is not recorded as explicitly
+  accepted by the maintainer; do not claim approval. rc.8 can only be a clearly
+  labelled test candidate while P1 remains open.
+- Current-head CI and fresh Codex/CodeRabbit reviews are pending after this
+  follow-up. The latest CodeRabbit exclusion finding is fixed in `1124dd2`;
+  damaged-store recovery, unload cleanup/save ordering, indirect targets and
+  Gate D documentation findings were checked and are fixed. The retry finding
+  is addressed best-effort; the P1 delivery/actuation gap remains.
+- The PR description still needs its physical-check paragraph aligned with
+  `docs/HARDWARE_TEST.md`; the available GitHub PR read tools do not edit it.
+- **Next action:** push this focused follow-up, then verify its CI and request
+  fresh reviews. The maintainer must decide Gate D acceptance and update the
+  PR description before any release decision.
 
 Throwaway scripts of these runs live outside the repository (scratchpad
 `e2e070/`: `run_native.py`, `run_upgrade.py`, `common.py`).

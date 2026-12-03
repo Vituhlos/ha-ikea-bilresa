@@ -325,8 +325,10 @@ class LightBinding:
         data: dict[str, Any],
         trace: RotationTrace | None = None,
         device_name: Callable[[], str] | None = None,
+        is_connected: Callable[[], bool] | None = None,
     ) -> None:
         self.hass = hass
+        self._is_connected = is_connected if is_connected is not None else lambda: True
         # The wheel's name, asked for when needed because it can change and the
         # wheel may be discovered after the binding. A Fast or Instant short
         # press runs before the gesture engine has built its action, so it
@@ -445,11 +447,18 @@ class LightBinding:
         # A stop that could not be sent because the cover was unreachable.
         self._cover_stop_owed = False
         self._cover_stop_owed_at = 0.0
+        self._cover_stop_owed_tilt = False
+        self._cover_stop_owed_moving_state = "opening"
+        self._cover_stop_inflight = False
+        self._cover_stop_reconnect_pending = False
+        self._cover_stop_attempt = 0
+        self._cover_stop_context_id: str | None = None
         # Whether the cover hold moves the tilt of the slats, not the cover.
         self._ramp_tilt = False
         # The state the cover reports while the hold's movement runs.
         self._cover_moving_state = "opening"
         self._owed_stop_unsub: Callable[[], None] | None = None
+        self._owed_stop_expiry_unsub: Callable[[], None] | None = None
         self._ramp_direction = data.get(CONF_RAMP_DIRECTION, DEFAULT_RAMP_DIRECTION)
         self._ramp_up = self._ramp_direction != RAMP_DIRECTION_DOWN
         self._ramp_interval = timedelta(
@@ -734,6 +743,9 @@ class LightBinding:
         self._suppress_scroll_until = 0.0
         self._reset_velocity()
         self._stop_ramp(change_direction=False)
+        if self._is_connected() and self._cover_stop_owed:
+            self._cover_stop_reconnect_pending = True
+            self._retry_owed_cover_stop()
 
     def _seed_rejoining(self) -> None:
         """Mark the lights that are out of reach now as ones that will rejoin.
@@ -794,18 +806,14 @@ class LightBinding:
             self._stop_ramp(change_direction=False)
             return
         if self._cover_stop_owed and entity_id == self._target:
-            # Only the movement this hold started, still under way: some motors
-            # take a stop at rest as a command of their own, and a cover going
-            # the other way was sent there by someone else. The cover's state
-            # says nothing about its slats, so a tilt is stopped while it could
-            # still move.
-            owed_tilt = self._ramp_tilt
-            in_time = (
-                time.monotonic() - self._cover_stop_owed_at < _COVER_WATCHDOG_SECONDS
-            )
-            self._clear_owed_stop()
-            if in_time and (owed_tilt or new_state.state == self._cover_moving_state):
-                self._send_cover_stop()
+            if self._cover_stop_owed_tilt or (
+                new_state.state == self._cover_stop_owed_moving_state
+            ):
+                self._retry_owed_cover_stop()
+            else:
+                # The cover is at rest or moving the other way; don't let the
+                # hold's delayed stop interrupt that movement.
+                self._clear_owed_stop()
         # Matter may batch one continuous scroll for several seconds while the
         # target reports older absolute values between decoded deltas. Keep the
         # newest calculated target authoritative for as long as that scroll is
@@ -1594,28 +1602,104 @@ class LightBinding:
 
     @callback
     def _send_cover_stop(self) -> None:
-        """Stop the cover now, or as soon as it is reachable again."""
+        """Stop the cover now, retaining the stop if it cannot be confirmed."""
         self._clear_owed_stop()
+        self._cover_stop_owed = True
         self._cover_stop_owed_at = time.monotonic()
-        self._cover_stop_owed = not self._call_entity(
+        self._cover_stop_owed_tilt = self._ramp_tilt
+        self._cover_stop_owed_moving_state = self._cover_moving_state
+        self._retry_owed_cover_stop(check_movement=False)
+
+    @callback
+    def _retry_owed_cover_stop(self, *, check_movement: bool = True) -> None:
+        if not self._cover_stop_owed or self._cover_stop_inflight:
+            return
+        if time.monotonic() - self._cover_stop_owed_at >= _COVER_WATCHDOG_SECONDS:
+            self._clear_owed_stop()
+            return
+        state = self._available_state(self._target)
+        if state is None:
+            self._cover_stop_reconnect_pending = False
+            self._track_owed_cover_stop()
+            return
+        if check_movement and not self._is_connected():
+            self._track_owed_cover_stop()
+            return
+        if (
+            check_movement
+            and not self._cover_stop_owed_tilt
+            and (state.state != self._cover_stop_owed_moving_state)
+        ):
+            self._clear_owed_stop()
+            return
+
+        self._cover_stop_reconnect_pending = False
+        self._cover_stop_inflight = True
+        self._cover_stop_attempt += 1
+        attempt = self._cover_stop_attempt
+        context = Context()
+        self._cover_stop_context_id = context.id
+        tilt = self._cover_stop_owed_tilt
+        self._track_owed_cover_stop()
+        if not self._call_entity(
             "cover",
-            "stop_cover_tilt" if self._ramp_tilt else "stop_cover",
+            "stop_cover_tilt" if tilt else "stop_cover",
             self._target,
             result={
                 "kind": "entity_action",
-                "action": result_label(
-                    self._target, "stop_tilt" if self._ramp_tilt else "stop"
-                ),
+                "action": result_label(self._target, "stop_tilt" if tilt else "stop"),
                 "target": self._target,
             },
-        )
+            blocking=True,
+            context=context,
+            clear_owed_stop=False,
+            on_failure=lambda: self._cover_stop_failed(attempt),
+            on_success=lambda: self._cover_stop_succeeded(attempt),
+        ):
+            self._cover_stop_inflight = False
+            self._cover_stop_context_id = None
+            self._track_owed_cover_stop()
 
-        if self._cover_stop_owed:
-            # Any newer command for the cover, from Home Assistant, an
-            # automation or another binding, replaces the stop it still owed.
+    @callback
+    def _track_owed_cover_stop(self) -> None:
+        if self._owed_stop_unsub is None:
+            # Any newer command for the cover replaces the stop it still owed.
             self._owed_stop_unsub = self.hass.bus.async_listen(
                 EVENT_CALL_SERVICE, self._cover_commanded, event_filter=self._for_cover
             )
+        if self._owed_stop_expiry_unsub is None:
+            remaining = max(
+                0.0,
+                _COVER_WATCHDOG_SECONDS - (time.monotonic() - self._cover_stop_owed_at),
+            )
+            self._owed_stop_expiry_unsub = async_call_later(
+                self.hass, remaining, self._expire_owed_cover_stop
+            )
+
+    @callback
+    def _expire_owed_cover_stop(self, _now: Any) -> None:
+        self._owed_stop_expiry_unsub = None
+        if not self._cover_stop_owed:
+            return
+        if time.monotonic() - self._cover_stop_owed_at >= _COVER_WATCHDOG_SECONDS:
+            self._clear_owed_stop()
+        else:
+            self._track_owed_cover_stop()
+
+    @callback
+    def _cover_stop_failed(self, attempt: int) -> None:
+        if attempt != self._cover_stop_attempt or not self._cover_stop_owed:
+            return
+        self._cover_stop_inflight = False
+        self._cover_stop_context_id = None
+        self._track_owed_cover_stop()
+        if self._cover_stop_reconnect_pending and self._is_connected():
+            self._retry_owed_cover_stop()
+
+    @callback
+    def _cover_stop_succeeded(self, attempt: int) -> None:
+        if attempt == self._cover_stop_attempt:
+            self._clear_owed_stop()
 
     @callback
     def _for_cover(self, data: Mapping[str, Any]) -> bool:
@@ -1641,15 +1725,25 @@ class LightBinding:
         return self._target in selected.referenced | selected.indirectly_referenced
 
     @callback
-    def _cover_commanded(self, _event: Event) -> None:
+    def _cover_commanded(self, event: Event) -> None:
+        context = getattr(event, "context", None)
+        if context is not None and context.id == self._cover_stop_context_id:
+            return
         self._clear_owed_stop()
 
     @callback
     def _clear_owed_stop(self) -> None:
+        self._cover_stop_attempt += 1
         self._cover_stop_owed = False
+        self._cover_stop_inflight = False
+        self._cover_stop_reconnect_pending = False
+        self._cover_stop_context_id = None
         if self._owed_stop_unsub is not None:
             self._owed_stop_unsub()
             self._owed_stop_unsub = None
+        if self._owed_stop_expiry_unsub is not None:
+            self._owed_stop_expiry_unsub()
+            self._owed_stop_expiry_unsub = None
 
     def _accelerate(self, notches: int, direction: str | None = None) -> int:
         return self._accelerator.accelerate(notches, direction)
@@ -2616,6 +2710,11 @@ class LightBinding:
         *,
         data: dict[str, Any] | None = None,
         result: dict[str, Any],
+        blocking: bool = False,
+        context: Context | None = None,
+        clear_owed_stop: bool = True,
+        on_failure: Callable[[], None] | None = None,
+        on_success: Callable[[], None] | None = None,
     ) -> bool:
         if isinstance(entity_id, list):
             entity_id = [e for e in entity_id if self._available_state(e) is not None]
@@ -2640,7 +2739,7 @@ class LightBinding:
             self._invalidate_tracking("press_changed_target")
         self._signal_targets_commanded(dispatched_targets, domain, service)
         # A newer command to the target replaces a stop it still owed.
-        if self._target in dispatched_targets:
+        if clear_owed_stop and self._target in dispatched_targets:
             self._clear_owed_stop()
         action = self._active_action
         self._report_activity("pending", result=result, action=action)
@@ -2649,7 +2748,8 @@ class LightBinding:
             domain,
             service,
             {ATTR_ENTITY_ID: entity_id, **(data or {})},
-            blocking=False,
+            blocking=blocking,
+            context=context,
         )
         self.hass.async_create_task(
             self._async_dispatch_service(
@@ -2659,6 +2759,8 @@ class LightBinding:
                 result=result,
                 action=action,
                 seq=self._command_seq,
+                on_failure=on_failure,
+                on_success=on_success,
             )
         )
         return True
@@ -2672,15 +2774,21 @@ class LightBinding:
         result: dict[str, Any],
         action: WheelAction | None,
         seq: int | None = None,
+        on_failure: Callable[[], None] | None = None,
+        on_success: Callable[[], None] | None = None,
     ) -> None:
         """Report whether Home Assistant accepted this exact service action.
 
-        ``blocking=False`` preserves the tuned dispatch latency. ``accepted``
-        means Home Assistant validated and scheduled the service call; it is not
-        a claim that the target device physically changed.
+        Non-blocking calls preserve tuned dispatch latency. A safety stop waits
+        for the entity service result so failed Matter commands can be retried;
+        neither result proves the target physically stopped.
         """
         try:
             await service_call
+        except asyncio.CancelledError:
+            if on_failure is not None:
+                on_failure()
+            raise
         except Exception as err:
             _LOGGER.warning(
                 "BILRESA service dispatch failed: %s.%s (%s)",
@@ -2703,5 +2811,9 @@ class LightBinding:
                 reason=type(err).__name__,
                 action=action,
             )
+            if on_failure is not None:
+                on_failure()
             return
         self._report_activity("accepted", result=result, action=action)
+        if on_success is not None:
+            on_success()

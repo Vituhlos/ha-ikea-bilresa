@@ -9,6 +9,7 @@ from types import SimpleNamespace
 from typing import Any
 from unittest.mock import Mock
 
+from homeassistant.core import ServiceRegistry
 from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import entity_registry as er
 import pytest
@@ -584,6 +585,8 @@ def test_an_owed_stop_never_stops_a_newer_movement(
         )
 
     _cover_report(binding, returns)
+    if binding._cover_stop_inflight:
+        binding._cover_stop_succeeded(binding._cover_stop_attempt)
 
     assert _cover_calls(binding) == expected
     assert binding.hass.bus.listeners == []
@@ -615,7 +618,9 @@ async def test_a_cover_command_through_its_area_counts_as_newer(hass) -> None:
     ("excluded", "expected"),
     [({"cover.blind"}, False), ({"cover.other"}, True)],
 )
-def test_an_all_cover_command_honors_exclusions(monkeypatch, excluded, expected) -> None:
+def test_an_all_cover_command_honors_exclusions(
+    monkeypatch, excluded, expected
+) -> None:
     extract_excluded = Mock(return_value=excluded)
     monkeypatch.setattr(
         binding_module.target_helpers,
@@ -625,17 +630,20 @@ def test_an_all_cover_command_honors_exclusions(monkeypatch, excluded, expected)
     )
     binding = SimpleNamespace(hass=Mock(), _target="cover.blind")
 
-    assert LightBinding._for_cover(
-        binding,
-        {
-            "domain": "cover",
-            "service_data": {},
-            "target": {
-                "entity_id": "all",
-                "exclude": {"entity_id": "cover.blind"},
+    assert (
+        LightBinding._for_cover(
+            binding,
+            {
+                "domain": "cover",
+                "service_data": {},
+                "target": {
+                    "entity_id": "all",
+                    "exclude": {"entity_id": "cover.blind"},
+                },
             },
-        },
-    ) is expected
+        )
+        is expected
+    )
     extract_excluded.assert_called_once()
 
 
@@ -649,6 +657,195 @@ def test_an_owed_stop_ends_with_the_binding(monkeypatch) -> None:
     binding._clear_owed_stop()
 
     assert binding.hass.bus.listeners == []
+
+
+def _live_cover_binding(hass, connected, *, tilt: bool = False) -> LightBinding:
+    hass.states.async_set(
+        "cover.blind",
+        "opening",
+        {"current_position": 50, "supported_features": 15},
+    )
+    binding = LightBinding(
+        hass,
+        {
+            CONF_NODE_ID: 101,
+            CONF_ENDPOINT: 1,
+            CONF_TARGET: "cover.blind",
+            CONF_HOLD_ACTION: HOLD_RAMP,
+            CONF_HOLD_TARGET: "cover.blind",
+            CONF_RAMP_DIRECTION: RAMP_DIRECTION_UP,
+        },
+        is_connected=lambda: connected[0],
+    )
+    binding._ramp_tilt = tilt
+    binding._cover_moving_state = "opening"
+    return binding
+
+
+@pytest.mark.parametrize(
+    ("tilt", "service"),
+    [(False, "stop_cover"), (True, "stop_cover_tilt")],
+)
+async def test_a_failed_cover_stop_retries_on_reconnect_without_state_change(
+    hass, monkeypatch, tilt, service
+) -> None:
+    connected = [False]
+    calls = []
+
+    async def call_service(_registry, _domain, actual_service, _data=None, **kwargs):
+        assert kwargs["blocking"] is True
+        assert kwargs["context"] is not None
+        calls.append(actual_service)
+        if len(calls) == 1:
+            raise RuntimeError("Matter disconnected")
+
+    monkeypatch.setattr(ServiceRegistry, "async_call", call_service)
+    binding = _live_cover_binding(hass, connected, tilt=tilt)
+
+    binding._send_cover_stop()
+    await hass.async_block_till_done()
+
+    assert calls == [service]
+    assert binding._cover_stop_owed
+
+    connected[0] = True
+    binding._handle_connection_change()
+    await hass.async_block_till_done()
+
+    assert calls == [service, service]
+    assert not binding._cover_stop_owed
+
+
+async def test_reconnect_during_a_stop_retries_after_the_failure(
+    hass, monkeypatch
+) -> None:
+    connected = [False]
+    first_started = asyncio.Event()
+    fail_first = asyncio.Event()
+    calls = []
+
+    async def call_service(_registry, _domain, service, _data=None, **_kwargs):
+        calls.append(service)
+        if len(calls) == 1:
+            first_started.set()
+            await fail_first.wait()
+            raise RuntimeError("Matter disconnected")
+
+    monkeypatch.setattr(ServiceRegistry, "async_call", call_service)
+    binding = _live_cover_binding(hass, connected)
+    binding._send_cover_stop()
+    await first_started.wait()
+
+    connected[0] = True
+    binding._handle_connection_change()
+    assert calls == ["stop_cover"]
+
+    fail_first.set()
+    await hass.async_block_till_done()
+
+    assert calls == ["stop_cover", "stop_cover"]
+    assert not binding._cover_stop_owed
+
+
+async def test_a_stop_does_not_cancel_its_own_owed_stop(hass) -> None:
+    connected = [True]
+    binding = _live_cover_binding(hass, connected)
+    owed_when_called = []
+
+    async def stop_cover(_call) -> None:
+        owed_when_called.append(binding._cover_stop_owed)
+
+    hass.services.async_register("cover", "stop_cover", stop_cover)
+    binding._send_cover_stop()
+    await hass.async_block_till_done()
+
+    assert owed_when_called == [True]
+    assert not binding._cover_stop_owed
+
+
+async def test_an_owed_stop_is_retried_once_per_reconnect(hass, monkeypatch) -> None:
+    connected = [False]
+    calls = []
+
+    async def call_service(_registry, _domain, service, _data=None, **kwargs):
+        assert kwargs["blocking"] is True
+        calls.append(service)
+        if len(calls) < 3:
+            raise RuntimeError("Matter disconnected")
+
+    monkeypatch.setattr(ServiceRegistry, "async_call", call_service)
+    binding = _live_cover_binding(hass, connected)
+    binding._send_cover_stop()
+    await hass.async_block_till_done()
+
+    for state in (True, False, True):
+        connected[0] = state
+        binding._handle_connection_change()
+        await hass.async_block_till_done()
+
+    assert calls == ["stop_cover"] * 3
+    assert not binding._cover_stop_owed
+
+
+async def test_a_newer_cover_command_cancels_an_owed_stop(hass, monkeypatch) -> None:
+    connected = [False]
+    calls = []
+
+    async def call_service(_registry, _domain, service, _data=None, **_kwargs):
+        calls.append(service)
+        raise RuntimeError("Matter disconnected")
+
+    monkeypatch.setattr(ServiceRegistry, "async_call", call_service)
+    binding = _live_cover_binding(hass, connected)
+    binding._send_cover_stop()
+    await hass.async_block_till_done()
+    assert binding._cover_stop_owed
+
+    hass.bus.async_fire(
+        binding_module.EVENT_CALL_SERVICE,
+        {
+            "domain": "cover",
+            "service": "open_cover",
+            "service_data": {"entity_id": "cover.blind"},
+        },
+    )
+    await hass.async_block_till_done()
+
+    connected[0] = True
+    binding._handle_connection_change()
+    await hass.async_block_till_done()
+
+    assert calls == ["stop_cover"]
+    assert not binding._cover_stop_owed
+
+
+async def test_an_owed_stop_expires_and_cleans_up(hass, monkeypatch) -> None:
+    connected = [False]
+    calls = []
+
+    async def call_service(_registry, _domain, service, _data=None, **_kwargs):
+        calls.append(service)
+        raise RuntimeError("Matter disconnected")
+
+    monkeypatch.setattr(ServiceRegistry, "async_call", call_service)
+    binding = _live_cover_binding(hass, connected)
+    binding._send_cover_stop()
+    await hass.async_block_till_done()
+    assert binding._cover_stop_owed
+    assert binding._owed_stop_unsub is not None
+
+    binding._cover_stop_owed_at -= binding_module._COVER_WATCHDOG_SECONDS
+    binding._owed_stop_expiry_unsub()
+    binding._expire_owed_cover_stop(None)
+
+    assert not binding._cover_stop_owed
+    assert binding._owed_stop_unsub is None
+    assert binding._owed_stop_expiry_unsub is None
+
+    connected[0] = True
+    binding._handle_connection_change()
+    await hass.async_block_till_done()
+    assert calls == ["stop_cover"]
 
 
 @pytest.mark.parametrize("returns", ["open", "closed"])

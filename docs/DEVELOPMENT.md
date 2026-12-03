@@ -141,9 +141,12 @@ evidence that can reach it, recorded with its class (see
 3. **A physical BILRESA** only for what neither reaches: what the firmware
    models mark UNKNOWN or LIKELY (Matter transport, event numbers and timestamps,
    replay after a resubscribe, tick length, RF) and what the real Matter Server
-   with a device behind it does, where the integration does not fail safe
-   whatever happens there; and a decoder change without firmware evidence.
-   A gap the code makes fail-safe gets a recommended check, not a required one.
+   with a device behind it does where source and isolated-HA evidence cannot
+   establish safe delivery. For example, an awaited cover-stop service exposes a
+   reported Matter error, but a successful service result does not prove the
+   motor stopped; the targeted restart-during-hold check remains required until
+   that outcome is observed on the real server and device. A gap the code
+   demonstrably makes fail-safe gets a recommended check, not a required one.
 
 `docs/HARDWARE_TEST.md` lists, per release, the behaviours with their evidence
 and the physical checks that remain, each with the gap it closes. A missing

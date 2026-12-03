@@ -445,8 +445,13 @@ It is now closed in code and checked in HA, through both event sources:
 * A hold whose press did not arrive in the current connection, or that arrives
   more than ten seconds after its press, moves nothing; its release goes with it.
   The engine forgets every press when the connection drops.
-* A stop a cover still owes is sent only while the cover moves the way the hold
-  moved it, within two minutes, and any newer command for the cover cancels it.
+* A stop a cover still owes is kept for at most two minutes. The binding awaits
+  the Home Assistant service result and retries after a reconnect if Home
+  Assistant reports a failure. A position stop is retried only while the cover
+  still reports movement in the hold's direction; tilt state does not expose
+  slat movement. Any newer Home Assistant command targeting the cover cancels
+  the owed stop, including indirect selectors and `entity_id: all` exclusions.
+  A successful service result is not proof that the motor physically stopped.
 * HA 2026.12.0, both event sources: an old hold re-sent and a hold without its
   press, each after a reconnect, a reload and a restart, move nothing and fire
   no held trigger; a real hold and a press and hold arriving in one report move
@@ -462,21 +467,24 @@ Assistant more than ten seconds late, does nothing and the user holds again.
 ### Required before stable 0.7.0: one targeted physical check
 
 - [ ] **P1. Restart of the Matter Server during a hold.**
-  *Do:* with the release candidate installed, bind a lamp to a hold that ramps,
-  hold, restart the Matter Server app while holding, release after it is back,
-  wait one minute, then press once.
-  *Expect:* the ramp stops within about a second of the restart and does not
-  resume; nothing runs on its own afterwards; the single press acts once.
-  *Why it is required:* HA ran Home Assistant's real Matter client
-  against the lab's imitation of the server, not against matterjs-server 1.6.1
-  with a Thread device behind it. Whether that pair re-sends anything is read
-  from source, not observed. If the stop service fails during the outage after
-  Home Assistant accepted it, the binding does not retry it just because the
-  Matter connection returns; a cover could continue moving. This is a specific
-  gap in the current evidence, not a blanket hardware-testing requirement.
-  Keep this check open until it passes or stop retry behavior is fixed and
-  verified. A pre-release may be installed as a clearly labelled test
-  candidate, but it is not stable-release evidence.
+  *Do:* with the release candidate installed, bind a cover to a hold that moves
+  it. While it is moving, stop the Matter Server long enough for Home Assistant
+  to detect the disconnect; do not issue another cover command while it is
+  down. Restore the server and observe the cover through reconnection.
+  *Expect:* if Home Assistant reports that the first stop failed, the owed stop
+  is retried after reconnect, within its two-minute expiry, and the cover stops
+  without resuming. No stop is sent after a newer Home Assistant cover command.
+  *Why it is required:* source inspection shows Home Assistant awaits the Matter
+  cover service and the Matter client/server propagate reported command errors;
+  local tests inject that failure and verify reconnect retry. These are not
+  observations of matterjs-server 1.6.1 with a Thread cover. A successful
+  service result still cannot prove the motor stopped, and an ambiguous delivery
+  result could leave the integration unable to distinguish a missed stop from
+  an acknowledged command. This is one unresolved delivery/actuation gap, not
+  a blanket hardware-testing requirement. Keep this check open until the
+  behavior is observed with the real server and device. A pre-release may be
+  installed only as a clearly labelled test candidate, not as evidence of a
+  stable release.
 
 A check of quick presses after a restart of the remote (P2 in the earlier
 draft) is no longer asked for: an event repeats only when both its number and

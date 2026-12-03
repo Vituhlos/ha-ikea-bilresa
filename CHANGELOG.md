@@ -93,10 +93,14 @@ stable release.
   own Matter client.** The integration looked every five seconds, so a hold
   could keep a lamp ramping or a cover moving that long after the server went
   away, and the button entities stayed available meanwhile.
-- **A delayed stop never stops a newer movement.** A stop a cover could not
-  receive during a hold is sent when it returns only if it is still moving the
-  way the hold moved it, within two minutes, and nobody has commanded the cover
-  since.
+- **A stop reported as failed is retried after Matter reconnects.** The binding
+  awaits Home Assistant's stop-service result and retains the owed stop for at
+  most two minutes. A position stop is retried only while the cover still
+  reports movement in the hold's direction; tilt state does not expose slat
+  movement. Any newer Home Assistant command targeting the cover cancels it,
+  including indirect selectors and `entity_id: all` exclusions. A successful
+  service result does not prove physical actuation; the targeted Matter Server
+  restart check in `docs/HARDWARE_TEST.md` remains required before stable 0.7.0.
 - **Primary buttons stay readable in themes that give the accent and its text one
   colour:** the panel writes on them in black or white instead. A theme's own
   `bilresa-on-accent` still wins. (Issue #22.)

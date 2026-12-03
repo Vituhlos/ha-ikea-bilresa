@@ -263,6 +263,7 @@ class BilresaCoordinator:
                 dict(subentry.data),
                 trace=self.rotation_trace,
                 device_name=self._device_name_for(subentry.data.get(CONF_NODE_ID)),
+                is_connected=lambda: self.connected,
             )
             self._binding_unsubs.append(binding.async_attach())
             key = binding.binding_key
