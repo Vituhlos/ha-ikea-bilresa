@@ -24,11 +24,12 @@ fixes from an independent Opus review; "Upgrading from 0.6.1" in CHANGELOG.
 
 Pushed as draft PR #93 (2026-12-03); the manifest says `0.7.0-rc.8`, not
 tagged or released. Not done: replies to issue and PR authors
-(drafts in Outline, not posted); hardware tests of E2490 and E2489 (checklist
-section I of `docs/HARDWARE_TEST.md`); #4 gets an original icon in `brand/`
-while the name and domain stay. Known risk to check on hardware: a hold
-delivered again by the Matter Server after a Home Assistant restart could move
-a cover for up to two minutes (dedup memory is not kept across restarts).
+(drafts in Outline, not posted); two physical checks, P1 (Matter Server
+restart during a hold) and P2 (quick presses after the remote restarts), in
+section I of `docs/HARDWARE_TEST.md`, which lists every 0.7.0 behaviour with
+its evidence; #4 gets an original icon in `brand/` while the name and domain
+stay. The evidence gate that replaces blanket hardware validation is a
+proposal in its own commit for the owner to accept or drop.
 
 Verified (no hardware, no real Matter Server, all in isolated containers):
 
