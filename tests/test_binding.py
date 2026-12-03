@@ -543,13 +543,30 @@ def test_a_cover_without_stop_is_not_moved_by_a_hold(monkeypatch) -> None:
 def test_a_hold_only_starts_supported_cover_movement(
     monkeypatch, tilt, direction, features, expected
 ) -> None:
-    binding, _, _ = _cover_button(monkeypatch, direction, features=features)
     if tilt:
-        binding._ramp_tilt = True
-        binding.hass.states.get.return_value.attributes["current_tilt_position"] = 50
+        binding, _, _ = _binding(
+            monkeypatch,
+            **{
+                CONF_TARGET: "cover.blind",
+                CONF_MODE: MODE_COVER_TILT,
+                CONF_RAMP_DIRECTION: direction,
+            },
+        )
+        del binding._rotate_by
+        binding.hass.states.get.return_value = SimpleNamespace(
+            state="open",
+            attributes={
+                "current_tilt_position": 50,
+                "supported_features": features,
+            },
+        )
 
-    binding._handle_dispatched_action(_button_action(101, 1, ACTION_HOLD))
-    binding._handle_dispatched_action(_button_action(101, 1, ACTION_RELEASE))
+        binding._handle_action(_action(ACTION_HOLD))
+        binding._handle_action(_action(ACTION_RELEASE))
+    else:
+        binding, _, _ = _cover_button(monkeypatch, direction, features=features)
+        binding._handle_dispatched_action(_button_action(101, 1, ACTION_HOLD))
+        binding._handle_dispatched_action(_button_action(101, 1, ACTION_RELEASE))
 
     assert _cover_calls(binding) == expected
 
@@ -963,25 +980,34 @@ async def test_a_movement_report_during_a_failed_stop_requests_one_retry(
 
     monkeypatch.setattr(ServiceRegistry, "async_call", call_service)
     binding = _live_cover_binding(hass, connected)
-    binding._send_cover_stop()
-    await first_started.wait()
+    try:
+        binding._send_cover_stop()
+        await first_started.wait()
 
-    new_state = hass.states.get("cover.blind")
-    binding._handle_target_state_change(
-        SimpleNamespace(data={"entity_id": "cover.blind", "new_state": new_state})
-    )
-    assert binding._cover_stop_retry_pending
+        new_state = hass.states.get("cover.blind")
+        binding._handle_target_state_change(
+            SimpleNamespace(data={"entity_id": "cover.blind", "new_state": new_state})
+        )
+        assert binding._cover_stop_retry_pending
 
-    fail_first.set()
-    await hass.async_block_till_done()
+        fail_first.set()
+        await hass.async_block_till_done()
 
-    assert calls == ["stop_cover", "stop_cover"]
-    assert binding._cover_stop_owed
-    assert binding._cover_stop_retry_used
+        assert calls == ["stop_cover", "stop_cover"]
+        assert binding._cover_stop_owed
+        assert binding._cover_stop_retry_used
 
-    binding._handle_target_state_change(
-        SimpleNamespace(data={"entity_id": "cover.blind", "new_state": new_state})
-    )
+        binding._handle_target_state_change(
+            SimpleNamespace(data={"entity_id": "cover.blind", "new_state": new_state})
+        )
+        await hass.async_block_till_done()
+        assert calls == ["stop_cover", "stop_cover"]
+    finally:
+        binding._clear_owed_stop()
+
+    assert not binding._cover_stop_owed
+    assert binding._owed_stop_unsub is None
+    assert binding._owed_stop_expiry_unsub is None
     await hass.async_block_till_done()
     assert calls == ["stop_cover", "stop_cover"]
 

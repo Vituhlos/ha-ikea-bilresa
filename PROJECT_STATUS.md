@@ -9,8 +9,9 @@ The dated log up to the first handoff, and the entries `main` wrote on 2026-10-2
 
 Branch `release/0.7.0-work`, based on `agent/panel-0.6.1`. PR #93 remains open;
 no tag or release exists. The manifest is `0.7.0-rc.8`; existing stored
-bindings are unchanged. The focused code/test commit is
-`88d8fe31e951253e4096862d396c972d12859043`; this handoff update follows it.
+bindings are unchanged. The prior focused cover-safety change is
+`88d8fe31e951253e4096862d396c972d12859043`; this CI follow-up corrects the
+test fixture and cleanup, plus the service-name type guard.
 
 The follow-up changes `binding.py` and `coordinator.py`; adds focused tests in
 `tests/test_binding.py`, `tests/test_repeated_events.py`,
@@ -34,23 +35,27 @@ are covered in panel/runtime tests.
 
 ## Verified
 
-- `ruff check` and `ruff format --check` pass on all five modified Python files.
-- `node --test tests/panel_frontend.test.mjs`: 109 passed.
-- `python -m compileall -q custom_components/ikea_bilresa tests/test_binding.py
-  tests/test_repeated_events.py tests/test_panel_api.py` and `git diff --check`
-  pass.
-- Manifest `0.7.0-rc.8`, changelog section/link, and both README latest-stable
-  references are consistent; the 0.6.1 upgrade and rollback warnings remain.
-- `python tools/check.py --fast`: JSON, compile, syntax, diff, lint, mypy and
-  Node pass. The format gate reports only the two pre-existing Agent Lab
-  Markdown examples in `tests/lab/agentlab/README.md` and `ARM.md`.
-- `python tools/check.py --full`: same static/Node results; pytest cannot start
-  because this environment has no `pytest` module.
-- Python is 3.12.3; Home Assistant and pytest are absent, and no Python 3.13+
-  interpreter is available. The pinned HA test dependency requires Python
-  >=3.13.2. Therefore Python regression tests, isolated HA and Agent Lab were
-  not run on this follow-up. No firmware-emulation or hardware result is
-  claimed.
+- Before this follow-up, CI run
+  [47107275542](https://github.com/Vituhlos/ha-ikea-bilresa/actions/runs/47107275542)
+  failed on head `56841668ef3937e741516d60c386a0ffdf79d47c`: the three Python
+  matrix jobs each reported the same two false-negative tilt-fixture cases and
+  one test teardown timer; mypy reported the optional service-name key at
+  `binding.py:1749`. The other functional/static jobs succeeded and the
+  scheduled pre-release job was skipped.
+- After the focused corrections, `python -m compileall -q
+  custom_components/ikea_bilresa/binding.py tests/test_binding.py` and
+  `git diff --check` pass. `node --test tests/panel_frontend.test.mjs
+  tests/iconset_frontend.test.mjs`: 113 passed.
+- `python tools/check.py --fast`: JSON, compile, syntax, diff and Node gates
+  pass; Ruff cannot run because it is not installed. The checker reports the
+  mypy gate without errors, but `mypy` is absent locally, so this is not a
+  type-check result.
+- Python is 3.12.3; Home Assistant, pytest, mypy and Ruff are absent, and no
+  Python 3.13+ interpreter is available. Therefore the Python regression tests,
+  mypy, Ruff and Agent Lab were not run locally. Use the compatible Python 3.14
+  CI matrix for post-fix verification; do not treat the pre-fix run as passing.
+- No firmware-emulation or physical test was run for this CI-only follow-up;
+  no hardware result is claimed.
 - No live Home Assistant browser/action-editor test or physical test was run.
   The existing frontend tests exercise the native editor/fallback paths and
   cache-busted panel URL; this is code/test evidence, not live UI evidence.
@@ -67,29 +72,19 @@ are covered in panel/runtime tests.
 - The maintainer has not explicitly accepted the evidence-based Gate D proposal.
   Do not claim approval. Lack of local cover hardware does not itself block a
   clearly labelled rc.8 test-candidate pre-release after CI and review gates.
-- The latest functional CI run
-  [47106412044](https://github.com/Vituhlos/ha-ikea-bilresa/actions/runs/47106412044)
-  is `action_required` with zero jobs on code/test commit `88d8fe3`; PR checks
-  are pending. Documentation-only handoff commits `3721e7c`, `d8759a5` and
-  `bcb5650` also have CI runs
-  [47106745845](https://github.com/Vituhlos/ha-ikea-bilresa/actions/runs/47106745845)
-  and [47106933521](https://github.com/Vituhlos/ha-ikea-bilresa/actions/runs/47106933521)
-  and [47107070326](https://github.com/Vituhlos/ha-ikea-bilresa/actions/runs/47107070326);
-  each is `action_required` with zero jobs. CI run `47098775116` passed on the
-  preceding `1bf7c09` head only. Check Actions for a run on the final
-  documentation-only head and request maintainer approval for the latest
-  applicable run; do not report an `action_required` run as passed. Fresh
-  Codex and CodeRabbit results on the final head remain outstanding; the latest
-  review is on `1bf7c09`.
+- Post-fix Python CI, Ruff, mypy, and fresh reviews must run on the new code/test
+  commit. No compatible local interpreter or Python test dependencies are
+  available. The earlier success on `1bf7c09` and failures on `5684166` do not
+  validate this correction.
 - The PR description still says the physical check is only recommended and
   none blocks stable, contrary to section I and the changelog. Available PR
   tools cannot edit its description; maintainer correction remains needed.
 - Issue #37 reply and the volunteer request are drafts only. Do not post them;
   no contributor has been contacted.
-- **Next action:** obtain fresh Codex/CodeRabbit results on the final head and
-  ask the maintainer to approve CI run `47106412044` or its replacement. Record
-  the final SHA and results. The maintainer decides Gate D acceptance, corrects
-  the PR description and handles release actions.
+- **Next action:** verify the new head’s Actions run and fresh Codex/CodeRabbit
+  reviews; if Actions requires approval, ask the maintainer to approve that run.
+  Record their results before deciding readiness. The maintainer decides Gate D
+  acceptance, corrects the PR description and handles release actions.
 
 ## Maximum volume for wheel bindings — 2026-11-13
 

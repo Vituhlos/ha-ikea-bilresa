@@ -1746,7 +1746,10 @@ class LightBinding:
     def _for_cover(self, data: Mapping[str, Any]) -> bool:
         if data.get("domain") != "cover":
             return False
-        required_features = _COVER_SERVICE_REQUIRED_FEATURES.get(data.get("service"))
+        service = data.get("service")
+        if not isinstance(service, str):
+            return False
+        required_features = _COVER_SERVICE_REQUIRED_FEATURES.get(service)
         if required_features is None:
             return False
         service_data = data.get("service_data") or {}
