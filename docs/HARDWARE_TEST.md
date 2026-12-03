@@ -453,6 +453,11 @@ gesture so the capture can be matched.
   after the time noted in the bindings guide); native repeats end after 30 s.
 - [ ] *Do:* restart Home Assistant while nothing is held.
   *Expect:* no button automation fires during the start.
+- [ ] *Do:* hold a button that moves a blind, restart Home Assistant (not the
+  Matter Server) during the hold, release after the start.
+  *Expect:* after the start the blind does not start moving on its own (known
+  risk from the review: a hold the Matter Server delivers again after a restart
+  would move it for up to two minutes).
 
 **I6. Covers (#37)**
 - [ ] *Do:* E2489 button 1 *Ramp or move while held* up, button 2 down, on a

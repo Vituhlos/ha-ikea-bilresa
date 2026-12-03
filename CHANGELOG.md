@@ -21,7 +21,8 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 - **Going back to 0.6.1 is not safe** once a binding uses something 0.6.1 does
   not know (several lights, *Run actions*, a cover or helper action, the new
   hold settings): 0.6.1 may fail to set up, or turn such a press into a toggle.
-  Take a backup before updating and restore it rather than downgrading.
+  Take a backup before updating and restore it rather than downgrading; a
+  downgrade also leaves the new *press* entities behind, unavailable.
 
 ### Added
 - **An icon of its own.** An original drawing of the remote, shown on the
