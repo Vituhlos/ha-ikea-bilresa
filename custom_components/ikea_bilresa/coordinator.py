@@ -12,6 +12,7 @@ from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.dispatcher import async_dispatcher_send
@@ -135,11 +136,16 @@ class BilresaCoordinator:
     async def async_start(self) -> None:
         self._stopping = False
         self._seen_store = Store(self.hass, 1, f"{DOMAIN}.seen_events")
-        stored = await self._seen_store.async_load() or {}
-        for node, identities in stored.items():
-            self._seen_events[int(node) if node.isdigit() else node] = deque(
-                (tuple(identity) for identity in identities), maxlen=512
-            )
+        try:
+            stored = await self._seen_store.async_load() or {}
+            for node, identities in stored.items():
+                self._seen_events[int(node) if node.isdigit() else node] = deque(
+                    (tuple(identity) for identity in identities), maxlen=512
+                )
+        except (AttributeError, TypeError, ValueError) as err:
+            # A safety aid only: a damaged file must not stop the integration.
+            _LOGGER.warning("Ignoring the stored Matter event history: %s", err)
+            self._seen_events.clear()
         try:
             await self._client.start()
         except CoreMatterUnavailable as err:
@@ -157,13 +163,17 @@ class BilresaCoordinator:
 
     async def async_stop(self) -> None:
         self._stopping = True
-        if self._seen_store is not None:
-            await self._seen_store.async_save(self._seen_data())
         self._detach_bindings()
         if self._disconnect_timer is not None:
             self._disconnect_timer()
             self._disconnect_timer = None
         await self._client.stop()
+        if self._seen_store is not None:
+            try:
+                # Replaces a pending delayed save.
+                await self._seen_store.async_save(self._seen_data())
+            except (HomeAssistantError, OSError) as err:
+                _LOGGER.warning("Could not store the Matter event history: %s", err)
 
     @callback
     def _core_matter_unavailable(self, reason: str) -> None:

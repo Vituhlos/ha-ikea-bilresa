@@ -72,3 +72,21 @@ async def test_an_event_seen_before_a_reload_is_still_a_repeat(hass) -> None:
     assert second._handle_node_event.call_count == 1
     assert second._ignored_counts["repeated_event"] == 1
     await second.async_stop()
+
+
+async def test_a_damaged_history_file_does_not_stop_the_integration(
+    hass, hass_storage
+) -> None:
+    hass_storage["ikea_bilresa.seen_events"] = {
+        "version": 1,
+        "key": "ikea_bilresa.seen_events",
+        "data": {"7": [5]},
+    }
+    coordinator = BilresaCoordinator(hass, "ws://matter/ws")
+    coordinator._client = Mock(start=AsyncMock(), stop=AsyncMock())
+
+    await coordinator.async_start()
+
+    coordinator._client.start.assert_awaited_once()
+    assert coordinator._seen_events == {}
+    await coordinator.async_stop()

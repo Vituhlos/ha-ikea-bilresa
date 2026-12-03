@@ -33,6 +33,7 @@ from homeassistant.const import (
     ATTR_FLOOR_ID,
     ATTR_LABEL_ID,
     ATTR_SUPPORTED_FEATURES,
+    ENTITY_MATCH_ALL,
     EVENT_CALL_SERVICE,
 )
 from homeassistant.core import Context, Event, HomeAssistant, State, callback
@@ -1619,8 +1620,15 @@ class LightBinding:
     def _for_cover(self, data: Mapping[str, Any]) -> bool:
         if data.get("domain") != "cover":
             return False
-        target = (data.get("service_data") or {}).get(ATTR_ENTITY_ID)
-        return self._target in ([target] if isinstance(target, str) else target or ())
+        service_data = data.get("service_data") or {}
+        if service_data.get(ATTR_ENTITY_ID) == ENTITY_MATCH_ALL:
+            return True
+        # The event carries the target as chosen: an area, a device, a floor
+        # or a label reaches the cover only through the registries.
+        selected = async_extract_referenced_entity_ids(
+            self.hass, TargetSelection(service_data)
+        )
+        return self._target in selected.referenced | selected.indirectly_referenced
 
     @callback
     def _cover_commanded(self, _event: Event) -> None:

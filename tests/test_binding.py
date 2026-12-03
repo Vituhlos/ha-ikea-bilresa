@@ -9,8 +9,11 @@ from types import SimpleNamespace
 from typing import Any
 from unittest.mock import Mock
 
+from homeassistant.helpers import area_registry as ar
+from homeassistant.helpers import entity_registry as er
 import pytest
 
+from custom_components.ikea_bilresa import binding as binding_module
 from custom_components.ikea_bilresa.binding import (
     _ACTIVE_SCROLL_TIMEOUT,
     _SCROLL_AUTHORITY_GRACE,
@@ -549,12 +552,23 @@ def test_a_stop_owed_to_an_unreachable_cover_is_sent_when_it_returns(
         # back closing: someone sent it the other way
         ("closing", None, ["open_cover"]),
         # opening again, but because Home Assistant was told to open it
-        ("opening", "open_cover", ["open_cover"]),
+        ("opening", {"entity_id": ["cover.blind"]}, ["open_cover"]),
+        ("opening", {"entity_id": "all"}, ["open_cover"]),
+        # a command for another cover leaves the stop owed
+        ("opening", {"entity_id": "cover.other"}, ["open_cover", "stop_cover"]),
     ],
 )
 def test_an_owed_stop_never_stops_a_newer_movement(
     monkeypatch, returns, other_command, expected
 ) -> None:
+    # Named entities only; areas and the registries are the real-hass test below.
+    monkeypatch.setattr(
+        binding_module,
+        "async_extract_referenced_entity_ids",
+        lambda _hass, selection: SimpleNamespace(
+            referenced=set(selection.entity_ids), indirectly_referenced=set()
+        ),
+    )
     binding, _, _ = _cover_button(monkeypatch, RAMP_DIRECTION_UP)
     binding._handle_dispatched_action(_button_action(101, 1, ACTION_HOLD))
     _cover_report(binding, "unavailable")
@@ -564,8 +578,8 @@ def test_an_owed_stop_never_stops_a_newer_movement(
             "call_service",
             {
                 "domain": "cover",
-                "service": other_command,
-                "service_data": {"entity_id": ["cover.blind"]},
+                "service": "open_cover",
+                "service_data": other_command,
             },
         )
 
@@ -573,6 +587,28 @@ def test_an_owed_stop_never_stops_a_newer_movement(
 
     assert _cover_calls(binding) == expected
     assert binding.hass.bus.listeners == []
+
+
+async def test_a_cover_command_through_its_area_counts_as_newer(hass) -> None:
+    area = ar.async_get(hass).async_create("Living room")
+    er.async_get(hass).async_get_or_create(
+        "cover", "demo", "blind", suggested_object_id="blind"
+    )
+    er.async_get(hass).async_update_entity("cover.blind", area_id=area.id)
+    binding = SimpleNamespace(hass=hass, _target="cover.blind")
+
+    def newer(service_data: dict) -> bool:
+        return LightBinding._for_cover(
+            binding, {"domain": "cover", "service_data": service_data}
+        )
+
+    assert newer({"entity_id": "cover.blind"})
+    assert newer({"area_id": area.id})
+    assert newer({"area_id": [area.id]})
+    assert not newer({"area_id": "kitchen"})
+    assert not LightBinding._for_cover(
+        binding, {"domain": "light", "service_data": {"area_id": area.id}}
+    )
 
 
 def test_an_owed_stop_ends_with_the_binding(monkeypatch) -> None:
