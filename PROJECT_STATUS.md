@@ -67,20 +67,21 @@ are covered in panel/runtime tests.
 - The maintainer has not explicitly accepted the evidence-based Gate D proposal.
   Do not claim approval. Lack of local cover hardware does not itself block a
   clearly labelled rc.8 test-candidate pre-release after CI and review gates.
-- Current-head CI run
+- The latest functional CI run
   [47106412044](https://github.com/Vituhlos/ha-ikea-bilresa/actions/runs/47106412044)
-  is `action_required` with zero jobs; PR checks are pending. CI run
-  `47098775116` passed on the preceding `1bf7c09` head only. Request maintainer
-  approval for the current run or its replacement after the handoff update; do
-  not report either as passed. Fresh Codex and CodeRabbit reviews have not yet
-  been requested for this follow-up.
+  is `action_required` with zero jobs on code/test commit `88d8fe3`; PR checks
+  are pending. No CI run exists for the later documentation-only handoff commit.
+  CI run `47098775116` passed on the preceding `1bf7c09` head only. Request
+  maintainer approval for run `47106412044` or a replacement; do not report
+  either as passed. Fresh Codex and CodeRabbit reviews on the final head remain
+  outstanding; the latest review is on `1bf7c09`.
 - The PR description still says the physical check is only recommended and
   none blocks stable, contrary to section I and the changelog. Available PR
   tools cannot edit its description; maintainer correction remains needed.
 - Issue #37 reply and the volunteer request are drafts only. Do not post them;
   no contributor has been contacted.
-- **Next action:** request fresh Codex/CodeRabbit reviews on the final head and
-  ask the maintainer to approve the current CI run or its replacement. Record
+- **Next action:** obtain fresh Codex/CodeRabbit results on the final head and
+  ask the maintainer to approve CI run `47106412044` or its replacement. Record
   the final SHA and results. The maintainer decides Gate D acceptance, corrects
   the PR description and handles release actions.
 
