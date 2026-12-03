@@ -110,7 +110,7 @@ def test_every_stored_finding_still_replays_the_same() -> None:
 
 
 def _fuzz_cli(capsys, *args: str) -> tuple[int, dict]:
-    code = cli.main(["fuzz", "--seeds", "18:2", *args])
+    code = cli.main(["fuzz", "--seeds", "112:2", *args])
     return code, json.loads(capsys.readouterr().out)
 
 
@@ -122,7 +122,7 @@ def test_a_run_equal_to_its_baseline_passes_unless_strict(
     code, out = _fuzz_cli(capsys)
     assert code == 1
     assert out["findings"]["no_stale_engine_state"]["status"] == "new"
-    assert out["baseline"]["file"] is None and list(out["baseline"]["new"]) == ["18"]
+    assert out["baseline"]["file"] is None and list(out["baseline"]["new"]) == ["112"]
     assert _fuzz_cli(capsys, "--update-baseline")[0] == 0
     code, out = _fuzz_cli(capsys)
     assert code == 0 and out["findings"]["no_stale_engine_state"]["status"] == "known"
@@ -134,9 +134,9 @@ def test_a_new_defect_behind_a_known_violated_set_is_reported(
 ) -> None:
     """The masking case: matching findings by violated set alone called this known.
 
-    Seed 18 already violates no_stale_engine_state (a corpus finding). An injected,
+    Seed 112 already violates no_stale_engine_state (a corpus finding). An injected,
     different defect (counts never cleared at a completion) violates the same set on
-    seed 18 and on seed 19, which was clean.
+    seed 112 and on seed 113, which was clean.
     """
     monkeypatch.setattr(corpus, "BASELINES", tmp_path)
     assert _fuzz_cli(capsys, "--update-baseline")[0] == 0
@@ -153,8 +153,8 @@ def test_a_new_defect_behind_a_known_violated_set_is_reported(
     assert code == 1
     assert out["findings"]["no_stale_engine_state"]["status"] == "new"
     diff = out["baseline"]
-    assert list(diff["new"]) == ["19"] and list(diff["changed"]) == ["18"]
-    changed = diff["changed"]["18"]
+    assert list(diff["new"]) == ["113"] and list(diff["changed"]) == ["112"]
+    changed = diff["changed"]["112"]
     assert changed["was"]["violated"] == changed["now"]["violated"]
     assert changed["now"]["details"]["no_stale_engine_state"]["counts"]
 

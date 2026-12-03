@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 from datetime import timedelta
 import logging
+import time
 from types import SimpleNamespace
 from typing import Any
 from unittest.mock import Mock
@@ -13,6 +15,7 @@ from homeassistant.components.cover import CoverEntityFeature
 from homeassistant.core import ServiceRegistry
 from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import entity_registry as er
+from homeassistant.util import dt as dt_util
 import pytest
 
 from custom_components.ikea_bilresa import binding as binding_module
@@ -73,6 +76,7 @@ from custom_components.ikea_bilresa.const import (
 )
 from custom_components.ikea_bilresa.engine import GestureEngine, WheelAction
 from custom_components.ikea_bilresa.model import BilresaWheel, SwitchEndpoint
+from tests.ha_common import async_fire_time_changed
 
 
 def _monotonic_values(*values: float):
@@ -968,6 +972,34 @@ async def test_movement_retry_budget_survives_disconnect_and_unavailable_reconne
     assert binding._owed_stop_expiry_unsub is None
 
 
+async def _fire_timers(hass, *, settle: bool = True) -> None:
+    """Run every timer that falls due within a second, without waiting.
+
+    `settle=False` is for a paused service handler: waiting for HA's tasks
+    would wait for the handler.
+    """
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=1))
+    if settle:
+        await hass.async_block_till_done()
+    else:
+        await asyncio.sleep(0)
+
+
+async def _started(event: asyncio.Event) -> None:
+    """Wait for a paused service handler to start, but never forever."""
+    await asyncio.wait_for(event.wait(), 2)
+
+
+@contextlib.contextmanager
+def _releasing(*gates: asyncio.Event):
+    """Let the paused service handlers go however the test body ends."""
+    try:
+        yield
+    finally:
+        for gate in gates:
+            gate.set()
+
+
 async def test_a_pending_movement_retry_survives_stop_failure_while_disconnected(
     hass, monkeypatch
 ) -> None:
@@ -985,45 +1017,46 @@ async def test_a_pending_movement_retry_survives_stop_failure_while_disconnected
 
     monkeypatch.setattr(ServiceRegistry, "async_call", call_service)
     binding = _live_cover_binding(hass, connected)
-    binding._send_cover_stop()
-    await first_started.wait()
+    with _releasing(fail_first):
+        binding._send_cover_stop()
+        await _started(first_started)
 
-    connected[0] = False
-    moving = hass.states.get("cover.blind")
-    binding._handle_target_state_change(
-        SimpleNamespace(data={"entity_id": "cover.blind", "new_state": moving})
-    )
-    fail_first.set()
-    await hass.async_block_till_done()
+        connected[0] = False
+        moving = hass.states.get("cover.blind")
+        binding._handle_target_state_change(
+            SimpleNamespace(data={"entity_id": "cover.blind", "new_state": moving})
+        )
+        fail_first.set()
+        await hass.async_block_till_done()
 
-    assert calls == ["stop_cover"]
-    assert binding._cover_stop_owed
-    assert binding._cover_stop_retry_pending
-    assert not binding._cover_stop_retry_used
+        assert calls == ["stop_cover"]
+        assert binding._cover_stop_owed
+        assert binding._cover_stop_retry_pending
+        assert not binding._cover_stop_retry_used
 
-    hass.states.async_set("cover.blind", "unavailable")
-    connected[0] = True
-    binding._handle_connection_change()
-    await hass.async_block_till_done()
-    assert calls == ["stop_cover"]
-    assert binding._cover_stop_retry_pending
-    assert not binding._cover_stop_retry_used
+        hass.states.async_set("cover.blind", "unavailable")
+        connected[0] = True
+        binding._handle_connection_change()
+        await hass.async_block_till_done()
+        assert calls == ["stop_cover"]
+        assert binding._cover_stop_retry_pending
+        assert not binding._cover_stop_retry_used
 
-    hass.states.async_set(
-        "cover.blind",
-        "opening",
-        {"current_position": 50, "supported_features": 15},
-    )
-    moving = hass.states.get("cover.blind")
-    binding._handle_target_state_change(
-        SimpleNamespace(data={"entity_id": "cover.blind", "new_state": moving})
-    )
-    await hass.async_block_till_done()
+        hass.states.async_set(
+            "cover.blind",
+            "opening",
+            {"current_position": 50, "supported_features": 15},
+        )
+        moving = hass.states.get("cover.blind")
+        binding._handle_target_state_change(
+            SimpleNamespace(data={"entity_id": "cover.blind", "new_state": moving})
+        )
+        await hass.async_block_till_done()
 
-    assert calls == ["stop_cover", "stop_cover"]
-    assert not binding._cover_stop_owed
-    assert binding._owed_stop_unsub is None
-    assert binding._owed_stop_expiry_unsub is None
+        assert calls == ["stop_cover", "stop_cover"]
+        assert not binding._cover_stop_owed
+        assert binding._owed_stop_unsub is None
+        assert binding._owed_stop_expiry_unsub is None
 
 
 async def test_a_retry_budget_survives_a_stop_not_accepted_for_dispatch(
@@ -1261,18 +1294,19 @@ async def test_reconnect_during_a_stop_retries_after_the_failure(
 
     monkeypatch.setattr(ServiceRegistry, "async_call", call_service)
     binding = _live_cover_binding(hass, connected)
-    binding._send_cover_stop()
-    await first_started.wait()
+    with _releasing(fail_first):
+        binding._send_cover_stop()
+        await _started(first_started)
 
-    connected[0] = True
-    binding._handle_connection_change()
-    assert calls == ["stop_cover"]
+        connected[0] = True
+        binding._handle_connection_change()
+        assert calls == ["stop_cover"]
 
-    fail_first.set()
-    await hass.async_block_till_done()
+        fail_first.set()
+        await hass.async_block_till_done()
 
-    assert calls == ["stop_cover", "stop_cover"]
-    assert not binding._cover_stop_owed
+        assert calls == ["stop_cover", "stop_cover"]
+        assert not binding._cover_stop_owed
 
 
 async def test_a_movement_report_during_a_failed_stop_requests_one_retry(
@@ -1294,7 +1328,7 @@ async def test_a_movement_report_during_a_failed_stop_requests_one_retry(
     binding = _live_cover_binding(hass, connected)
     try:
         binding._send_cover_stop()
-        await first_started.wait()
+        await _started(first_started)
 
         new_state = hass.states.get("cover.blind")
         binding._handle_target_state_change(
@@ -2414,20 +2448,21 @@ async def test_rotation_waits_for_switch_off_completion(hass) -> None:
         },
     )
 
-    binding._min_command_interval = 0.0  # every batch dispatches at once
-    assert binding._rotate_by(1, True)
-    await switch_started.wait()
-    assert calls == ["switch-start"]
+    with _releasing(finish_switch):
+        binding._min_command_interval = 0.0  # every batch dispatches at once
+        assert binding._rotate_by(1, True)
+        await _started(switch_started)
+        assert calls == ["switch-start"]
 
-    assert binding._rotate_by(1, True)
-    assert calls == ["switch-start"]
-    finish_switch.set()
-    await hass.async_block_till_done()
-    assert calls == ["switch-start", "switch-done", "value", "value"]
+        assert binding._rotate_by(1, True)
+        assert calls == ["switch-start"]
+        finish_switch.set()
+        await hass.async_block_till_done()
+        assert calls == ["switch-start", "switch-done", "value", "value"]
 
-    assert binding._rotate_by(1, True)
-    await hass.async_block_till_done()
-    assert calls == ["switch-start", "switch-done", "value", "value", "value"]
+        assert binding._rotate_by(1, True)
+        await hass.async_block_till_done()
+        assert calls == ["switch-start", "switch-done", "value", "value", "value"]
 
 
 async def test_switch_failure_skips_queued_rotation(hass) -> None:
@@ -2491,15 +2526,16 @@ async def test_release_cancels_a_ramp_waiting_for_switch_off(hass) -> None:
         },
     )
 
-    binding._handle_action(_action(ACTION_HOLD))
-    await switch_started.wait()
-    binding._handle_action(_action(ACTION_RELEASE))
-    finish_switch.set()
-    await hass.async_block_till_done()
+    with _releasing(finish_switch):
+        binding._handle_action(_action(ACTION_HOLD))
+        await _started(switch_started)
+        binding._handle_action(_action(ACTION_RELEASE))
+        finish_switch.set()
+        await hass.async_block_till_done()
 
-    assert calls == ["switch"]
-    assert not binding._ramp_active
-    assert binding._switch_pending_rotations == []
+        assert calls == ["switch"]
+        assert not binding._ramp_active
+        assert binding._switch_pending_rotations == []
 
 
 async def _suspended_switch_binding(hass):
@@ -2531,16 +2567,16 @@ async def _suspended_switch_binding(hass):
     )
     binding._min_command_interval = 0.0
     assert binding._rotate_by(1, True)
-    await started.wait()
+    await _started(started)
     return binding, finish, calls
 
 
 async def test_a_press_discards_rotations_waiting_for_the_switch(hass) -> None:
     binding, finish, calls = await _suspended_switch_binding(hass)
 
-    binding._invalidate_tracking("press_changed_target")
-    assert binding._switch_pending_rotations == []
-    finish.set()
+    with _releasing(finish):
+        binding._invalidate_tracking("press_changed_target")
+        assert binding._switch_pending_rotations == []
     await hass.async_block_till_done()
 
     assert calls == ["switch"]
@@ -2548,10 +2584,11 @@ async def test_a_press_discards_rotations_waiting_for_the_switch(hass) -> None:
 
 
 async def test_unload_cancels_the_task_waiting_for_the_switch(hass) -> None:
-    binding, _finish, calls = await _suspended_switch_binding(hass)
+    binding, finish, calls = await _suspended_switch_binding(hass)
 
-    binding._stop_sequences()
-    await asyncio.wait_for(hass.async_block_till_done(), 2)
+    with _releasing(finish):
+        binding._stop_sequences()
+        await asyncio.wait_for(hass.async_block_till_done(), 2)
 
     assert calls == ["switch"]
     assert binding._switch_off_task is None
@@ -2589,35 +2626,40 @@ async def test_a_rate_limited_value_waits_for_the_switch_off_to_finish(hass) -> 
     binding._min_command_interval = 0.2
     binding._step = 4  # 4 % of 255 is 10.2 per notch, from the brightness 128
 
-    assert binding._rotate_by(1, True)  # sent at once
-    assert binding._rotate_by(1, True)  # waits for the interval
-    assert binding._pending_command is not None
-    await hass.async_block_till_done()
-    sent_before = [call for call in calls if call[0] == "value"]
-    assert len(sent_before) == 1
+    with _releasing(finish_switch):
+        assert binding._rotate_by(1, True)  # sent at once
+        assert binding._rotate_by(1, True)  # waits for the interval
+        assert binding._pending_command is not None
+        await hass.async_block_till_done()
+        sent_before = [call for call in calls if call[0] == "value"]
+        assert len(sent_before) == 1
 
-    hass.states.async_set("switch.adaptive", "on")
-    assert binding._rotate_by(1, True)
-    await switch_started.wait()
-    # The timer of the queued value runs out while the switch is still turning off.
-    await asyncio.sleep(0.3)
-    assert [call[0] for call in calls] == ["value", "switch-start"]
-    assert binding._pending_command is not None
+        hass.states.async_set("switch.adaptive", "on")
+        assert binding._rotate_by(1, True)
+        await _started(switch_started)
+        # The timer of the queued value runs out while the switch is still
+        # turning off: the value is kept and not sent early.
+        assert binding._pending_unsub is not None
+        await _fire_timers(hass, settle=False)
+        assert binding._pending_unsub is None
+        assert binding._pending_command is not None
+        assert [call[0] for call in calls] == ["value", "switch-start"]
 
-    finish_switch.set()
-    await hass.async_block_till_done()
-    await asyncio.sleep(0.3)
-    await hass.async_block_till_done()
+        # The interval is long over when the switch-off completes.
+        binding._last_command_at = time.monotonic() - 10
+        finish_switch.set()
+        await hass.async_block_till_done()
+        await _fire_timers(hass)
 
-    names = [call[0] for call in calls]
-    assert names[:3] == ["value", "switch-start", "switch-done"]
-    # 138 at once; the 148 that waited is replaced by the third turn's 159,
-    # which continues from the tracked 148.4 rather than from the state.
-    sent = [call[1] for call in calls if call[0] == "value"]
-    assert sent == [138, 159]
-    assert binding._pending_command is None
-    assert binding._pending_unsub is None
-    assert binding._switch_off_task is None
+        names = [call[0] for call in calls]
+        assert names[:3] == ["value", "switch-start", "switch-done"]
+        # 138 at once; the 148 that waited is replaced by the third turn's 159,
+        # which continues from the tracked 148.4 rather than from the state.
+        sent = [call[1] for call in calls if call[0] == "value"]
+        assert sent == [138, 159]
+        assert binding._pending_command is None
+        assert binding._pending_unsub is None
+        assert binding._switch_off_task is None
 
 
 async def test_a_queued_value_is_dropped_when_the_switch_off_fails(hass) -> None:
@@ -2648,8 +2690,7 @@ async def test_a_queued_value_is_dropped_when_the_switch_off_fails(hass) -> None
     hass.states.async_set("switch.adaptive", "on")
     binding._rotate_by(1, True)
     await hass.async_block_till_done()
-    await asyncio.sleep(0.3)
-    await hass.async_block_till_done()
+    await _fire_timers(hass)
 
     assert calls == ["value"]
     assert binding._pending_command is None
@@ -2731,8 +2772,7 @@ async def test_turns_waiting_for_the_switch_off_keep_their_own_mode(
 
     gate.set()
     await hass.async_block_till_done()
-    await asyncio.sleep(0.2)
-    await hass.async_block_till_done()
+    await _fire_timers(hass)
 
     keys = [next(iter(call)) for call in sent]
     # Two turns, in the mode they were made for; a hold that is still on then
@@ -2767,7 +2807,7 @@ async def test_a_dropped_value_is_not_the_base_of_the_next_step(hass) -> None:
     assert binding._tracked is None
 
     fail = False
-    await asyncio.sleep(0.25)
+    binding._last_command_at = time.monotonic() - 10  # the interval is over
     # The light reports what the 138 reached; the step starts from it.
     hass.states.async_set("light.test", "on", {**_AL_LIGHT, "brightness": 138})
     binding._rotate_by(1, True)
@@ -2788,8 +2828,7 @@ async def test_a_value_is_not_sent_once_the_switch_is_on_again(hass) -> None:
     assert sent == [{"brightness": 138}]
 
     hass.states.async_set("switch.adaptive", "on")  # inside the interval
-    await asyncio.sleep(0.3)
-    await hass.async_block_till_done()
+    await _fire_timers(hass)
 
     assert sent == [{"brightness": 138}]
     assert binding._pending_command is None
@@ -5992,3 +6031,216 @@ def test_delayed_above_ceiling_echo_keeps_downward_volume_steps(
         0.37,
         0.34,
     ]
+
+
+def _record_pending_actions(binding: LightBinding) -> list[str]:
+    """The id of the gesture every light command is reported against."""
+    reported: list[str] = []
+    report = binding._report_activity
+
+    def record(status, *, action=None, **kwargs) -> None:
+        if status == "pending" and action is not None:
+            reported.append(action.action_id)
+        report(status, action=action, **kwargs)
+
+    binding._report_activity = record  # type: ignore[method-assign]
+    return reported
+
+
+async def _instant_switch_off(_call) -> None:
+    pass
+
+
+@pytest.mark.parametrize(
+    ("first", "second", "key_first", "key_second"),
+    [
+        (MODE_BRIGHTNESS, MODE_COLOR_TEMP, "brightness", "color_temp_kelvin"),
+        (MODE_COLOR_TEMP, MODE_BRIGHTNESS, "color_temp_kelvin", "brightness"),
+    ],
+)
+@pytest.mark.parametrize("after_interval", [False, True])
+async def test_a_value_of_another_quantity_is_never_replaced(
+    hass, first, second, key_first, key_second, after_interval
+) -> None:
+    binding, sent = _al_binding(hass, _instant_switch_off, **{CONF_MODE: first})
+    binding._min_command_interval = 0.2
+    binding._rotate_by(1, True)  # sent at once
+    binding._rotate_by(1, True)  # waits for its timer
+    assert binding._pending_unsub is not None
+    if after_interval:
+        # The interval is over, the timer has not run yet.
+        binding._last_command_at = time.monotonic() - 10
+    binding._use_mode(second)
+    binding._rotate_by(1, True)
+    await hass.async_block_till_done()
+    await _fire_timers(hass)
+
+    keys = [next(iter(call)) for call in sent]
+    assert keys == [key_first, key_first, key_second]
+    assert binding._pending_command is None
+    assert binding._pending_unsub is None
+
+
+async def test_a_value_kept_through_a_timer_during_switch_off_is_sent_once(
+    hass,
+) -> None:
+    gate = asyncio.Event()
+
+    async def turn_off(_call) -> None:
+        await gate.wait()
+        hass.states.async_set("switch.adaptive", "off")
+
+    binding, sent = _al_binding(hass, turn_off, **{CONF_MODE: MODE_BRIGHTNESS})
+    binding._min_command_interval = 0.2
+    with _releasing(gate):
+        binding._rotate_by(1, True)
+        binding._rotate_by(1, True)  # brightness waits for its timer
+        hass.states.async_set("switch.adaptive", "on")
+        binding._use_mode(MODE_COLOR_TEMP)
+        binding._rotate_by(1, True)  # waits for the switch-off
+        await asyncio.sleep(0)
+        assert binding._switch_off_task is not None
+
+        await _fire_timers(hass, settle=False)  # timer runs out during switch-off
+        assert binding._pending_unsub is None
+        assert len(sent) == 1
+        binding._last_command_at = time.monotonic() - 10
+        gate.set()
+        await hass.async_block_till_done()
+        await _fire_timers(hass)
+
+    keys = [next(iter(call)) for call in sent]
+    assert keys == ["brightness", "brightness", "color_temp_kelvin"]
+    assert binding._pending_command is None
+    assert binding._pending_unsub is None
+
+
+async def test_a_queued_value_is_reported_against_its_own_gesture(hass) -> None:
+    binding, _sent = _al_binding(hass, _instant_switch_off, **{CONF_MODE: "brightness"})
+    binding._min_command_interval = 0.2
+    reported = _record_pending_actions(binding)
+    turn, hold = _action(ACTION_ROTATE), _action(ACTION_HOLD)
+
+    binding._active_action = turn
+    binding._rotate_by(1, True)  # sent at once
+    binding._rotate_by(1, True)  # queued by the turn
+    binding._active_action = hold  # a hold begins before the timer runs
+    await _fire_timers(hass)
+
+    assert reported == [turn.action_id, turn.action_id]
+    # The other quantity: the older value goes out as its own gesture's.
+    binding._active_action = turn
+    binding._last_command_at = time.monotonic() - 10
+    binding._rotate_by(1, True)
+    binding._rotate_by(1, True)
+    binding._active_action = hold
+    binding._use_mode(MODE_COLOR_TEMP)
+    binding._rotate_by(1, True)
+    await _fire_timers(hass)
+    assert reported[2:] == [turn.action_id, turn.action_id, hold.action_id]
+
+
+@pytest.mark.parametrize("queued_value", [False, True])
+async def test_a_switch_that_stays_on_after_turning_off_blocks_every_value(
+    hass, queued_value
+) -> None:
+    turned_off = []
+
+    async def turn_off(_call) -> None:
+        turned_off.append(1)  # the handler returns, the switch still says on
+
+    binding, sent = _al_binding(hass, turn_off)
+    binding._min_command_interval = 0.2
+    if queued_value:
+        binding._rotate_by(1, True)
+        binding._rotate_by(1, True)  # a value waiting for its timer
+    hass.states.async_set("switch.adaptive", "on")
+    binding._rotate_by(1, True)
+    await hass.async_block_till_done()
+    await _fire_timers(hass)
+
+    assert sent == ([{"brightness": 138}] if queued_value else [])
+    assert turned_off == [1]  # no retry
+    assert binding._pending_command is None
+    assert binding._pending_unsub is None
+    assert binding._switch_pending_rotations == []
+    assert binding._switch_off_task is None
+    assert binding._tracked is None
+
+
+_COVER_STOP = CoverEntityFeature.STOP
+_COVER_OPEN = CoverEntityFeature.OPEN
+_COVER_CLOSE = CoverEntityFeature.CLOSE
+
+
+@pytest.mark.parametrize("ramp_mode", [None, MODE_COVER, "cover_tilt"])
+@pytest.mark.parametrize("direction", ["up", "down", "alternate"])
+@pytest.mark.parametrize(
+    "features",
+    [
+        _COVER_STOP | _COVER_OPEN | _COVER_CLOSE,
+        _COVER_STOP | _COVER_OPEN,
+        _COVER_STOP | _COVER_CLOSE,
+        _COVER_OPEN | _COVER_CLOSE,
+        _COVER_STOP,
+    ],
+)
+async def test_the_panel_describes_what_a_button_cover_hold_really_does(
+    hass, features, direction, ramp_mode
+) -> None:
+    """The panel's hold row is compared with the services the runtime calls."""
+    from custom_components.ikea_bilresa.panel_models import (
+        _button_gesture_summaries,
+    )
+
+    hass.states.async_set("cover.blind", "open", {"supported_features": int(features)})
+    calls: list[str] = []
+
+    def recorder(service: str):
+        async def handler(_call) -> None:
+            calls.append(service)
+
+        return handler
+
+    for service in ("open_cover", "close_cover", "stop_cover", "stop_cover_tilt"):
+        hass.services.async_register("cover", service, recorder(service))
+    for service in ("open_cover_tilt", "close_cover_tilt"):
+        hass.services.async_register("cover", service, recorder(service))
+    data = {
+        CONF_NODE_ID: 101,
+        CONF_ENDPOINT: 1,
+        CONF_CHANNEL: None,
+        CONF_TARGET: None,
+        CONF_HOLD_ACTION: HOLD_RAMP,
+        CONF_HOLD_TARGET: "cover.blind",
+        CONF_RAMP_DIRECTION: direction,
+        **({CONF_RAMP_MODE: ramp_mode} if ramp_mode else {}),
+    }
+    binding = LightBinding(hass, data)
+    try:
+        # Two holds, so an alternating one gets to try both ways.
+        for _ in range(2):
+            binding._start_ramp()
+            await hass.async_block_till_done()
+            binding._stop_ramp(change_direction=True)
+            await hass.async_block_till_done()
+    finally:
+        binding._clear_owed_stop()
+        binding._stop_ramp(change_direction=False)
+        await hass.async_block_till_done()
+
+    rows = _button_gesture_summaries(hass, data, "en", multi_press_max=2)
+    label = next(r for r in rows if r.gesture == "hold").action_label
+    moves = {call for call in calls if call in ("open_cover", "close_cover")}
+    assert (
+        moves
+        == {
+            "No action": set(),
+            "Open while held": {"open_cover"},
+            "Close while held": {"close_cover"},
+            "Open or close while held": {"open_cover", "close_cover"},
+        }[label]
+    )
+    # Never a tilt, and a stop only after a movement.
+    assert not any("tilt" in call for call in calls)
+    assert ("stop_cover" in calls) is bool(moves)

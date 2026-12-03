@@ -1,9 +1,40 @@
 # Project status and agent handoff
 
-Last updated: **2026-12-03 by Copilot** (PR #93 second review round, see the first section); before that **2026-12-03 by Copilot** (PR #93 CodeRabbit full-review fixes, see the first section); before that **2026-12-03 by Copilot** (PR #93 retry and switch-order review follow-up; see the first section); before that **2026-12-03 by Copilot** (PR #93 release-readiness follow-up); before that **2026-12-03 by Claude Code** (stable 0.7.0 work branch); before that **2026-11-16 by Claude Code** (branch `agent/panel-0.6.1`: PR #11 merged; `0.7.0-rc.2` released and deployed; `0.7.0-rc.3` released and deployed; PR #19 merged: scene and script gesture targets; `0.7.0-rc.4` released and deployed; PR #25 and PR #20 merged on 2026-10-29: the theme variables and an action per gesture, BILRESA-21; `0.7.0-rc.5` released and deployed on 2026-10-29; AI-BOOT-00 (BILRESA-61): pull request #78 is open, see `## Done`).
+Last updated: **2026-12-03 by Copilot** (PR #93 final rc.8 stabilization, see the first section); before that **2026-12-03 by Copilot** (PR #93 second review round); before that **2026-12-03 by Copilot** (PR #93 CodeRabbit full-review fixes, see the first section); before that **2026-12-03 by Copilot** (PR #93 retry and switch-order review follow-up; see the first section); before that **2026-12-03 by Copilot** (PR #93 release-readiness follow-up); before that **2026-12-03 by Claude Code** (stable 0.7.0 work branch); before that **2026-11-16 by Claude Code** (branch `agent/panel-0.6.1`: PR #11 merged; `0.7.0-rc.2` released and deployed; `0.7.0-rc.3` released and deployed; PR #19 merged: scene and script gesture targets; `0.7.0-rc.4` released and deployed; PR #25 and PR #20 merged on 2026-10-29: the theme variables and an action per gesture, BILRESA-21; `0.7.0-rc.5` released and deployed on 2026-10-29; AI-BOOT-00 (BILRESA-61): pull request #78 is open, see `## Done`).
 The dated log up to the first handoff, and the entries `main` wrote on 2026-10-25
 (PR #16, Issue #9 / PRs #14 and #15, PR #13, the 0.6.1 language release), are in
 [docs/archive/PROJECT_STATUS_HISTORY_2026-10-25.md](docs/archive/PROJECT_STATUS_HISTORY_2026-10-25.md).
+
+## Stable 0.7.0 work branch — 2026-12-03, final rc.8 stabilization
+
+CodeRabbit reviews 6177049697 (incremental, 11 Minor) and 6177616289 (full,
+2 Major, 14 Minor, 1 Low) of `a140241`, merged by cause. Codex found nothing.
+Hardware validation: none; nothing here was observed on a physical BILRESA.
+Gate D stays an unaccepted proposal; the cover-stop check (P1, Run A) stays
+required. The maintainer owns no motorised blinds: recorded only, P1 stays open.
+
+| Cause | Fix | Test |
+|---|---|---|
+| AL: a queued value lost its gesture (`binding.py` pending command) | Pending command is `(…, mode, action)`; `_dispatch_call(action=)` reports it against the original gesture | `test_a_queued_value_is_reported_against_its_own_gesture` |
+| AL: keeping/merging a value of another quantity depended on the interval edge | `_send_pending` sends an older value of another mode before the new one, inside or after the interval; same quantity still coalesces | `test_a_value_of_another_quantity_is_never_replaced`, `test_a_value_kept_through_a_timer_during_switch_off_is_sent_once` |
+| AL: a completed `switch.turn_off` is not a switch that is off | After the blocking call the state is checked; still `on` → warn, stop ramp, drop pending, send nothing (no retry, no wait) | `test_a_switch_that_stays_on_after_turning_off_blocks_every_value` |
+| Engine: an unrelated completion on another endpoint cleared a live press; a finished cross-endpoint press authorised another hold | `_node_press_started` keeps `(endpoint, start)`; a fallback hold uses the press up (`_cross_holds`); completions only clear their own endpoint | `tests/test_engine.py` (each completion event separately, unrelated completion, cross hold uses up its press) |
+| Panel save: unsaved edits lost or stale fields kept | `_settingsDirty` per field; after a save only submitted-and-unchanged fields are cleared; after the refresh the draft is server state plus dirty fields | five tests in `tests/panel_frontend.test.mjs` with a revision-aware fake backend |
+| Panel cover hold differed from runtime (Tilt label, unsupported direction, lost missing-target health) | Effective mode from the target (a button hold on a cover is always cover); direction from STOP plus OPEN/CLOSE; "No action" rows keep the target | `tests/test_panel_models.py`, `test_the_panel_describes_what_a_button_cover_hold_really_does` (compares with the real services) |
+| `color(srgb … / a)` read as opaque | `luminance` reads the alpha after `/` or as 4th rgb component, also percentages; docs (EN/CS) say translucent colours are left alone | colour test in `tests/panel_frontend.test.mjs` |
+| Agent Lab test could pass without the effect oracle | Test isolates a really tilted binding and requires the position oracles to hold (position coverage, not tilt) | `test_a_tilt_binding_is_judged_as_a_cover_position_by_the_effect_oracles` |
+| Replay default 255 used as a volume | `initial_value` defaults to 255 only for brightness; volume uses the captured first report or needs 0..1 | `test_volume_replay_never_defaults_to_a_brightness` |
+| Coverage ledger said OUT OF SCOPE for runtime features | Six entries now `LAB-01b/c/d (deferred)`, unit-test references kept; `channel_external` stays out of scope | `tests/lab` ledger test |
+| Test robustness | Bounded start waits and `finally` release of paused handlers; controlled timers instead of 0.2–0.3 s sleeps; the timer is asserted armed, fired during the switch-off, value not sent early | `tests/test_binding.py` |
+| Docs | `HARDWARE_TEST.md`: Gate D proposal note, Run A PASS / FAIL / INCONCLUSIVE, exact commit SHA in the record, maintainer has no blinds; CHANGELOG same-axis cancellation | `tests/test_docs.py` |
+
+The engine fix resolved the seed-18 `no_stale_engine_state` fuzz finding; the
+fuzz tests now use seeds 112 (known finding) and 113 (clean).
+Not reproduced or not applicable: none rejected. Open: P1 Run A, hardware.
+Known caveats unchanged: `ruff format --check` flags only
+`tests/lab/agentlab/ARM.md` and `README.md`; the combined mypy/HA environment
+is noisy (mypy is clean in the CI-like environment).
+Next action: read the incremental Codex and CodeRabbit reviews of the final SHA.
 
 ## Stable 0.7.0 work branch — 2026-12-03, second review round (10 findings)
 

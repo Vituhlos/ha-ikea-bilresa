@@ -1168,6 +1168,175 @@ test("an edit made during the reload keeps the unsaved values outside the saved 
   }
 });
 
+// A backend that behaves like the real one: a save checks the revision, applies
+// the payload and bumps it; an overview returns what is stored now. Either can
+// be held back to edit during the request.
+function settingsBackend(panel, { holdSave = null, holdOverview = null } = {}) {
+  const server = {
+    revision: 1,
+    step: 2,
+    acceleration: 0,
+    channel_enabled: { 1: true, 2: true },
+    channel_external: {},
+  };
+  const saves = [];
+  const view = () => ({
+    key: "wheel-a",
+    channels: Object.entries(server.channel_enabled).map(([channel, enabled]) => ({
+      channel: Number(channel),
+      enabled,
+    })),
+    settings: {
+      revision: `r${server.revision}`,
+      step: server.step,
+      acceleration: server.acceleration,
+      channel_external: { ...server.channel_external },
+    },
+  });
+  panel._snapshot = { wheels: [view()] };
+  panel._hass = {
+    callWS: async (message) => {
+      if (message.type.endsWith("overview")) {
+        if (holdOverview) await holdOverview;
+        return { wheels: [view()] };
+      }
+      if (holdSave) await holdSave;
+      saves.push(message);
+      if (message.expected_revision !== `r${server.revision}`) {
+        return { ok: false, error: "conflict" };
+      }
+      server.revision += 1;
+      server.step = message.step;
+      server.acceleration = message.acceleration;
+      server.channel_enabled = { ...message.channel_enabled };
+      server.channel_external = { ...message.channel_external };
+      return { ok: true };
+    },
+  };
+  return { server, saves, wheel: () => panel._snapshot.wheels[0] };
+}
+
+const gate = () => {
+  let open;
+  const promise = new Promise((resolve) => { open = resolve; });
+  return { promise, open };
+};
+const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+test("a value edited while a save is on its way stays unsaved", async () => {
+  const panel = newPanel();
+  const hold = gate();
+  const backend = settingsBackend(panel, { holdSave: hold.promise });
+  const wheel = backend.wheel();
+  panel._updateSettingsDraft(wheel, { step: 5 });
+
+  const saving = panel._saveSettings(wheel, "dial");
+  await tick();
+  panel._updateSettingsDraft(wheel, { step: 9 });
+  hold.open();
+  await saving;
+
+  assert.equal(backend.server.step, 5);
+  assert.equal(panel._settingsStateFor(backend.wheel()).step, 9);
+  assert.deepEqual([...panel._settingsDirty], ["step"]);
+
+  // The next save carries the 9 on top of the revision the first one returned.
+  await panel._saveSettings(backend.wheel(), "dial");
+  assert.equal(backend.saves[1].step, 9);
+  assert.equal(backend.saves[1].expected_revision, "r2");
+  assert.equal(backend.server.step, 9);
+  assert.equal(panel._settingsDraft, null);
+});
+
+test("unsaved fields of other scopes and an edit during the refresh all stay", async () => {
+  const panel = newPanel();
+  const hold = gate();
+  const backend = settingsBackend(panel, { holdOverview: hold.promise });
+  panel._updateSettingsDraft(backend.wheel(), { step: 7 });
+  panel._updateSettingsDraft(backend.wheel(), { channel_enabled: { 1: false, 2: true } });
+
+  const saving = panel._saveSettings(backend.wheel(), "channels");
+  await tick();
+  panel._updateSettingsDraft(backend.wheel(), { acceleration: 25 });
+  hold.open();
+  await saving;
+
+  assert.deepEqual(backend.server.channel_enabled, { 1: false, 2: true });
+  assert.equal(backend.server.step, 2);
+  const state = panel._settingsStateFor(backend.wheel());
+  assert.equal(state.step, 7);
+  assert.equal(state.acceleration, 25);
+  assert.deepEqual([...panel._settingsDirty].sort(), ["acceleration", "step"]);
+  // Nothing else is carried along as if it were an edit.
+  assert.deepEqual(state.channel_enabled, { 1: false, 2: true });
+});
+
+test("a field the owner did not touch takes another client's change", async () => {
+  const panel = newPanel();
+  const hold = gate();
+  const backend = settingsBackend(panel, { holdOverview: hold.promise });
+  panel._updateSettingsDraft(backend.wheel(), { step: 5, acceleration: 20 });
+
+  const saving = panel._saveSettings(backend.wheel(), "dial");
+  await tick();
+  // Another client changes a channel after this save landed, before the reload.
+  backend.server.channel_enabled = { 1: true, 2: false };
+  backend.server.revision += 1;
+  hold.open();
+  await saving;
+
+  assert.equal(backend.server.step, 5);
+  assert.deepEqual(panel._settingsStateFor(backend.wheel()).channel_enabled, {
+    1: true,
+    2: false,
+  });
+  assert.equal(panel._settingsDraft, null);
+  assert.equal(panel._settingsDirty.size, 0);
+});
+
+test("channel and external switches changed during a save are kept", async () => {
+  const panel = newPanel();
+  const hold = gate();
+  const backend = settingsBackend(panel, { holdSave: hold.promise });
+  panel._updateSettingsDraft(backend.wheel(), { step: 5 });
+
+  const saving = panel._saveSettings(backend.wheel(), "dial");
+  await tick();
+  panel._updateSettingsDraft(backend.wheel(), { channel_enabled: { 1: true, 2: false } });
+  panel._updateSettingsDraft(backend.wheel(), { channel_external: { 2: true } });
+  hold.open();
+  await saving;
+
+  const state = panel._settingsStateFor(backend.wheel());
+  assert.deepEqual(state.channel_enabled, { 1: true, 2: false });
+  assert.deepEqual(state.channel_external, { 2: true });
+  assert.equal(state.step, 5);
+  assert.deepEqual([...panel._settingsDirty].sort(), ["channel_enabled", "channel_external"]);
+  // They were not sent by the save that was running, and go out with the next one.
+  assert.deepEqual(backend.saves[0].channel_enabled, { 1: true, 2: true });
+  await panel._saveSettings(backend.wheel(), "channels");
+  assert.deepEqual(backend.server.channel_enabled, { 1: true, 2: false });
+});
+
+test("a failed save keeps every unsaved change", async () => {
+  for (const failure of [
+    async () => ({ ok: false, error: "invalid" }),
+    async () => { throw new Error("offline"); },
+  ]) {
+    const panel = newPanel();
+    const backend = settingsBackend(panel);
+    panel._updateSettingsDraft(backend.wheel(), { step: 5, acceleration: 20 });
+    panel._hass.callWS = failure;
+
+    await panel._saveSettings(backend.wheel(), "dial");
+
+    const state = panel._settingsStateFor(backend.wheel());
+    assert.equal(state.step, 5);
+    assert.equal(state.acceleration, 20);
+    assert.deepEqual([...panel._settingsDirty].sort(), ["acceleration", "step"]);
+  }
+});
+
 test("a saved scope with no edit during the reload leaves no draft", async () => {
   const panel = newPanel();
   const wheel = settingsWheel();
@@ -1319,7 +1488,9 @@ test("an unbound channel marked as handled elsewhere asks for no binding", () =>
     panel._updateSettingsDraft(wheel, { channel_external: { 1: true } });
     other.checked = true;
     other.listeners.change();
-    assert.deepEqual(panel._settingsDraft.channel_external, { 2: true });
+    // It builds on the draft: a toggle made while another is still unsaved
+    // (or being saved) must not drop that one.
+    assert.deepEqual(panel._settingsDraft.channel_external, { 1: true, 2: true });
 
     panel._sectionHead = () => new Node("header");
     panel._statusDot = () => new Node("dot");
@@ -1376,6 +1547,14 @@ test("a label the theme leaves unreadable is rewritten in black or white", () =>
     // Home Assistant's own pair is readable and is left alone.
     assert.equal(chosen("rgb(68, 115, 158)", white), undefined);
     assert.equal(chosen("color(srgb 1 1 1)", white), "#000");
+    // color(srgb ...) is opaque or translucent by the same rule as rgb().
+    assert.equal(chosen("color(srgb 0 0 0)", "rgb(0, 0, 0)"), "#fff");
+    assert.equal(chosen("color(srgb 0 0 0 / 1)", "rgb(0, 0, 0)"), "#fff");
+    assert.equal(chosen("color(srgb 0 0 0 / 100%)", "rgb(0, 0, 0)"), "#fff");
+    assert.equal(chosen("color(srgb 0 0 0 / 0.1)", "rgb(0, 0, 0)"), undefined);
+    assert.equal(chosen("color(srgb 0 0 0 / 10%)", "rgb(0, 0, 0)"), undefined);
+    assert.equal(chosen("color(srgb 0 0 0 / 0)", "rgb(0, 0, 0)"), undefined);
+    assert.equal(chosen("rgb(0, 0, 0)", "color(srgb 0 0 0 / 0.5)"), undefined);
     // Readable for large text only (about 3.5:1) is not enough for a label.
     assert.equal(chosen("rgb(136, 136, 136)", white), "#000");
   } finally {

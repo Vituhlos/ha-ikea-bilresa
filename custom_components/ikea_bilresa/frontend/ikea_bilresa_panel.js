@@ -1820,12 +1820,13 @@ const targetState = (item) =>
 const luminance = (color) => {
   const rgb = /^rgba?\(([\d.]+)[, ]+([\d.]+)[, ]+([\d.]+)/.exec(color);
   // A translucent colour shows what is behind it, which is not known here. The
-  // alpha is the fourth component or the one after "/"; never the third.
-  const inner = /^rgba?\(([^)]*)\)$/.exec(color);
+  // alpha is the one after "/", or for rgb() also the fourth component; never
+  // the third. Both colour forms are checked.
+  const inner = /^(rgba?|color)\(([^)]*)\)$/.exec(color);
   if (inner) {
-    const [colours, slashed] = inner[1].split("/");
+    const [colours, slashed] = inner[2].split("/");
     const parts = colours.trim().split(/[\s,]+/);
-    const raw = (slashed ?? parts[3] ?? "").trim();
+    const raw = (slashed ?? (inner[1] === "color" ? "" : parts[3] ?? "")).trim();
     const alpha = raw.endsWith("%") ? Number.parseFloat(raw) / 100 : Number.parseFloat(raw);
     if (raw !== "" && !(alpha >= 1)) return null;
   }
@@ -1896,6 +1897,9 @@ class IkeaBilresaPanel extends HTMLElement {
     // carry one wheel's unsaved edits onto another.
     this._settingsDraft = null;
     this._settingsDraftKey = null;
+    // The fields the owner really changed. Only these survive a refresh; every
+    // other field takes what the server now stores.
+    this._settingsDirty = new Set();
     this._settingsBusy = false;
     this._settingsMessage = null;
     this._editorMessage = null;
@@ -4453,14 +4457,28 @@ class IkeaBilresaPanel extends HTMLElement {
   // Quiet on purpose: a re-render here would take a slider out of the hand
   // that is dragging it.
   _updateSettingsDraft(wheel, patch) {
+    if (this._settingsDraftKey !== wheel.key) this._settingsDirty = new Set();
     this._settingsDraft = { ...this._settingsStateFor(wheel), ...patch };
     this._settingsDraftKey = wheel.key;
+    Object.keys(patch).forEach((name) => this._settingsDirty.add(name));
     this._settingsMessage = null;
+  }
+
+  _sameSetting(name, a, b) {
+    return name === "step" || name === "acceleration"
+      ? Number(a) === Number(b)
+      : JSON.stringify(a) === JSON.stringify(b);
   }
 
   // The two cards save separately. "channels" sends the switches with the
   // stored dial values, "dial" the reverse, so one card's Save never carries
   // the other card's unsaved edits. No scope sends the whole draft.
+  //
+  // What is unsaved is the explicit set of fields the owner changed
+  // (`_settingsDirty`). A save clears the fields it carried unless they were
+  // edited again while it was on its way; a refresh then replaces every field
+  // that is not unsaved with what the server stores, so another client's
+  // change is not overwritten by an older local copy.
   async _saveSettings(wheel, scope) {
     if (this._settingsBusy) return;
     this._settingsBusy = true;
@@ -4481,6 +4499,14 @@ class IkeaBilresaPanel extends HTMLElement {
         step: Number(dial.step),
         acceleration: Number(dial.acceleration),
       };
+      // The fields this request carries from the draft, as submitted.
+      const submitted = {};
+      if (channels === draft) submitted.channel_enabled = payload.channel_enabled;
+      if (external === draft) submitted.channel_external = payload.channel_external;
+      if (dial === draft) {
+        submitted.step = payload.step;
+        submitted.acceleration = payload.acceleration;
+      }
       // Omitted, never null: a wheel saving for the first time has no stored
       // revision, and the command's schema takes a string or nothing. The
       // server still treats a missing token as "I expect no stored settings",
@@ -4499,55 +4525,26 @@ class IkeaBilresaPanel extends HTMLElement {
         if (response.error === "conflict") {
           this._settingsDraft = null;
           this._settingsDraftKey = null;
+          this._settingsDirty = new Set();
           await this._refreshSnapshot();
         }
         return;
       }
-      // The part that was not saved stays a draft, including what was edited
-      // while the request was on its way.
-      const latest = this._settingsStateFor(wheel);
-      const kept =
-        scope === "channels"
-          ? { step: latest.step, acceleration: latest.acceleration, channel_external: latest.channel_external }
-          : scope === "dial"
-            ? { channel_enabled: latest.channel_enabled, channel_external: latest.channel_external }
-            : scope === "external"
-              ? { channel_enabled: latest.channel_enabled, step: latest.step, acceleration: latest.acceleration }
-              : null;
-      // While the snapshot loads the draft is what the owner sees: what was just
-      // saved, plus the parts that were not saved. An edit made meanwhile builds
-      // on it, so it cannot fall back to the server's older values.
-      const keptNames = kept ? Object.keys(kept) : [];
-      const pre = {
-        channel_enabled: payload.channel_enabled,
-        channel_external: payload.channel_external,
-        step: payload.step,
-        acceleration: payload.acceleration,
-        ...(kept || {}),
-      };
-      this._settingsDraft = pre;
-      this._settingsDraftKey = wheel.key;
-      await this._refreshSnapshot();
-      const refreshed = this._snapshot?.wheels?.find(
-        (item) => item.key === wheel.key,
-      );
-      const current =
-        this._settingsDraft && this._settingsDraftKey === wheel.key
-          ? this._settingsDraft
-          : pre;
-      // Unsaved parts and parts edited during the refresh stay the owner's; the
-      // rest is what the server now stores.
-      const base = refreshed ? this._storedSettings(refreshed) : current;
-      const merged = { ...base };
-      Object.keys(current).forEach((name) => {
-        const changed = JSON.stringify(current[name]) !== JSON.stringify(pre[name]);
-        if (changed || keptNames.includes(name)) merged[name] = current[name];
-      });
-      const dirty = !refreshed || Object.keys(merged).some(
-        (name) => JSON.stringify(merged[name]) !== JSON.stringify(base[name]),
-      );
-      this._settingsDraft = dirty ? merged : null;
-      this._settingsDraftKey = dirty ? wheel.key : null;
+      // A field carried by this save is no longer unsaved, unless it was
+      // edited while the request was on its way. The draft stays what the owner
+      // sees while the snapshot loads, so an edit made meanwhile builds on it.
+      if (this._settingsDraft && this._settingsDraftKey === wheel.key) {
+        Object.entries(submitted).forEach(([name, value]) => {
+          if (this._sameSetting(name, this._settingsDraft[name], value)) {
+            this._settingsDirty.delete(name);
+          }
+        });
+      }
+      try {
+        await this._refreshSnapshot();
+      } finally {
+        this._mergeSettingsAfterRefresh(wheel);
+      }
       // A switch shows its own new state; text beside it only shifted the
       // header. The dial keeps its confirmation.
       this._settingsMessage =
@@ -4560,6 +4557,31 @@ class IkeaBilresaPanel extends HTMLElement {
       this._settingsBusy = false;
       this._render();
     }
+  }
+
+  // Unsaved fields, including ones edited during the refresh, stay the owner's;
+  // every other field is what the server stores now.
+  _mergeSettingsAfterRefresh(wheel) {
+    if (!this._settingsDraft || this._settingsDraftKey !== wheel.key) return;
+    const refreshed = this._snapshot?.wheels?.find((item) => item.key === wheel.key);
+    if (!refreshed) return;
+    const base = this._storedSettings(refreshed);
+    const current = this._settingsDraft;
+    this._settingsDirty.forEach((name) => {
+      if (this._sameSetting(name, current[name], base[name])) {
+        this._settingsDirty.delete(name);
+      }
+    });
+    if (!this._settingsDirty.size) {
+      this._settingsDraft = null;
+      this._settingsDraftKey = null;
+      return;
+    }
+    const merged = { ...base };
+    this._settingsDirty.forEach((name) => {
+      merged[name] = current[name];
+    });
+    this._settingsDraft = merged;
   }
 
   _settingsCard(title, intro) {
@@ -4641,7 +4663,7 @@ class IkeaBilresaPanel extends HTMLElement {
     const apply = (checked) => {
       this._updateSettingsDraft(wheel, {
         channel_external: {
-          ...this._storedSettings(wheel).channel_external,
+          ...this._settingsStateFor(wheel).channel_external,
           [key]: Boolean(checked),
         },
       });

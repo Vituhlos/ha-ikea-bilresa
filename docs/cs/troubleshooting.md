@@ -50,7 +50,14 @@ logger:
   ```
 
   Obě jsou volitelné a bez nich se použije `state-icon-color` a
-  `text-primary-color`, takže téma, které je nenastaví, vypadá jako dřív.
+  `text-primary-color`, takže téma, které je nenastaví, vypadá jako dřív, pokud
+  jeho vlastní barvy nejsou příliš blízko k přečtení (kontrast pod 4,5:1); v tom
+  případě se oprava použije i bez proměnných BILRESA.
+
+  Oprava nemůže zaručit čitelnost každého popisku. Průhledná výplň nebo barva
+  popisku (alfa pod 1 v `rgba()`, `rgb(… / …)` nebo `color(srgb … / …)`) ukazuje
+  to, co je za ní, a to panel nezná, takže takovou dvojici nechá, jak ji téma
+  nastavilo.
 
 ## Upozornění na chybějící cíl
 

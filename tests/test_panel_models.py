@@ -7,6 +7,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
+from homeassistant.components.cover import CoverEntityFeature
 import pytest
 
 from custom_components.ikea_bilresa.channel_controls import (
@@ -366,7 +367,12 @@ def test_a_wheel_ledger_says_what_its_hold_changes(monkeypatch, data, expected) 
             {"hold_target": "cover.blind", CONF_RAMP_MODE: "cover_position"},
             "Close while held",
         ),
-        ({"hold_target": "cover.blind", CONF_RAMP_MODE: "cover_tilt"}, "Tilt"),
+        # A button hold on a cover is always a position hold in the runtime,
+        # whatever ramp mode is stored: it never says Tilt.
+        (
+            {"hold_target": "cover.blind", CONF_RAMP_MODE: "cover_tilt"},
+            "Close while held",
+        ),
     ],
 )
 def test_a_button_ledger_says_what_its_hold_changes(
@@ -407,6 +413,92 @@ def test_a_button_hold_on_a_cover_that_cannot_stop_does_nothing(
 
     labels = {r.gesture: r.action_label for r in rows}
     assert labels["hold"] == labels["release"] == "No action"
+
+
+@pytest.mark.parametrize(
+    ("state", "label", "target_state"),
+    [
+        # Removed: nothing to move, and the missing target must still show.
+        (None, "No action", "missing"),
+        (
+            SimpleNamespace(state="unavailable", attributes={"supported_features": 15}),
+            "Close while held",
+            "unavailable",
+        ),
+        # Reachable but without STOP: no action, and no fault to repair.
+        (
+            SimpleNamespace(state="open", attributes={"supported_features": 3}),
+            "No action",
+            "ok",
+        ),
+    ],
+)
+def test_a_cover_hold_keeps_the_health_of_its_target(
+    monkeypatch, state, label, target_state
+) -> None:
+    _patch(monkeypatch)
+    hass = _hass({"cover.blind": state} if state else None)
+    stored = {
+        CONF_HOLD_ACTION: "ramp",
+        CONF_HOLD_TARGET: "cover.blind",
+        CONF_RAMP_DIRECTION: "down",
+    }
+
+    rows = _button_gesture_summaries(hass, stored, "en", multi_press_max=2)
+
+    for row in (r for r in rows if r.gesture in ("hold", "release")):
+        assert row.target_state == target_state
+        assert row.target_missing is (target_state == "missing")
+    assert next(r for r in rows if r.gesture == "hold").action_label == label
+
+
+_STOP = CoverEntityFeature.STOP
+_OPEN = CoverEntityFeature.OPEN
+_CLOSE = CoverEntityFeature.CLOSE
+
+
+@pytest.mark.parametrize(
+    ("features", "direction", "expected"),
+    [
+        (CoverEntityFeature.STOP | CoverEntityFeature.OPEN, "up", "Open while held"),
+        (CoverEntityFeature.STOP | CoverEntityFeature.OPEN, "down", "No action"),
+        (
+            CoverEntityFeature.STOP | CoverEntityFeature.CLOSE,
+            "down",
+            "Close while held",
+        ),
+        (CoverEntityFeature.STOP | CoverEntityFeature.CLOSE, "up", "No action"),
+        (CoverEntityFeature.OPEN | CoverEntityFeature.CLOSE, "up", "No action"),
+        (CoverEntityFeature.STOP, "alternate", "No action"),
+        (
+            CoverEntityFeature.STOP
+            | CoverEntityFeature.OPEN
+            | CoverEntityFeature.CLOSE,
+            "alternate",
+            "Open or close while held",
+        ),
+    ],
+)
+def test_a_button_cover_hold_is_only_promised_in_a_direction_the_cover_moves(
+    monkeypatch, features, direction, expected
+) -> None:
+    _patch(monkeypatch)
+    hass = _hass(
+        {
+            "cover.blind": SimpleNamespace(
+                state="open", attributes={"supported_features": int(features)}
+            )
+        }
+    )
+    stored = {
+        CONF_HOLD_ACTION: "ramp",
+        CONF_HOLD_TARGET: "cover.blind",
+        CONF_RAMP_DIRECTION: direction,
+    }
+
+    rows = _button_gesture_summaries(hass, stored, "en", multi_press_max=2)
+
+    assert next(r for r in rows if r.gesture == "hold").action_label == expected
 
 
 def test_multiple_dual_buttons_keep_their_bindings_separate(monkeypatch) -> None:

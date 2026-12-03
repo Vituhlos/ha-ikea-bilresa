@@ -371,9 +371,9 @@ def test_call_rate_holds_not_applicable_and_kills(monkeypatch) -> None:
     # mutant: every value call dispatched four times
     original = LightBinding._dispatch_call
 
-    def burst(self: LightBinding, *args: Any) -> None:
+    def burst(self: LightBinding, *args: Any, **kwargs: Any) -> None:
         for _ in range(4):
-            original(self, *args)
+            original(self, *args, **kwargs)
 
     monkeypatch.setattr(LightBinding, "_dispatch_call", burst)
     _killed(_outcome(number_wheel(impulses=9), "call_rate_bounded"))

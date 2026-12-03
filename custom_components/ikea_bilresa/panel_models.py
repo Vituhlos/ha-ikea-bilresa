@@ -508,6 +508,30 @@ def _cover_can_stop(hass: HomeAssistant, target: str | list[str] | None) -> bool
     )
 
 
+def _cover_hold_direction(state: Any, direction: str) -> str | None:
+    """The way a button hold moves a cover, or None when it cannot, as the binding.
+
+    The binding needs STOP to end the movement and the feature of the way it
+    moves (OPEN or CLOSE). A hold that alternates starts upward and only turns
+    round after a hold that moved, so a cover that cannot open never moves and
+    one that cannot close moves on its first hold only.
+    """
+    if state is None:
+        return None
+    features = state.attributes.get(ATTR_SUPPORTED_FEATURES, 0)
+    if not features & CoverEntityFeature.STOP:
+        return None
+    can_open = bool(features & CoverEntityFeature.OPEN)
+    can_close = bool(features & CoverEntityFeature.CLOSE)
+    if direction == "up":
+        return "up" if can_open else None
+    if direction == "down":
+        return "down" if can_close else None
+    if not can_open:
+        return None
+    return "alternate" if can_close else "up"
+
+
 def _wheel_gesture_summaries(
     hass: HomeAssistant, data: dict[str, Any], language: str | None
 ) -> list[GestureSummary]:
@@ -662,23 +686,33 @@ def _button_gesture_summaries(
     hold_target = data.get(CONF_HOLD_TARGET)
     hold_target_action = data.get(CONF_HOLD_TARGET_ACTION, DEFAULT_TARGET_ACTION)
     if hold_action == HOLD_RAMP:
-        direction = str(data.get(CONF_RAMP_DIRECTION, "alternate"))
+        stored_direction = str(data.get(CONF_RAMP_DIRECTION, "alternate"))
+        direction: str | None = stored_direction
         ramp_mode = str(data.get(CONF_RAMP_MODE) or "")
-        cover = ramp_mode == MODE_COVER or (
-            ramp_mode in ("", MODE_BRIGHTNESS) and str(hold_target).startswith("cover.")
-        )
-        state = hass.states.get(str(hold_target)) if cover else None
-        if cover and not (
-            state is not None
-            and state.attributes.get(ATTR_SUPPORTED_FEATURES, 0)
-            & CoverEntityFeature.STOP
+        first_target = (binding_targets(hold_target) or [""])[0]
+        # The runtime moves a cover whatever ramp mode is stored: a button hold
+        # on a cover is always a cover hold, never a tilt or a light quantity.
+        cover = first_target.startswith("cover.")
+        if cover:
+            direction = _cover_hold_direction(
+                hass.states.get(first_target), stored_direction
+            )
+        if (cover and direction is None) or (
+            not cover and ramp_mode in (MODE_COVER, MODE_COVER_TILT)
         ):
-            # The runtime skips a hold it could not stop on release.
-            summaries.append(_gesture_summary(hass, language, "hold", "action_none"))
-            summaries.append(_gesture_summary(hass, language, "release", "action_none"))
+            # The runtime skips a hold it could not move and stop. The target
+            # stays on the row, so a missing or unavailable one is still seen.
+            summaries.append(
+                _gesture_summary(hass, language, "hold", "action_none", hold_target)
+            )
+            summaries.append(
+                _gesture_summary(hass, language, "release", "action_none", hold_target)
+            )
             return summaries
-        if ramp_mode in ("", MODE_BRIGHTNESS, MODE_COVER) or ramp_mode not in (
-            _QUANTITY_KEYS
+        if (
+            cover
+            or ramp_mode in ("", MODE_BRIGHTNESS)
+            or ramp_mode not in (_QUANTITY_KEYS)
         ):
             hold_key = f"action_{'cover_' if cover else ''}ramp_{direction}"
         else:

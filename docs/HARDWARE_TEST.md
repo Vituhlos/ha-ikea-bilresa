@@ -14,7 +14,8 @@ Record before testing:
 - Matter Server implementation, API schema, and client version (for the current
   baseline: add-on 9.0.4, matterjs-server 1.1.7, schema 11, HA client 0.7.1)
 - IKEA BILRESA firmware version
-- Installation method/commit SHA
+- Installation method and the full commit SHA of the installed build (a
+  physical result without its exact SHA is not recorded as evidence)
 - Target entity models/integrations used
 - Thread border router and any notable network conditions
 
@@ -397,8 +398,16 @@ controls. Record the Home Assistant version, browser, theme and language.
 
 ## I. Stable 0.7.0: evidence per block and the physical checks still needed
 
-Physical tests are asked for only where no other evidence class reaches. The
-classes are those of `.claude/skills/bilresa-agent-lab/references/evidence.md`:
+> **Status: the evidence-based Gate D is a proposal the maintainer has not
+> accepted** (`docs/DEVELOPMENT.md`). The evidence classes below describe what
+> each block already has; they waive no physical check. The checks required by
+> the current release gate, notably P1 below, stay required until the maintainer
+> accepts the proposal. The maintainer owns no motorised blinds; this is recorded
+> only, so P1 stays open until someone with a real cover and Thread/Matter setup
+> observes it.
+
+Under the proposal, physical tests would be asked for only where no other
+evidence class reaches. The classes are those of `.claude/skills/bilresa-agent-lab/references/evidence.md`:
 
 * **F**: emulated original firmware 1.9.15 (ARM emulation of the original image;
   the firmware models match 640 of 640 sealed cases; `tests/lab/firmware`).
@@ -477,6 +486,19 @@ Assistant more than ten seconds late, does nothing and the user holds again.
   stop is retried after reconnect, within its two-minute expiry, and the cover
   stops without resuming. Record separately whether Home Assistant reported a
   service failure and whether the physical cover actually stopped.
+  **Outcome of Run A**, judged on the observed cover and the logged order of
+  events, never on a service response:
+  * **PASS**: the cover was observed to stop as expected (stopped at the release
+    or, after a reported failed stop, at the retry within the two-minute expiry)
+    and did not resume, with the order of events established from the logs.
+  * **FAIL**: the cover kept moving, or resumed, after the release or after the
+    retry window.
+  * **INCONCLUSIVE**: the physical result, or the order of the events that
+    decides it, cannot be established reliably (for example the stop cannot be
+    told from the cover reaching its end, or the logs do not order the calls).
+    Repeat the run; do not count it as a pass.
+  An automated test or a successful Home Assistant service response is not a
+  physical observation and never makes Run A a PASS.
   **Run B — newer-command cancellation (separate, optional if safe).** Only
   attempt this with a clear path, continuous supervision, and a known safe
   manual stop. Create a reported failed stop during a server interruption, then

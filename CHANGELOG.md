@@ -119,12 +119,31 @@ stable release.
   awaits Home Assistant's stop-service result and retains the owed stop for at
   most two minutes. A position stop is retried only while the cover still
   reports movement in the hold's direction; tilt state does not expose slat
-  movement. Any newer Home Assistant command targeting the cover cancels it,
-  including indirect selectors and `entity_id: all` exclusions. A successful
+  movement. Any newer valid Home Assistant command on the same axis targeting
+  the cover cancels it, including indirect selectors and `entity_id: all`
+  exclusions; a command on the other axis does not. A successful
   service result does not prove physical actuation; the targeted Matter Server
   restart check in `docs/HARDWARE_TEST.md` remains required before stable 0.7.0.
   One movement report received during an in-flight stop preserves at most one
   additional retry if that stop fails.
+- **Adaptive Lighting: a queued value keeps its own gesture and quantity.** A
+  value waiting out the rate limit is reported against the gesture that made it,
+  a value of another quantity (brightness, colour temperature) is sent before the
+  new one instead of being replaced, whether the new one arrives just before or
+  just after the interval ends, and a switch that still reports `on` after
+  `turn_off` completes blocks the value instead of sending it.
+- **A press that finishes on another remote endpoint no longer cancels a live
+  hold.** A completion event of an earlier gesture on a different endpoint leaves
+  the open press alone, and a hold that borrowed another endpoint's press uses it
+  up, so a later hold needs a new press.
+- **Panel: unsaved settings survive a save.** Only the fields actually saved are
+  cleared; an edit made while the save or the refresh was running stays unsaved,
+  and fields you did not touch take the value from the server.
+- **Panel: a button's cover hold is described as the runtime performs it.** It
+  never says Tilt (a button hold moves the position), shows a direction only when
+  the cover supports it with a stop, and keeps the missing or unavailable target
+  warning. Translucent CSS colours, including `color(srgb … / alpha)`, are no
+  longer corrected as if opaque.
 - **A cover hold does not issue an unsupported direction.** It checks the
   cover's open/close or tilt-open/tilt-close feature before starting movement,
   as well as the matching stop feature.

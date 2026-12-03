@@ -169,6 +169,13 @@ from .trace import RotationTrace
 
 _LOGGER = logging.getLogger(__name__)
 
+
+class _Unset:
+    """Marks an argument the caller did not give (None is a real value)."""
+
+
+_UNSET = _Unset()
+
 ATTR_BRIGHTNESS = "brightness"
 ATTR_TRANSITION = "transition"
 ATTR_COLOR_TEMP_KELVIN = "color_temp_kelvin"
@@ -523,10 +530,19 @@ class LightBinding:
         # the very first command look like it followed one, and delaying that
         # one is the opposite of what this is for.
         self._last_command_at: float | None = None
-        # The call, and the mode whose quantity it sets: values of two modes are
-        # never coalesced into one.
+        # The call, the mode whose quantity it sets and the gesture it came
+        # from: values of two modes are never coalesced into one, and the
+        # outcome is reported against the gesture that made the value.
         self._pending_command: (
-            tuple[str, str, dict[str, Any], dict[str, Any], str] | None
+            tuple[
+                str,
+                str,
+                dict[str, Any],
+                dict[str, Any],
+                str,
+                WheelAction | None,
+            ]
+            | None
         ) = None
         self._pending_unsub: Callable[[], None] | None = None
         # Recently calculated targets with the range they were derived from,
@@ -1494,6 +1510,18 @@ class LightBinding:
                 self._switch_pending_rotations,
                 [],
             )
+            if self.hass.states.is_state(switch, "on"):
+                # A blocking call only says the handler returned; the switch may
+                # still report on. Adaptive Lighting is then still active and
+                # nothing is sent: there is no retry and no further waiting.
+                _LOGGER.warning(
+                    "%s is still on after turning it off; skipping queued changes",
+                    switch,
+                )
+                if self._ramp_active and any(item[3] for item in pending):
+                    self._stop_ramp(change_direction=False)
+                self._cancel_pending_command()
+                return
             try:
                 for notches, up, action, is_ramp, mode in pending:
                     if self._closed:
@@ -2818,23 +2846,23 @@ class LightBinding:
             if self._last_command_at is None
             else now - self._last_command_at
         )
+        pending = self._pending_command
+        # An older value of another quantity is not redundant, whether the new
+        # command arrives inside the interval or just after it but before the
+        # timer ran: it is sent now instead of being replaced.
+        if pending is not None and pending[4] != self._mode and self._send_pending(now):
+            elapsed = 0.0
         if self._min_command_interval > 0 and elapsed < self._min_command_interval:
-            # Replace whatever was queued: an older absolute value has no
-            # value of its own once a newer one exists.
-            if self._pending_command is not None and self._pending_command[4] != (
-                self._mode
-            ):
-                # An older value of another quantity is not redundant: send it
-                # now instead of replacing it.
-                if self._pending_unsub is not None:
-                    self._pending_unsub()
-                    self._pending_unsub = None
-                older = self._pending_command[:4]
-                self._pending_command = None
-                self._last_command_at = now
-                self._dispatch_call(*older)
-                elapsed = 0.0
-            self._pending_command = (domain, service, data, result, self._mode)
+            # Replace whatever was queued: an older absolute value of the same
+            # quantity has no value of its own once a newer one exists.
+            self._pending_command = (
+                domain,
+                service,
+                data,
+                result,
+                self._mode,
+                self._active_action,
+            )
             self._trace.record(
                 "coalesced",
                 binding=self.trace_key,
@@ -2849,13 +2877,35 @@ class LightBinding:
                     self._flush_pending_command,
                 )
             return
-        # Sent now, so an older queued value has nothing left to add.
+        # Sent now, so an older queued value of this quantity has nothing left
+        # to add.
         if self._pending_unsub is not None:
             self._pending_unsub()
             self._pending_unsub = None
         self._pending_command = None
         self._last_command_at = now
         self._dispatch_call(domain, service, data, result)
+
+    @callback
+    def _send_pending(self, now: float) -> bool:
+        """Send the queued value, unless its range became invalid meanwhile."""
+        if self._pending_unsub is not None:
+            self._pending_unsub()
+            self._pending_unsub = None
+        pending = self._pending_command
+        self._pending_command = None
+        if pending is None:
+            return False
+        mode = pending[4]
+        # The range may have become invalid while the value waited.
+        if mode in _VALUE_RANGES:
+            state = self._target_state()
+            if state is not None and self._value_range(state, mode) is None:
+                self._skip_invalid_range()
+                return False
+        self._last_command_at = now
+        self._dispatch_call(*pending[:4], action=pending[5])
+        return True
 
     @callback
     def _resume_pending_command(self) -> None:
@@ -2892,17 +2942,7 @@ class LightBinding:
             _LOGGER.debug("Dropping a queued value: %s is on again", switch)
             self._cancel_pending_command()
             return
-        pending = self._pending_command
-        self._pending_command = None
-        mode = pending[4]
-        # The range may have become invalid while the value waited.
-        if mode in _VALUE_RANGES:
-            state = self._target_state()
-            if state is not None and self._value_range(state, mode) is None:
-                self._skip_invalid_range()
-                return
-        self._last_command_at = time.monotonic()
-        self._dispatch_call(*pending[:4])
+        self._send_pending(time.monotonic())
 
     @callback
     def _cancel_pending_command(self) -> None:
@@ -2925,7 +2965,13 @@ class LightBinding:
         service: str,
         data: dict[str, Any],
         result: dict[str, Any],
+        *,
+        action: WheelAction | None | _Unset = _UNSET,
     ) -> None:
+        # A queued value is reported against the gesture that made it, not
+        # against whichever one is active when it finally goes out.
+        if isinstance(action, _Unset):
+            action = self._active_action
         transition = _as_float(data.get(ATTR_TRANSITION)) or 0.0
         # The scroll epoch this command belongs to. The next batch of the
         # same scroll is a follow-up, so smoothing treats it accordingly.
@@ -2943,7 +2989,6 @@ class LightBinding:
             self._off_intent_until = 0.0
         self._command_seq += 1
         payload = {ATTR_ENTITY_ID: entity_ids, **data}
-        action = self._active_action
         self._report_activity("pending", result=result, action=action)
         service_call = self.hass.services.async_call(
             domain, service, payload, blocking=False

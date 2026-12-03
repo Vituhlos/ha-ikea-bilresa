@@ -549,3 +549,22 @@ def test_volume_replay_uses_observed_level_below_ceiling(monkeypatch, reported) 
 
     assert result.sent == [0.13]
     assert result.final_value == 0.13
+
+
+def test_volume_replay_never_defaults_to_a_brightness(monkeypatch) -> None:
+    key = "14:channel:1"
+    row = {"t": 0.5, "kind": "rotate", "binding": key, "notches": 1, "direction": "up"}
+    capture = {
+        "capture_version": CAPTURE_VERSION,
+        "bindings": {key: {"mode": "volume", "target": "media_player.test"}},
+        "rows": _rows(row),
+    }
+    with pytest.raises(ValueError, match="0..1"):
+        replay(capture, monkeypatch)
+    with pytest.raises(ValueError, match="0..1"):
+        replay(capture, monkeypatch, initial_value=255)
+    assert replay(capture, monkeypatch, initial_value=0.2).sent
+    capture["rows"] = _rows(
+        {"t": 0.0, "kind": "state", "binding": key, "value": 0.2}, row
+    )
+    assert replay(capture, monkeypatch).sent

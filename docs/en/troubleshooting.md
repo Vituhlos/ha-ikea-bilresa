@@ -50,7 +50,14 @@ logger:
   ```
 
   Both are optional and fall back to `state-icon-color` and
-  `text-primary-color`, so a theme that does not set them looks as before.
+  `text-primary-color`, so a theme that does not set them looks as before,
+  unless its own colours are too close to read (below a 4.5:1 contrast), in which
+  case the correction applies even without the BILRESA variables.
+
+  The correction cannot guarantee that every label is readable. A translucent
+  fill or label colour (an alpha below 1, in `rgba()`, `rgb(… / …)` or
+  `color(srgb … / …)`) shows what is behind it, which the panel does not know, so
+  it leaves such a pair as the theme has it.
 
 ## A notice about a missing target
 

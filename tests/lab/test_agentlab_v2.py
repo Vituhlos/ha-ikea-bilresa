@@ -7,7 +7,14 @@ import pytest
 
 from custom_components.ikea_bilresa.binding_config import validate_binding_data
 from custom_components.ikea_bilresa.const import MODES
-from tests.lab.agentlab.fuzz import Options, evaluate, fuzz, generate, judge
+from tests.lab.agentlab.fuzz import (
+    Options,
+    _for_effects,
+    evaluate,
+    fuzz,
+    generate,
+    judge,
+)
 from tests.lab.agentlab.minimize import minimize
 from tests.lab.agentlab.oracles import FUZZ_INVARIANTS
 from tests.lab.agentlab.recording import (
@@ -247,6 +254,34 @@ def test_an_effects_campaign_never_judges_a_cover_tilt_binding() -> None:
         modes |= {b.get("ramp_mode") for b in recording["bindings"]}
         assert "cover_tilt" not in modes
         judge(recording)  # raised KeyError for a cover_tilt binding
+
+
+def test_a_tilt_binding_is_judged_as_a_cover_position_by_the_effect_oracles() -> None:
+    """A recording that really holds a tilt reaches the position oracles.
+
+    This is position coverage of the remapped binding, not tilt coverage: the lab
+    cover has no tilt, which only the production binding tests cover.
+    """
+    judged = 0
+    for seed in range(60):
+        recording = generate(seed, Options(version=2))
+        tilted = [
+            b
+            for b in recording["bindings"]
+            if "cover_tilt" in (b.get("mode"), b.get("ramp_mode"))
+        ]
+        if not tilted:
+            continue
+        recording["bindings"] = tilted  # judge only the remapped tilt binding
+        _for_effects(recording)
+        for binding in recording["bindings"]:
+            assert "cover_tilt" not in (binding.get("mode"), binding.get("ramp_mode"))
+        finding, statuses = judge(recording)
+        assert finding is None or "effect_in_range" not in finding["violated"]
+        # Evaluated, not refused or unsettled: the oracles saw a movement.
+        if statuses["effect_in_range"] == statuses["effect_net_movement"] == "held":
+            judged += 1
+    assert judged
 
 
 def test_a_leftover_press_start_is_stale_engine_state() -> None:

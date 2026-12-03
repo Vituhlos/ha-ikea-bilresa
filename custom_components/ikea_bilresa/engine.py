@@ -90,10 +90,15 @@ class GestureEngine:
         # InitialPress notches already emitted before a cumulative report.
         self._previewed_notches: dict[tuple[int, int], int] = {}
         self._press_started: dict[tuple[int, int], float] = {}
-        # The last button press each node started, whatever its endpoint: after a
-        # group change the E2490 reports a hold on another endpoint than its
-        # press (emulated original firmware), and that hold is still live.
-        self._node_press_started: dict[int, float] = {}
+        # The unfinished press each node last started, as (endpoint, start): after
+        # a group change the E2490 reports a hold on another endpoint than its
+        # press (emulated original firmware), and that hold is still live. Only
+        # an event that finishes that endpoint's press, or a hold that adopts
+        # it, ends the evidence.
+        self._node_press_started: dict[int, tuple[int, float]] = {}
+        # Holds that adopted another endpoint's press and have not been
+        # released; a repeat of such a hold is not a second hold.
+        self._cross_holds: set[tuple[int, int]] = set()
         # Holds judged stale; their LongRelease is dropped with them.
         self._stale_holds: set[tuple[int, int]] = set()
         self.stale_holds_dropped = 0
@@ -183,7 +188,11 @@ class GestureEngine:
         key = (wheel.node_id, endpoint_id)
         if event_type == SWITCH_EVENT_NAMES[EVT_INITIAL_PRESS]:
             self._press_started[key] = self._clock()
-            self._node_press_started[wheel.node_id] = self._press_started[key]
+            self._node_press_started[wheel.node_id] = (
+                endpoint_id,
+                self._press_started[key],
+            )
+            self._cross_holds.discard(key)
             self._stale_holds.discard(key)
             return None
 
@@ -195,16 +204,21 @@ class GestureEngine:
         }
         if event_type in (_SHORT_RELEASE, _COMPLETE, _LONG_RELEASE):
             # A finished press can no longer be the gesture a later hold on
-            # another endpoint belongs to; only an unfinished one can.
-            self._node_press_started.pop(wheel.node_id, None)
+            # another endpoint belongs to; only an unfinished one can. A finish
+            # on another endpoint says nothing about the node's open press.
+            node_press = self._node_press_started.get(wheel.node_id)
+            if node_press is not None and node_press[0] == endpoint_id:
+                del self._node_press_started[wheel.node_id]
         if event_type == _SHORT_RELEASE:
             self._press_started.pop(key, None)
+            self._cross_holds.discard(key)
             # Opt-in event: existing completed-click bindings keep their semantics.
             return WheelAction(**base, type=ACTION_SHORT_RELEASE)
 
         observed_duration_ms = self._observed_duration_ms(key)
         if event_type == _COMPLETE:
             self._press_started.pop(key, None)
+            self._cross_holds.discard(key)
             count = decoded.get("count")
             if count is None:
                 presses = 1
@@ -229,16 +243,22 @@ class GestureEngine:
             since: float | None = (
                 None if observed_duration_ms is None else observed_duration_ms / 1000
             )
-            started = self._node_press_started.get(wheel.node_id)
-            if (since is None or since > _LATE_HOLD_SECONDS) and started is not None:
+            node_press = self._node_press_started.get(wheel.node_id)
+            if (since is None or since > _LATE_HOLD_SECONDS) and node_press is not None:
                 # No start of this endpoint, or one left behind when an earlier
                 # press ended on another endpoint after a group change: the
-                # newest press of the node is the one this hold belongs to.
+                # node's unfinished press is the one this hold belongs to. The
+                # hold uses it up, so that press cannot admit a second hold.
+                node_endpoint, started = node_press
                 node_since = self._clock() - started
                 if 0 <= node_since <= _LATE_HOLD_SECONDS:
                     since = node_since
                     observed_duration_ms = None
-                    self._press_started.pop(key, None)
+                    del self._node_press_started[wheel.node_id]
+                    self._press_started.pop((wheel.node_id, node_endpoint), None)
+                    self._cross_holds.add(key)
+            if key in self._cross_holds and since is None:
+                return None
             if since is None or not 0 <= since <= _LATE_HOLD_SECONDS:
                 self._stale_holds.add(key)
                 self.stale_holds_dropped += 1
@@ -258,6 +278,7 @@ class GestureEngine:
             )
         if event_type == _LONG_RELEASE:
             self._press_started.pop(key, None)
+            self._cross_holds.discard(key)
             if key in self._stale_holds:
                 self._stale_holds.discard(key)
                 return None
@@ -300,4 +321,5 @@ class GestureEngine:
         self._positions.clear()
         self._press_started.clear()
         self._node_press_started.clear()
+        self._cross_holds.clear()
         self._stale_holds.clear()
