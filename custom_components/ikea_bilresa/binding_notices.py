@@ -117,13 +117,17 @@ def async_setup_binding_notices(hass: HomeAssistant, entry: ConfigEntry) -> None
     """Check once everything has loaded, and whenever an entity comes or goes."""
 
     @callback
-    def _refresh(_event: Event | HomeAssistant | None = None) -> None:
+    def _refresh(_hass: HomeAssistant) -> None:
         # Before Home Assistant has started, a missing entity may just be late.
         if hass.is_running:
             async_refresh_binding_notices(hass, entry)
 
+    @callback
+    def _registry_changed(_event: Event[er.EventEntityRegistryUpdatedData]) -> None:
+        _refresh(hass)
+
     entry.async_on_unload(async_at_started(hass, _refresh))
     entry.async_on_unload(
-        hass.bus.async_listen(er.EVENT_ENTITY_REGISTRY_UPDATED, _refresh)
+        hass.bus.async_listen(er.EVENT_ENTITY_REGISTRY_UPDATED, _registry_changed)
     )
     entry.async_on_unload(lambda: _delete_notices(hass))

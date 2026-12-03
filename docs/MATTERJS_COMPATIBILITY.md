@@ -136,3 +136,33 @@ still open for these versions.
 - The tests run against 2026.11 need Home Assistant's own test package
   (`pytest-homeassistant`); the community package stopped at 2026.10.4. The tests
   import the helpers through `tests/ha_common.py` and `tests/ha_typing.py`.
+
+## Audit of Home Assistant 2026.11.3, 2026.12.0b3 and matterjs-server 1.6.1 (2026-12-03)
+
+Run in isolated containers with no internet access and no real Matter Server
+or remote. **Not run on a real instance or with a physical wheel or button**, so
+items 1–7 above stay open for these versions. 2026.12.0 was not out yet; repeat
+everything on the stable release.
+
+- **Test suite:** 2379 passed, 1 skipped, 21 xfailed on each of Home Assistant
+  2026.8.0 (the minimum in `hacs.json`, community `pytest-homeassistant-custom-component`
+  0.13.354), 2026.11.3 and 2026.12.0b3 (`pytest-homeassistant` of the same
+  version). CI gets a matrix job for 2026.8 and 2026.12.
+- **Home Assistant 2026.12.0b3 with the lab's Matter Server imitation:** the
+  standard button triggers *pressed* (1, 2 and 3 presses), *held* with repeats,
+  *hold ended* and the condition *is being held* fire once per gesture beside
+  the existing entities, bus events and bindings; events delivered twice act
+  once, quick presses are all kept, a reused event number with a new timestamp
+  counts; a lost connection or a lost release stops repeats and ramps, nothing
+  invents a release; reload and restart fire nothing. *Is being held* can stay
+  true for up to 30 s after a reconnect, as Home Assistant designs it.
+- **Upgrade from 0.6.1** (entry, wheel and button bindings and wheel settings
+  made by 0.6.1, then the new code, then the 0.6.1 storage again as a backup
+  restore would give it) on 2026.8.0, 2026.11.3 and 2026.12.0b3: stored data
+  and entity ids unchanged, the panel shows the old bindings, a press acts once;
+  on 2026.12 only the new *press* entities are added.
+- **matterjs-server 1.6.1** (Docker image, no nodes): the integration's
+  dedicated listener connects (schema 15, minimum 11), receives the empty node
+  list and stays connected while the server pings. Core's Matter integration
+  moved to matter-python-client 1.6.1; `subscribe_events` and `get_nodes` keep
+  the signatures the integration uses.

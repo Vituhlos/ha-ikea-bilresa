@@ -34,7 +34,9 @@ button. In an automation pick one and use Home Assistant's own triggers:
 
 Rotation does not appear on these entities, so turning the wheel does not end a
 hold. A release that gets lost is not invented: Home Assistant ends the hold
-after 30 seconds. The new entity reports presses as the remote concludes them,
+after 30 seconds. The same goes for a connection lost during a hold: the
+repeats stop at once, but *is being held* can stay true for the rest of those
+30 seconds after the connection returns. The new entity reports presses as the remote concludes them,
 so a single press arrives after the double-press window.
 
 Use **either** a native automation **or** a binding for one gesture; both would

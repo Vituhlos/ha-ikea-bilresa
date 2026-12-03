@@ -1,6 +1,6 @@
 # Project status and agent handoff
 
-Last updated: **2026-11-16 by Claude Code** (branch `agent/panel-0.6.1`: PR #11 merged; `0.7.0-rc.2` released and deployed; `0.7.0-rc.3` released and deployed; PR #19 merged: scene and script gesture targets; `0.7.0-rc.4` released and deployed; PR #25 and PR #20 merged on 2026-10-29: the theme variables and an action per gesture, BILRESA-21; `0.7.0-rc.5` released and deployed on 2026-10-29; AI-BOOT-00 (BILRESA-61): pull request #78 is open, see `## Done`).
+Last updated: **2026-12-03 by Claude Code** (stable 0.7.0 work branch, see the first section); before that **2026-11-16 by Claude Code** (branch `agent/panel-0.6.1`: PR #11 merged; `0.7.0-rc.2` released and deployed; `0.7.0-rc.3` released and deployed; PR #19 merged: scene and script gesture targets; `0.7.0-rc.4` released and deployed; PR #25 and PR #20 merged on 2026-10-29: the theme variables and an action per gesture, BILRESA-21; `0.7.0-rc.5` released and deployed on 2026-10-29; AI-BOOT-00 (BILRESA-61): pull request #78 is open, see `## Done`).
 The dated log up to the first handoff, and the entries `main` wrote on 2026-10-25
 (PR #16, Issue #9 / PRs #14 and #15, PR #13, the 0.6.1 language release), are in
 [docs/archive/PROJECT_STATUS_HISTORY_2026-10-25.md](docs/archive/PROJECT_STATUS_HISTORY_2026-10-25.md).
@@ -27,7 +27,26 @@ replies to issue and PR authors; hardware tests of E2490 and E2489; HA
 2026.12.0 stable (only 2026.12.0b3 exists, repeat everything on the stable);
 panel check in a real browser for the newest changes.
 
-VERIFICATION_RESULTS_PLACEHOLDER
+Verified (no hardware, no real Matter Server, all in isolated containers):
+
+- `tools/check.py --full` locally on HA 2026.9.4: every gate ok, 2379 passed,
+  mypy only the two known errors; frontend 110 passed.
+- Full pytest on HA 2026.8.0, 2026.11.3 and 2026.12.0b3: 2379 passed, 1
+  skipped, 21 xfailed each (one language test fixed before the final run).
+- Real HA 2026.12.0b3 + lab Matter Server imitation: 34 of 34 checks of the
+  standard button triggers, the condition, repeats, duplicates, quick presses,
+  lost connection and release, reload and restart, beside the existing entities
+  and a binding. Observation: *is being held* can stay true up to 30 s after a
+  reconnect (Home Assistant's own rule; documented).
+- Upgrade from 0.6.1 and restore of the 0.6.1 storage on HA 2026.8.0,
+  2026.11.3 and 2026.12.0b3: 21 of 21 checks each.
+- matterjs-server 1.6.1 image: the dedicated listener connects (schema 15,
+  minimum 11) and stays connected for 100 s with no nodes.
+- Earlier on HA 2026.10.4: covers, helpers, media, ramp settings, volume
+  ceiling and the panel in a browser (see the Outline page).
+
+Throwaway scripts of these runs live outside the repository (scratchpad
+`e2e070/`: `run_native.py`, `run_upgrade.py`, `common.py`).
 
 ## Maximum volume for wheel bindings — 2026-11-13
 

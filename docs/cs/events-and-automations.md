@@ -34,7 +34,9 @@ kolečka. V automatizaci ji vyberte a použijte vlastní spouštěče Home Assis
 
 Otáčení se na těchto entitách neobjevuje, takže otočení kolečkem podržení
 neukončí. Ztracené puštění se nedomýšlí: Home Assistant podržení po 30 sekundách
-ukončí sám. Nová entita hlásí stisky tak, jak je ovladač vyhodnotí, jednoduchý
+ukončí sám. Totéž platí při výpadku spojení během podržení: opakování skončí
+hned, ale podmínka *Tlačítko je drženo* může po obnovení spojení platit až do
+konce těch 30 sekund. Nová entita hlásí stisky tak, jak je ovladač vyhodnotí, jednoduchý
 stisk tedy přijde až po okně pro dvojitý.
 
 Pro jedno gesto použijte **buď** nativní automatizaci, **nebo** propojení; jinak

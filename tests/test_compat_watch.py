@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 import sys
+from types import SimpleNamespace
 
 sys.path.insert(0, str(Path(__file__).parents[1] / "tools"))
 
@@ -88,7 +89,14 @@ class _Gh:
         return [call[1] for call in self.calls if call[0] == "issue"]
 
 
-def _run(monkeypatch, found: dict[str, str], issue: dict | None) -> _Gh:
+def _run(monkeypatch, found: dict[str, str], issue: dict | None, tested=TESTED) -> _Gh:
+    # The scenarios are written against TESTED, not against whatever the
+    # repository's baseline says today.
+    monkeypatch.setattr(
+        compat_watch,
+        "BASELINE",
+        SimpleNamespace(read_text=lambda **_kw: json.dumps(tested)),
+    )
     gh = _Gh(issue)
     monkeypatch.setattr(compat_watch, "_gh", gh)
     monkeypatch.setattr(compat_watch, "latest", lambda: found)
@@ -146,7 +154,7 @@ def test_a_version_that_is_not_news_does_not_rewrite_the_issue(monkeypatch) -> N
 
 
 def test_a_new_baseline_below_the_latest_release_rewrites_the_issue(
-    monkeypatch, tmp_path
+    monkeypatch,
 ) -> None:
     newest = {**TESTED, "home_assistant": "2026.12.1"}
     issue = {
@@ -156,10 +164,10 @@ def test_a_new_baseline_below_the_latest_release_rewrites_the_issue(
     }
     # The baseline moved up to 2026.12.0, but 2026.12.1 is still newer: the table
     # shows the tested version, so the issue must show the new one.
-    baseline = tmp_path / "baseline.json"
-    baseline.write_text(
-        json.dumps({**TESTED, "home_assistant": "2026.12.0"}), encoding="utf-8"
-    )
-    monkeypatch.setattr(compat_watch, "BASELINE", baseline)
+    moved = {**TESTED, "home_assistant": "2026.12.0"}
 
-    assert _run(monkeypatch, newest, issue).verbs() == ["list", "comment", "edit"]
+    assert _run(monkeypatch, newest, issue, moved).verbs() == [
+        "list",
+        "comment",
+        "edit",
+    ]
