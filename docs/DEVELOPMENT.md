@@ -126,12 +126,27 @@ review. Where CI or a review did not run, run the gates locally, request the
 review by comment (`@coderabbitai review`, `@codex review`) and say so in the
 pull request.
 
-### Gate D: BILRESA hardware
+### Gate D: evidence for device-facing behaviour
 
-Any change to event decoding, bindings, timing, reconnect behavior, or supported
-targets requires the relevant checks in `docs/HARDWARE_TEST.md`. Record exact
-versions and observations. A feature is release-ready only after applicable
-hardware checks pass.
+A change to event decoding, bindings, timing, reconnect behaviour or supported
+targets is release-ready when every behaviour it touches has the strongest
+evidence that can reach it, recorded with its class (see
+`.claude/skills/bilresa-agent-lab/references/evidence.md`):
+
+1. **Emulated original firmware and the lab** for what a remote sends and how the
+   integration decodes and acts on it (`tests/lab`, `tests/lab/firmware`).
+2. **A real Home Assistant in an isolated container** for entities, triggers,
+   bindings, services, the panel, upgrades and reconnects.
+3. **A physical BILRESA** only for what neither reaches: everything the firmware
+   models mark UNKNOWN or LIKELY (Matter transport, event numbers and timestamps,
+   replay after a resubscribe, tick length, RF), Home Assistant's own Matter
+   client on the owner's versions, and a decoder change without firmware
+   evidence.
+
+`docs/HARDWARE_TEST.md` lists, per release, the behaviours with their evidence
+and the physical checks that remain, each with the gap it closes. A missing
+physical check that no gap requires does not block a release. Never word a lab
+or container result as hardware-observed.
 
 ## 4. Review the final diff
 
@@ -152,9 +167,10 @@ IDs, serials, or private URLs were added.
 - One coherent behavior change per commit.
 - Use imperative conventional subjects, for example:
   `feat: add scene cycling and hold-to-ramp`.
-- Do not combine a hardware-unverified feature with a stable release tag.
-- **Stable release tags** represent owner-tested snapshots. Record the hardware
-  matrix and results in `PROJECT_STATUS.md` before tagging a stable release.
+- Do not combine a feature that fails Gate D with a stable release tag.
+- **Stable release tags** represent snapshots whose Gate D evidence is recorded:
+  the evidence per behaviour and the results of the physical checks it still
+  required, in `PROJECT_STATUS.md` and `docs/HARDWARE_TEST.md`.
 - **Pre-release tags** may deliberately be unverified test candidates when the
   purpose is to validate a change on real hardware after installation. Clearly
   label the GitHub release as a pre-release, state the missing hardware checks,
@@ -162,8 +178,7 @@ IDs, serials, or private URLs were added.
   only a test candidate, not a release-ready feature or a stable release. Never
   describe it as stable or as hardware-validated until the checks actually pass.
 - Default-HACS submission and any stable release remain deferred until
-  functionality, automated coverage, and applicable physical BILRESA validation
-  are done.
+  functionality, automated coverage and the Gate D evidence are done.
 
 ## 6. Required session handoff
 

@@ -47,7 +47,10 @@ or device. Every result is a simulation: `hardware_claim` is `none`, always.
   answer. Write the exact procedure and what each outcome would mean, and ask the
   owner; `docs/HARDWARE_TEST.md` is where results are recorded.
 
-A lab result can make a hardware experiment sharper; it never replaces one.
+A lab result never becomes a hardware observation, and it cannot answer the
+questions above. For everything else (what the emulated firmware sends and how
+the integration acts on it) it is the release evidence, and no physical test is
+asked for (`docs/DEVELOPMENT.md`, Gate D).
 
 ## Method
 
