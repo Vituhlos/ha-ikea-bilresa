@@ -49,6 +49,11 @@ Verified (no hardware, no real Matter Server, all in isolated containers):
   #90 and holds across a lost connection 17/17; upgrade from 0.6.1 21/21.
 - Final Opus review: one real defect fixed (a cover that dropped to
   unavailable during a hold was never stopped); no other findings confirmed.
+- Codex and CodeRabbit on PR #93: tilt hold now moves and stops the slats;
+  owed tilt stop; label contrast 4.5:1; dial edit during a save kept; Repairs
+  follow state-only targets; form text. Declined with reasons in the PR:
+  waiting for the switch of #90 before each notch. CI green on 2026.8 and
+  2026.12.0.
 - Panel in a browser on HA 2026.12.0b3: loads, German follows the profile
   language, the first-notch fade, the switch turned off while turning and the
   tilt mode show their stored values; with a visionOS-like theme (state icon
