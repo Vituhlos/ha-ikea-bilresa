@@ -422,7 +422,7 @@ acts on decoded gestures.
 |---|---|---|---|
 | A. Discovery and lifecycle | HA on both event sources: setup, entities, restart, reload, Matter Server lost and back, hot-added and removed nodes, System Health, diagnostics, reconfigure; unit tests for schema bounds and fallback | the channel LEDs of the wheel (device UI, unchanged) | none |
 | B. Raw gestures | F (both devices), M, P on 0.6.x; HA for the event entity, triggers, `ikea_bilresa_event` and `short_release` | radio timing, already recorded on 0.6.x | none: decoder unchanged |
-| C. Bindings | M, HA (every call captured at the service bus, demo lights, covers, players, climates, numbers) | how a third-party target reacts (Zigbee2MQTT groups #9, real players, motors) | none for BILRESA; target reports welcome |
+| C. Bindings | M, HA (every call captured at the service bus, demo lights, covers, players, climates, numbers) | how a third-party target reacts (Zigbee2MQTT groups #9, real players, motors) | P1: Matter Server restart during a cover hold (see below) |
 | D. Convenience | M, HA (ramps, watchdog, scene cycling, profiles, copying) | none | none |
 | E. Soak and failure | M (fuzz with faults, 200 seeds), HA (lost connection during holds, two nodes, three channels) | days of RF use | none |
 | F. Dual button | P on 0.6.0-rc.3 (F1, F2, F4); F, M and HA for the open F2/F3 rows | none new | none |
@@ -459,7 +459,7 @@ Matter Server only after up to five seconds; fixed in `0.7.0-rc.8`.
 The guards fail safe: a real hold whose press is lost, or that reaches Home
 Assistant more than ten seconds late, does nothing and the user holds again.
 
-### Recommended, not blocking: one confirmation on the owner's system
+### Required before stable 0.7.0: one targeted physical check
 
 - [ ] **P1. Restart of the Matter Server during a hold.**
   *Do:* with the release candidate installed, bind a lamp to a hold that ramps,
@@ -467,12 +467,16 @@ Assistant more than ten seconds late, does nothing and the user holds again.
   wait one minute, then press once.
   *Expect:* the ramp stops within about a second of the restart and does not
   resume; nothing runs on its own afterwards; the single press acts once.
-  *Why it is still worth doing:* HA ran Home Assistant's real Matter client
+  *Why it is required:* HA ran Home Assistant's real Matter client
   against the lab's imitation of the server, not against matterjs-server 1.6.1
   with a Thread device behind it. Whether that pair re-sends anything is read
-  from source, not observed. *Why it does not block:* whatever it re-sends is
-  dropped as a repeat or as a hold not seen live, and the result of a miss is a
-  hold that does nothing, not a movement.
+  from source, not observed. If the stop service fails during the outage after
+  Home Assistant accepted it, the binding does not retry it just because the
+  Matter connection returns; a cover could continue moving. This is a specific
+  gap in the current evidence, not a blanket hardware-testing requirement.
+  Keep this check open until it passes or stop retry behavior is fixed and
+  verified. A pre-release may be installed as a clearly labelled test
+  candidate, but it is not stable-release evidence.
 
 A check of quick presses after a restart of the remote (P2 in the earlier
 draft) is no longer asked for: an event repeats only when both its number and

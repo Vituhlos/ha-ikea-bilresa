@@ -611,6 +611,34 @@ async def test_a_cover_command_through_its_area_counts_as_newer(hass) -> None:
     )
 
 
+@pytest.mark.parametrize(
+    ("excluded", "expected"),
+    [({"cover.blind"}, False), ({"cover.other"}, True)],
+)
+def test_an_all_cover_command_honors_exclusions(monkeypatch, excluded, expected) -> None:
+    extract_excluded = Mock(return_value=excluded)
+    monkeypatch.setattr(
+        binding_module.target_helpers,
+        "async_extract_excluded_entity_ids",
+        extract_excluded,
+        raising=False,
+    )
+    binding = SimpleNamespace(hass=Mock(), _target="cover.blind")
+
+    assert LightBinding._for_cover(
+        binding,
+        {
+            "domain": "cover",
+            "service_data": {},
+            "target": {
+                "entity_id": "all",
+                "exclude": {"entity_id": "cover.blind"},
+            },
+        },
+    ) is expected
+    extract_excluded.assert_called_once()
+
+
 def test_an_owed_stop_ends_with_the_binding(monkeypatch) -> None:
     binding, _, _ = _cover_button(monkeypatch, RAMP_DIRECTION_UP)
     binding._handle_dispatched_action(_button_action(101, 1, ACTION_HOLD))

@@ -1,14 +1,14 @@
 # Project status and agent handoff
 
-Last updated: **2026-12-03 by Claude Code** (stable 0.7.0 work branch, see the first section); before that **2026-11-16 by Claude Code** (branch `agent/panel-0.6.1`: PR #11 merged; `0.7.0-rc.2` released and deployed; `0.7.0-rc.3` released and deployed; PR #19 merged: scene and script gesture targets; `0.7.0-rc.4` released and deployed; PR #25 and PR #20 merged on 2026-10-29: the theme variables and an action per gesture, BILRESA-21; `0.7.0-rc.5` released and deployed on 2026-10-29; AI-BOOT-00 (BILRESA-61): pull request #78 is open, see `## Done`).
+Last updated: **2026-12-03 by Copilot** (PR #93 release-readiness follow-up; see the first section); before that **2026-12-03 by Claude Code** (stable 0.7.0 work branch); before that **2026-11-16 by Claude Code** (branch `agent/panel-0.6.1`: PR #11 merged; `0.7.0-rc.2` released and deployed; `0.7.0-rc.3` released and deployed; PR #19 merged: scene and script gesture targets; `0.7.0-rc.4` released and deployed; PR #25 and PR #20 merged on 2026-10-29: the theme variables and an action per gesture, BILRESA-21; `0.7.0-rc.5` released and deployed on 2026-10-29; AI-BOOT-00 (BILRESA-61): pull request #78 is open, see `## Done`).
 The dated log up to the first handoff, and the entries `main` wrote on 2026-10-25
 (PR #16, Issue #9 / PRs #14 and #15, PR #13, the 0.6.1 language release), are in
 [docs/archive/PROJECT_STATUS_HISTORY_2026-10-25.md](docs/archive/PROJECT_STATUS_HISTORY_2026-10-25.md).
 
-## Stable 0.7.0 work branch — 2026-12-03, Claude Code
+## Stable 0.7.0 work branch — 2026-12-03, Copilot follow-up
 
-Local branch `release/0.7.0-work` in the worktree `ha-ikea-bilresa-070`, based on
-`agent/panel-0.6.1` `46d8cb5`. **Nothing is pushed**; no PR, tag or release.
+Branch `release/0.7.0-work`, based on `agent/panel-0.6.1` `46d8cb5`.
+PR #93 is open and pushed; no tag or release exists.
 The internal plan and table of every issue and PR is the Outline page
 *Release 0.7.0* (collection *BILRESA – interní vývojová dokumentace*).
 
@@ -22,17 +22,19 @@ repeated Matter events, cover tilt, Repairs notice for removed targets,
 Marketplace category `buttons_remotes`, CI jobs for HA 2026.8 and 2026.12.0b3;
 fixes from an independent Opus review; "Upgrading from 0.6.1" in CHANGELOG.
 
-PR #93 pushed (2026-12-03), marked ready for review after the final Codex and
-CodeRabbit round (an owed cover stop now ends on a command through an area,
-device or `all`; a damaged event history never blocks setup; history saved
-after cleanup; Gate D text aligned), CI green, merge waits for the owner; the manifest says `0.7.0-rc.8`, not
-tagged or released. Not done: replies to issue and PR authors
-(drafts in Outline, not posted); merge and release (owner's decision).
-Section I of `docs/HARDWARE_TEST.md` rates blocks A to H by evidence; no
-physical check blocks 0.7.0, one (P1, Matter Server restart during a hold) is
-recommended as confirmation; #4 gets an original icon in `brand/` while the name and domain
-stay. The evidence gate that replaces blanket hardware validation is a
-proposal in its own commit for the owner to accept or drop.
+PR #93 is marked ready for review; the manifest says `0.7.0-rc.8`, not tagged
+or released. CI passed on the previously reviewed head, not on this follow-up.
+Codex's indirect-target finding is
+fixed; the latest CodeRabbit review identified an `entity_id: all` exclusion
+case, which is fixed in this handoff. Its Gate D concern is reflected in
+`docs/HARDWARE_TEST.md`: until the stop-after-outage behavior is fixed and
+verified, the Matter Server restart during a hold remains one required check
+before a stable release. This is a specific hardware gap, not blanket physical
+testing. A pre-release is only a test candidate; its description must keep this
+check open. The proposed Gate D evidence policy remains for the owner to accept
+or reject. Not done: merge and release (owner's decision).
+Files changed in this follow-up: `binding.py`, `tests/test_binding.py`,
+`CHANGELOG.md`, `docs/HARDWARE_TEST.md`, and this status file.
 
 Verified (no hardware, no real Matter Server, all in isolated containers):
 
@@ -69,6 +71,22 @@ Verified (no hardware, no real Matter Server, all in isolated containers):
   follow state-only targets; form text. Declined with reasons in the PR:
   waiting for the switch of #90 before each notch. CI green on 2026.8 and
   2026.12.0.
+- Latest review follow-up: a regression test was added for `entity_id: all`
+  exclusions; the 2026.12-only exclusion helper is feature-detected for HA
+  2026.8. Validation is pending, and CodeRabbit has not reviewed this follow-up.
+- CI run `47090611559` passed on the previous head
+  `3f95426dd02cad9bc1b120f5dfb1f403cbf8c35d`; it does not validate the current
+  edits. `python tools/check.py --full` reports JSON, compile, syntax, diff,
+  mypy and Node gates as ok; format and lint cannot run because Ruff is absent,
+  and pytest cannot run (`No module named pytest`). The focused command
+  `python -m pytest -q tests/test_binding.py -k
+  all_cover_command_honors_exclusions` is blocked by the same missing pytest.
+  `python -m compileall -q custom_components/ikea_bilresa/binding.py
+  tests/test_binding.py`, `git diff --check`, and a manual manifest/changelog
+  version check pass.
+- Hardware validation: not performed in this cloud environment. The Matter
+  Server restart-during-hold check remains required before a stable release;
+  no physical result is claimed.
 - Panel in a browser on HA 2026.12.0b3: loads, German follows the profile
   language, the first-notch fade, the switch turned off while turning and the
   tilt mode show their stored values; with a visionOS-like theme (state icon
@@ -77,6 +95,12 @@ Verified (no hardware, no real Matter Server, all in isolated containers):
   notice, and no other notice of the integration appears.
 - Earlier on HA 2026.10.4: covers, helpers, media, ramp settings, volume
   ceiling and the panel in a browser (see the Outline page).
+- Known risk: a stop action accepted by Home Assistant but failing during a
+  Matter outage is not retried solely because the connection returns. The P1
+  physical check remains open; CodeQL and secret scanning have not yet run.
+- Next action: run the existing CI matrix and review the new head, then have
+  the owner decide whether to accept the proposed Gate D policy; publish rc.8
+  only as a test candidate with the P1 check clearly listed as pending.
 
 Throwaway scripts of these runs live outside the repository (scratchpad
 `e2e070/`: `run_native.py`, `run_upgrade.py`, `common.py`).

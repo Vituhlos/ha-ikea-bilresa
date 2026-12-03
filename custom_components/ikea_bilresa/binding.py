@@ -38,6 +38,7 @@ from homeassistant.const import (
 )
 from homeassistant.core import Context, Event, HomeAssistant, State, callback
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import target as target_helpers
 from homeassistant.helpers.dispatcher import (
     async_dispatcher_connect,
     async_dispatcher_send,
@@ -1621,13 +1622,22 @@ class LightBinding:
         if data.get("domain") != "cover":
             return False
         service_data = data.get("service_data") or {}
-        if service_data.get(ATTR_ENTITY_ID) == ENTITY_MATCH_ALL:
-            return True
+        target = data.get("target")
+        target_data = (
+            {**service_data, **target} if isinstance(target, Mapping) else service_data
+        )
+        selection = TargetSelection(target_data)
+        if ENTITY_MATCH_ALL in selection.entity_ids:
+            extract_excluded = getattr(
+                target_helpers, "async_extract_excluded_entity_ids", None
+            )
+            excluded = (
+                extract_excluded(self.hass, selection) if extract_excluded else set()
+            )
+            return self._target not in excluded
         # The event carries the target as chosen: an area, a device, a floor
         # or a label reaches the cover only through the registries.
-        selected = async_extract_referenced_entity_ids(
-            self.hass, TargetSelection(service_data)
-        )
+        selected = async_extract_referenced_entity_ids(self.hass, selection)
         return self._target in selected.referenced | selected.indirectly_referenced
 
     @callback

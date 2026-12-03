@@ -10,7 +10,9 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 ## [0.7.0-rc.8] - 2026-12-03
 
 Last release candidate before stable 0.7.0, for the hardware tests of
-`docs/HARDWARE_TEST.md` section I. Not hardware-validated.
+`docs/HARDWARE_TEST.md` section I. Not hardware-validated. The Matter Server
+restart-during-hold check in section I remains open and is required before a
+stable release.
 
 ### Upgrading from 0.6.1
 - **Reload the browser page** (or clear the app's cache) after updating. Until
