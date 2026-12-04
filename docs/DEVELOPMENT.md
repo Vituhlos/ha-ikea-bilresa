@@ -128,11 +128,11 @@ pull request.
 
 ### Gate D: evidence for device-facing behaviour
 
-> **Status: proposed, not yet accepted by the maintainer.** The evidence
-> hierarchy below is the proposed rule for 0.7.0. Until the maintainer accepts
-> it, do not use it to waive a physical check the current release gate requires;
-> in particular the targeted cover-stop check (`docs/HARDWARE_TEST.md`
-> section I) stays required for a stable release.
+> **Status: accepted by the maintainer on 2026-12-04.** The evidence
+> hierarchy below is the rule for 0.7.0. Acceptance is not hardware validation:
+> the targeted cover-stop check (`docs/HARDWARE_TEST.md` section I, P1 Run A)
+> stays required for a stable release. A clearly labelled pre-release may be
+> used to obtain this evidence, as described in section 5.
 
 A change to event decoding, bindings, timing, reconnect behaviour or supported
 targets is release-ready when every behaviour it touches has the strongest
@@ -155,9 +155,8 @@ evidence that can reach it, recorded with its class (see
    demonstrably makes fail-safe gets a recommended check, not a required one.
 
 `docs/HARDWARE_TEST.md` lists, per release, the behaviours with their evidence
-and the physical checks that remain, each with the gap it closes. Once the
-proposal is accepted, a missing physical check that no gap requires does not
-block a release. Never word a lab
+and the physical checks that remain, each with the gap it closes. A missing
+physical check that no gap requires does not block a release. Never word a lab
 or container result as hardware-observed.
 
 ## 4. Review the final diff

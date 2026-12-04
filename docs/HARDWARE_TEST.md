@@ -398,15 +398,15 @@ controls. Record the Home Assistant version, browser, theme and language.
 
 ## I. Stable 0.7.0: evidence per block and the physical checks still needed
 
-> **Status: the evidence-based Gate D is a proposal the maintainer has not
-> accepted** (`docs/DEVELOPMENT.md`). The evidence classes below describe what
-> each block already has; they waive no physical check. The checks required by
-> the current release gate, notably P1 below, stay required until the maintainer
-> accepts the proposal. The maintainer owns no motorised blinds; this is recorded
-> only, so P1 stays open until someone with a real cover and Thread/Matter setup
-> observes it.
+> **Status: the evidence-based Gate D was accepted by the maintainer on
+> 2026-12-04** (`docs/DEVELOPMENT.md`). The evidence classes below describe what
+> each block already has; acceptance does not establish a hardware result.
+> P1 Run A remains required before stable 0.7.0. The maintainer owns no
+> motorised blinds, so P1 stays open until someone with a real cover and
+> Thread/Matter setup observes a passing result. A clearly labelled
+> pre-release may be used for this test.
 
-Under the proposal, physical tests would be asked for only where no other
+Under the accepted rule, physical tests are required only where no other
 evidence class reaches. The classes are those of `.claude/skills/bilresa-agent-lab/references/evidence.md`:
 
 * **F**: emulated original firmware 1.9.15 (ARM emulation of the original image;

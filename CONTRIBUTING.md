@@ -59,8 +59,8 @@ validation**. Changes to event decoding, control bindings, timing, reconnect
 behavior or supported targets need evidence that reaches them: the lab and its
 firmware models, a real Home Assistant, and a physical BILRESA where those cannot
 reach (see [docs/HARDWARE_TEST.md](docs/HARDWARE_TEST.md)). This evidence-based
-rule is a proposal the maintainer has not accepted yet; until he does, the
-physical checks the current release gate requires stay required. Say in the PR what
+rule was accepted by the maintainer on 2026-12-04; P1 Run A remains required
+before stable 0.7.0. Say in the PR what
 you ran; an honest "not tested on hardware" is always acceptable, an unverified
 "works" is not.
 
