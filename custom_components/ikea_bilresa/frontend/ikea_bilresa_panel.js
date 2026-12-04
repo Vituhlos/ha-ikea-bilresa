@@ -1903,6 +1903,7 @@ class IkeaBilresaPanel extends HTMLElement {
     // The external channels the owner switched, so another client's change to
     // a channel nobody here touched is not written back from an older copy.
     this._externalDirty = new Set();
+    this._enabledDirty = new Set();
     // The wheel whose stored settings must be loaded again before it is saved:
     // a save went through but the reload after it failed.
     this._settingsReload = null;
@@ -4466,6 +4467,13 @@ class IkeaBilresaPanel extends HTMLElement {
     if (this._settingsDraftKey !== wheel.key) {
       this._settingsDirty = new Set();
       this._externalDirty = new Set();
+      this._enabledDirty = new Set();
+    }
+    const enabledBefore = this._settingsStateFor(wheel).channel_enabled;
+    if (patch.channel_enabled) {
+      Object.keys(patch.channel_enabled).forEach((key) => {
+        if (enabledBefore[key] !== patch.channel_enabled[key]) this._enabledDirty.add(key);
+      });
     }
     const before = this._settingsStateFor(wheel).channel_external;
     if (patch.channel_external) {
@@ -4480,9 +4488,9 @@ class IkeaBilresaPanel extends HTMLElement {
   }
 
   // The stored map with only the channels the owner switched laid over it.
-  _externalOnto(base, draft) {
+  _externalOnto(base, draft, dirty = this._externalDirty) {
     const merged = { ...base };
-    this._externalDirty.forEach((key) => {
+    dirty.forEach((key) => {
       if (key in draft) merged[key] = draft[key];
     });
     return merged;
@@ -4529,7 +4537,14 @@ class IkeaBilresaPanel extends HTMLElement {
       const payload = {
         type: SETTINGS_SAVE,
         wheel: wheel.key,
-        channel_enabled: channels.channel_enabled,
+        channel_enabled:
+          channels === draft
+            ? this._externalOnto(
+                stored.channel_enabled,
+                draft.channel_enabled,
+                this._enabledDirty,
+              )
+            : channels.channel_enabled,
         channel_external:
           external === draft
             ? this._externalOnto(stored.channel_external, draft.channel_external)
@@ -4565,6 +4580,7 @@ class IkeaBilresaPanel extends HTMLElement {
           this._settingsDraftKey = null;
           this._settingsDirty = new Set();
           this._externalDirty = new Set();
+          this._enabledDirty = new Set();
           await this._refreshSnapshot();
         }
         return;
@@ -4574,7 +4590,14 @@ class IkeaBilresaPanel extends HTMLElement {
       // sees while the snapshot loads, so an edit made meanwhile builds on it.
       if (this._settingsDraft && this._settingsDraftKey === wheel.key) {
         Object.entries(submitted).forEach(([name, value]) => {
-          if (name === "channel_external") {
+          if (name === "channel_enabled") {
+            [...this._enabledDirty].forEach((key) => {
+              if (this._settingsDraft[name][key] === value[key]) {
+                this._enabledDirty.delete(key);
+              }
+            });
+            if (!this._enabledDirty.size) this._settingsDirty.delete(name);
+          } else if (name === "channel_external") {
             [...this._externalDirty].forEach((key) => {
               if (this._settingsDraft[name][key] === value[key]) {
                 this._externalDirty.delete(key);
@@ -4635,9 +4658,19 @@ class IkeaBilresaPanel extends HTMLElement {
         this._externalDirty.delete(key);
       }
     });
+    this._enabledDirty.forEach((key) => {
+      if (current.channel_enabled[key] === base.channel_enabled[key]) {
+        this._enabledDirty.delete(key);
+      }
+    });
+    if (!this._enabledDirty.size) this._settingsDirty.delete("channel_enabled");
     if (!this._externalDirty.size) this._settingsDirty.delete("channel_external");
     this._settingsDirty.forEach((name) => {
-      if (name !== "channel_external" && this._sameSetting(name, current[name], base[name])) {
+      if (
+        name !== "channel_external" &&
+        name !== "channel_enabled" &&
+        this._sameSetting(name, current[name], base[name])
+      ) {
         this._settingsDirty.delete(name);
       }
     });
@@ -4645,6 +4678,7 @@ class IkeaBilresaPanel extends HTMLElement {
       this._settingsDraft = null;
       this._settingsDraftKey = null;
       this._externalDirty = new Set();
+      this._enabledDirty = new Set();
       return;
     }
     const merged = { ...base };
@@ -4652,7 +4686,13 @@ class IkeaBilresaPanel extends HTMLElement {
       merged[name] =
         name === "channel_external"
           ? this._externalOnto(base.channel_external, current.channel_external)
-          : current[name];
+          : name === "channel_enabled"
+            ? this._externalOnto(
+                base.channel_enabled,
+                current.channel_enabled,
+                this._enabledDirty,
+              )
+            : current[name];
     });
     this._settingsDraft = merged;
   }

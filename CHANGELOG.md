@@ -136,9 +136,11 @@ stable release.
   hold.** A completion event of an earlier gesture on a different endpoint leaves
   the open press alone, and a hold that borrowed another endpoint's press uses it
   up, so a later hold needs a new press.
-- **A repeated hold from another endpoint keeps its release.** A valid hold
-  repeated more than ten seconds in is no longer treated as stale, so the
-  following release still ends the ramp or movement.
+- **A repeated hold keeps its release.** A hold that was really late (not seen
+  starting live) is still dropped with its release, but a valid hold that was
+  already accepted and is repeated more than ten seconds in, on its own or
+  another endpoint, is not treated as stale, so the release still ends the ramp
+  or movement.
 - **A command the cover does not support no longer cancels an owed stop.** One
   check (the cover's feature flags, an available cover, the same axis) decides
   it for the binding's own and for external service calls.
@@ -152,7 +154,7 @@ stable release.
   first batch keeps the first-notch transition.
 - **Panel: a save the server confirmed stays shown when the reload after it
   fails.** The panel says so and loads the stored settings before the next save.
-  External-channel switches are tracked per channel, so saving one channel does
+  Channel and external-channel switches are tracked per channel, so saving one channel does
   not overwrite another client's change to the other, and the keyboard focus
   returns to the switch after its save.
 - **Panel: a button hold at the end of a cover's travel** is described as the

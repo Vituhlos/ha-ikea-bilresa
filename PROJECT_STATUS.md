@@ -5,6 +5,17 @@ The dated log up to the first handoff, and the entries `main` wrote on 2026-10-2
 (PR #16, Issue #9 / PRs #14 and #15, PR #13, the 0.6.1 language release), are in
 [docs/archive/PROJECT_STATUS_HISTORY_2026-10-25.md](docs/archive/PROJECT_STATUS_HISTORY_2026-10-25.md).
 
+## Stable 0.7.0 work branch — 2026-12-04, CodeRabbit follow-up (2 Major, 1 Minor)
+
+Incremental review of `9a90eba`. Fixed: same-endpoint repeated hold after 10 s
+no longer drops its release (admitted holds are tracked until release, initial
+press or reset; late holds are still dropped); `channel_enabled` is tracked per
+channel (`_enabledDirty`) like `_externalDirty`; CHANGELOG and HARDWARE_TEST.md
+distinguish a late hold from a repeat of an accepted one. Not done on purpose:
+the `tests/replay.py` Minor. Tests: `tests/test_engine.py` 55 passed, frontend
+140 passed; both new tests failed before and pass after. Full matrix left to CI.
+Hardware validation: none; Gate D and P1 unchanged.
+
 ## Stable 0.7.0 work branch — 2026-12-03, last rc.8 round (12 findings)
 
 Codex review 6178350214 and CodeRabbit review 6178468733 of `15c7045`, 12 unique

@@ -96,8 +96,8 @@ class GestureEngine:
         # an event that finishes that endpoint's press, or a hold that adopts
         # it, ends the evidence.
         self._node_press_started: dict[int, tuple[int, float]] = {}
-        # Holds that adopted another endpoint's press and have not been
-        # released; a repeat of such a hold is not a second hold.
+        # Holds admitted and not yet released, on their own press or another
+        # endpoint's; a repeat of such a hold is not a second hold.
         self._cross_holds: set[tuple[int, int]] = set()
         # Holds judged stale; their LongRelease is dropped with them.
         self._stale_holds: set[tuple[int, int]] = set()
@@ -241,9 +241,9 @@ class GestureEngine:
             )
         if event_type == _LONG_PRESS:
             if key in self._cross_holds:
-                # A repeat of a hold already admitted on another endpoint's
-                # press is not a second hold, and must not be classified stale:
-                # that would drop the release of the hold that is running.
+                # A repeat of a hold already admitted is not a second hold, and
+                # must not be classified stale: that would drop the release of
+                # the hold that is running.
                 return None
             since: float | None = (
                 None if observed_duration_ms is None else observed_duration_ms / 1000
@@ -275,6 +275,7 @@ class GestureEngine:
                 )
                 return None
             self._stale_holds.discard(key)
+            self._cross_holds.add(key)
             return WheelAction(
                 **base,
                 type=ACTION_HOLD,

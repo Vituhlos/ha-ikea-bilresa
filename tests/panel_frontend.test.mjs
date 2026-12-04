@@ -3050,3 +3050,23 @@ test("the keyboard focus returns to the control a save disabled", async () => {
   await panel._saveSettings(backend.wheel(), "external");
   assert.equal(control.focused, 1);
 });
+
+test("a channel switch saved after a failed reload keeps another client's change to the other channel", async () => {
+  const panel = newPanel();
+  const backend = settingsBackend(panel);
+  panel._updateSettingsDraft(backend.wheel(), { channel_enabled: { 1: false, 2: true } });
+  backend.failures.overview = true;
+  await panel._saveSettings(backend.wheel(), "channels");
+  assert.deepEqual(backend.server.channel_enabled, { 1: false, 2: true });
+
+  // Another client switches channel 2 off; the owner switches channel 1 on.
+  backend.server.channel_enabled = { 1: false, 2: false };
+  backend.server.revision += 1;
+  backend.failures.overview = false;
+  panel._updateSettingsDraft(backend.wheel(), { channel_enabled: { 1: true, 2: true } });
+  await panel._saveSettings(backend.wheel(), "channels");
+
+  assert.deepEqual(backend.server.channel_enabled, { 1: true, 2: false });
+  assert.equal(backend.saves[1].expected_revision, "r3");
+  assert.equal(panel._enabledDirty.size, 0);
+});

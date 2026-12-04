@@ -453,6 +453,8 @@ It is now closed in code and checked in HA, through both event sources:
   restart.
 * A hold whose press did not arrive in the current connection, or that arrives
   more than ten seconds after its press, moves nothing; its release goes with it.
+  A valid hold that was already accepted and is repeated later (also after more
+  than ten seconds) is no second hold and not a late one: its release is kept.
   The engine forgets every press when the connection drops.
 * A stop a cover still owes is kept for at most two minutes. The binding awaits
   the Home Assistant service result and retries after a reconnect if Home
