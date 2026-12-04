@@ -1326,30 +1326,35 @@ async def test_a_movement_report_during_a_failed_stop_requests_one_retry(
 
     monkeypatch.setattr(ServiceRegistry, "async_call", call_service)
     binding = _live_cover_binding(hass, connected)
-    try:
-        binding._send_cover_stop()
-        await _started(first_started)
+    with _releasing(fail_first):
+        try:
+            binding._send_cover_stop()
+            await _started(first_started)
 
-        new_state = hass.states.get("cover.blind")
-        binding._handle_target_state_change(
-            SimpleNamespace(data={"entity_id": "cover.blind", "new_state": new_state})
-        )
-        assert binding._cover_stop_retry_pending
+            new_state = hass.states.get("cover.blind")
+            binding._handle_target_state_change(
+                SimpleNamespace(
+                    data={"entity_id": "cover.blind", "new_state": new_state}
+                )
+            )
+            assert binding._cover_stop_retry_pending
 
-        fail_first.set()
-        await hass.async_block_till_done()
+            fail_first.set()
+            await hass.async_block_till_done()
 
-        assert calls == ["stop_cover", "stop_cover"]
-        assert binding._cover_stop_owed
-        assert binding._cover_stop_retry_used
+            assert calls == ["stop_cover", "stop_cover"]
+            assert binding._cover_stop_owed
+            assert binding._cover_stop_retry_used
 
-        binding._handle_target_state_change(
-            SimpleNamespace(data={"entity_id": "cover.blind", "new_state": new_state})
-        )
-        await hass.async_block_till_done()
-        assert calls == ["stop_cover", "stop_cover"]
-    finally:
-        binding._clear_owed_stop()
+            binding._handle_target_state_change(
+                SimpleNamespace(
+                    data={"entity_id": "cover.blind", "new_state": new_state}
+                )
+            )
+            await hass.async_block_till_done()
+            assert calls == ["stop_cover", "stop_cover"]
+        finally:
+            binding._clear_owed_stop()
 
     assert not binding._cover_stop_owed
     assert binding._owed_stop_unsub is None
@@ -6185,15 +6190,20 @@ _COVER_CLOSE = CoverEntityFeature.CLOSE
         _COVER_STOP,
     ],
 )
+@pytest.mark.parametrize("position", [None, 0, 50, 100])
 async def test_the_panel_describes_what_a_button_cover_hold_really_does(
-    hass, features, direction, ramp_mode
+    hass, features, direction, ramp_mode, position
 ) -> None:
     """The panel's hold row is compared with the services the runtime calls."""
     from custom_components.ikea_bilresa.panel_models import (
         _button_gesture_summaries,
     )
 
-    hass.states.async_set("cover.blind", "open", {"supported_features": int(features)})
+    attributes = {"supported_features": int(features)}
+    if position is not None:
+        attributes["current_position"] = position
+        attributes["current_tilt_position"] = position
+    hass.states.async_set("cover.blind", "open", attributes)
     calls: list[str] = []
 
     def recorder(service: str):
@@ -6244,3 +6254,288 @@ async def test_the_panel_describes_what_a_button_cover_hold_really_does(
     # Never a tilt, and a stop only after a movement.
     assert not any("tilt" in call for call in calls)
     assert ("stop_cover" in calls) is bool(moves)
+
+
+async def _noop_service(_call) -> None:
+    return None
+
+
+@pytest.mark.parametrize(
+    ("owed_tilt", "service", "missing"),
+    [
+        (False, "close_cover", CoverEntityFeature.CLOSE),
+        (False, "open_cover", CoverEntityFeature.OPEN),
+        (True, "close_cover_tilt", CoverEntityFeature.CLOSE_TILT),
+        (True, "open_cover_tilt", CoverEntityFeature.OPEN_TILT),
+    ],
+)
+@pytest.mark.parametrize("supported", [False, True])
+async def test_a_command_the_cover_cannot_run_keeps_the_owed_stop(
+    hass, owed_tilt, service, missing, supported
+) -> None:
+    """Home Assistant rejects it, so nothing replaces the stop still owed."""
+    _fail_cover_stops(hass)
+    for name in ("close_cover", "close_cover_tilt"):
+        hass.services.async_register("cover", name, _noop_service)
+    features = _ALL_COVER_FEATURES & ~(0 if supported else int(missing))
+    binding = _live_cover_binding(hass, [True], tilt=owed_tilt)
+    hass.states.async_set("cover.blind", "opening", {"supported_features": features})
+    unsubscribe = binding.async_attach()
+    binding._send_cover_stop()
+    await hass.async_block_till_done()
+    assert binding._cover_stop_owed
+    result = {"kind": "entity_action", "action": "x", "target": "cover.blind"}
+
+    # The binding's own press, then the same command from outside.
+    binding._call_entity("cover", service, "cover.blind", result=result)
+    await hass.async_block_till_done()
+    assert binding._cover_stop_owed is (not supported)
+
+    if supported:
+        binding._send_cover_stop()
+        await hass.async_block_till_done()
+        assert binding._cover_stop_owed
+    with contextlib.suppress(Exception):
+        await hass.services.async_call(
+            "cover", service, {"entity_id": "cover.blind"}, blocking=True
+        )
+    await hass.async_block_till_done()
+    assert binding._cover_stop_owed is (not supported)
+    binding._clear_owed_stop()
+    unsubscribe()
+    await hass.async_block_till_done()
+
+
+def _ramp_binding(hass, **extra) -> tuple[LightBinding, list]:
+    async def turn_off(_call) -> None:
+        hass.states.async_set("switch.adaptive", "off")
+
+    binding, sent = _al_binding(
+        hass,
+        turn_off,
+        **{
+            CONF_MODE: MODE_BRIGHTNESS,
+            CONF_RAMP_MODE: MODE_BRIGHTNESS,
+            CONF_HOLD_ACTION: HOLD_RAMP,
+            **extra,
+        },
+    )
+    binding._min_command_interval = 0.2
+    binding._ramp_interval = timedelta(minutes=5)  # no tick within the test
+    return binding, sent
+
+
+@pytest.mark.parametrize("ramp_mode", [MODE_BRIGHTNESS, MODE_COLOR_TEMP])
+async def test_a_value_a_hold_left_waiting_goes_when_the_hold_is_released(
+    hass, ramp_mode
+) -> None:
+    binding, sent = _ramp_binding(hass, **{CONF_RAMP_MODE: ramp_mode})
+    key = "brightness" if ramp_mode == MODE_BRIGHTNESS else "color_temp_kelvin"
+    binding._rotate_by(1, True)  # 138, at once
+    binding._start_ramp()  # the hold's first value waits for the interval
+    await hass.async_block_till_done()
+    assert binding._pending_command is not None
+    assert binding._pending_unsub is not None
+
+    binding._stop_ramp(change_direction=True)
+    assert binding._pending_command is None
+    assert binding._pending_unsub is None
+    assert binding._tracked is None
+    await _fire_timers(hass)
+    assert sent == [{"brightness": 138}], key
+
+    # A later hold is its own: its value goes out once the interval is over.
+    binding._last_command_at = time.monotonic() - 10
+    binding._start_ramp()
+    await hass.async_block_till_done()
+    assert len(sent) == 2
+    binding._stop_ramp(change_direction=False)
+    assert binding._pending_command is None
+
+
+async def test_a_turn_during_a_hold_outlives_the_release_of_the_hold(hass) -> None:
+    binding, sent = _ramp_binding(hass)
+    binding._rotate_by(1, True)  # 138, at once
+    binding._start_ramp()  # waits: the hold's value
+    hold = binding._ramp_action
+    turn = _action(ACTION_HOLD)
+    binding._active_action = turn
+    binding._rotate_by(1, True)  # the same quantity, by another gesture
+    binding._active_action = None
+    assert binding._pending_command is not None
+    assert binding._pending_command[5] is turn
+
+    binding._stop_ramp(change_direction=False)
+
+    assert hold is not turn
+    assert binding._pending_command is not None  # the turn stays queued
+    await _fire_timers(hass)
+    assert [list(c) for c in sent] == [["brightness"], ["brightness"]]
+    assert binding._pending_command is None
+
+
+async def test_a_released_hold_while_the_switch_is_off_sends_nothing_later(
+    hass,
+) -> None:
+    gate = asyncio.Event()
+
+    async def turn_off(_call) -> None:
+        await gate.wait()
+        hass.states.async_set("switch.adaptive", "off")
+
+    binding, sent = _al_binding(
+        hass,
+        turn_off,
+        **{CONF_MODE: MODE_BRIGHTNESS, CONF_RAMP_MODE: MODE_COLOR_TEMP},
+        **{CONF_HOLD_ACTION: HOLD_RAMP},
+    )
+    binding._ramp_interval = timedelta(minutes=5)
+    binding._rotate_by(1, True)  # 138
+    binding._min_command_interval = 0.2
+    hass.states.async_set("switch.adaptive", "on")
+    with _releasing(gate):
+        binding._start_ramp()  # queued behind the switch-off
+        binding._stop_ramp(change_direction=False)  # released before it ends
+        gate.set()
+        await hass.async_block_till_done()
+    await _fire_timers(hass)
+
+    assert [list(c) for c in sent] == [["brightness"]]
+    assert binding._pending_command is None
+    assert binding._switch_pending_rotations == []
+
+
+@pytest.mark.parametrize(
+    ("after", "sent_values"),
+    [
+        ("off", [{"brightness": 138}]),
+        ("on", []),
+        ("unknown", []),
+        ("unavailable", []),
+    ],
+)
+async def test_only_a_switch_that_reports_off_lets_a_value_through(
+    hass, after, sent_values
+) -> None:
+    async def turn_off(_call) -> None:
+        hass.states.async_set("switch.adaptive", after)
+
+    binding, sent = _al_binding(hass, turn_off)
+    hass.states.async_set("switch.adaptive", "on")
+    binding._min_command_interval = 0.0
+
+    binding._rotate_by(1, True)
+    await hass.async_block_till_done()
+
+    assert sent == sent_values
+    assert binding._switch_off_task is None
+    assert binding._pending_command is None
+    assert binding._switch_pending_rotations == []
+    assert (binding._tracked is None) is (not sent_values)
+
+
+@pytest.mark.parametrize("before", ["unknown", "unavailable"])
+async def test_a_switch_that_does_not_report_off_is_turned_off_first(
+    hass, before
+) -> None:
+    called = []
+
+    async def turn_off(_call) -> None:
+        called.append("turn_off")
+        hass.states.async_set("switch.adaptive", "off")
+
+    binding, sent = _al_binding(hass, turn_off)
+    hass.states.async_set("switch.adaptive", before)
+    binding._min_command_interval = 0.0
+
+    binding._rotate_by(1, True)
+    await hass.async_block_till_done()
+
+    assert called == ["turn_off"]
+    assert sent == [{"brightness": 138}]
+
+
+async def test_a_switch_that_does_not_exist_blocks_nothing(hass) -> None:
+    called = []
+
+    async def turn_off(_call) -> None:
+        called.append("turn_off")
+
+    binding, sent = _al_binding(hass, turn_off)
+    hass.states.async_remove("switch.adaptive")
+    binding._min_command_interval = 0.0
+
+    binding._rotate_by(1, True)
+    await hass.async_block_till_done()
+
+    assert called == []
+    assert sent == [{"brightness": 138}]
+
+
+@pytest.mark.parametrize("state", ["unknown", "unavailable"])
+async def test_a_waiting_value_is_dropped_when_the_switch_stops_reporting_off(
+    hass, state
+) -> None:
+    async def turn_off(_call) -> None:
+        return None
+
+    binding, sent = _al_binding(hass, turn_off)
+    binding._min_command_interval = 0.2
+    binding._rotate_by(1, True)
+    binding._rotate_by(1, True)  # waits for its timer
+    await hass.async_block_till_done()
+    assert sent == [{"brightness": 138}]
+
+    hass.states.async_set("switch.adaptive", state)
+    await _fire_timers(hass)
+
+    assert sent == [{"brightness": 138}]
+    assert binding._pending_command is None
+    assert binding._pending_unsub is None
+    assert binding._tracked is None
+
+
+async def test_a_waiting_value_keeps_the_scroll_it_was_made_in(hass) -> None:
+    async def turn_off(_call) -> None:
+        hass.states.async_set("switch.adaptive", "off")
+
+    binding, sent = _al_binding(hass, turn_off)
+    binding._transition = 0.5
+    binding._min_command_interval = 0.2
+    binding._scroll_epoch = 3
+    binding._rotate_by(1, True)
+    binding._rotate_by(1, True)  # waits, made in scroll 3
+    await hass.async_block_till_done()
+    assert binding._commanded_epoch == 3
+
+    binding._scroll_epoch = 4  # a new scroll begins before the value goes out
+    await _fire_timers(hass)
+
+    assert len(sent) == 2
+    assert binding._commanded_epoch == 3
+    # The new scroll has sent nothing: its first batch is not a follow-up.
+    assert binding._smoothing_transition(1) == binding._first_transition
+
+
+async def test_a_rotation_waiting_for_the_switch_keeps_its_scroll(hass) -> None:
+    gate = asyncio.Event()
+
+    async def turn_off(_call) -> None:
+        await gate.wait()
+        hass.states.async_set("switch.adaptive", "off")
+
+    binding, sent = _al_binding(hass, turn_off)
+    binding._transition = 0.5
+    binding._min_command_interval = 0.0
+    hass.states.async_set("switch.adaptive", "on")
+    binding._scroll_epoch = 3
+    with _releasing(gate):
+        binding._rotate_by(1, True)
+        binding._scroll_epoch = 4
+        gate.set()
+        await hass.async_block_till_done()
+
+    assert len(sent) == 1
+    assert binding._commanded_epoch == 3
+    assert binding._origin_epoch is None
+    assert binding._smoothing_transition(1) == binding._first_transition

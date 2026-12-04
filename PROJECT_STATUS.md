@@ -1,9 +1,43 @@
 # Project status and agent handoff
 
-Last updated: **2026-12-03 by Copilot** (PR #93 final rc.8 stabilization, see the first section); before that **2026-12-03 by Copilot** (PR #93 second review round); before that **2026-12-03 by Copilot** (PR #93 CodeRabbit full-review fixes, see the first section); before that **2026-12-03 by Copilot** (PR #93 retry and switch-order review follow-up; see the first section); before that **2026-12-03 by Copilot** (PR #93 release-readiness follow-up); before that **2026-12-03 by Claude Code** (stable 0.7.0 work branch); before that **2026-11-16 by Claude Code** (branch `agent/panel-0.6.1`: PR #11 merged; `0.7.0-rc.2` released and deployed; `0.7.0-rc.3` released and deployed; PR #19 merged: scene and script gesture targets; `0.7.0-rc.4` released and deployed; PR #25 and PR #20 merged on 2026-10-29: the theme variables and an action per gesture, BILRESA-21; `0.7.0-rc.5` released and deployed on 2026-10-29; AI-BOOT-00 (BILRESA-61): pull request #78 is open, see `## Done`).
+Last updated: **2026-12-03 by Copilot** (PR #93 last rc.8 stabilization round, 12 findings, see the first section); before that **2026-12-03 by Copilot** (PR #93 final rc.8 stabilization); before that **2026-12-03 by Copilot** (PR #93 second review round); before that **2026-12-03 by Copilot** (PR #93 CodeRabbit full-review fixes, see the first section); before that **2026-12-03 by Copilot** (PR #93 retry and switch-order review follow-up; see the first section); before that **2026-12-03 by Copilot** (PR #93 release-readiness follow-up); before that **2026-12-03 by Claude Code** (stable 0.7.0 work branch); before that **2026-11-16 by Claude Code** (branch `agent/panel-0.6.1`: PR #11 merged; `0.7.0-rc.2` released and deployed; `0.7.0-rc.3` released and deployed; PR #19 merged: scene and script gesture targets; `0.7.0-rc.4` released and deployed; PR #25 and PR #20 merged on 2026-10-29: the theme variables and an action per gesture, BILRESA-21; `0.7.0-rc.5` released and deployed on 2026-10-29; AI-BOOT-00 (BILRESA-61): pull request #78 is open, see `## Done`).
 The dated log up to the first handoff, and the entries `main` wrote on 2026-10-25
 (PR #16, Issue #9 / PRs #14 and #15, PR #13, the 0.6.1 language release), are in
 [docs/archive/PROJECT_STATUS_HISTORY_2026-10-25.md](docs/archive/PROJECT_STATUS_HISTORY_2026-10-25.md).
+
+## Stable 0.7.0 work branch — 2026-12-03, last rc.8 round (12 findings)
+
+Codex review 6178350214 and CodeRabbit review 6178468733 of `15c7045`, 12 unique
+findings, all justified. Hardware validation: none. Gate D stays an unaccepted
+proposal; the cover-stop check (P1, Run A) stays required and undone (the
+maintainer owns no motorised blinds).
+
+| # | Cause | Fix | Test |
+|---|---|---|---|
+| 1 | A repeated cross-endpoint LongPress after 10 s was classed stale, so its release was dropped | A repeat of a key in `_cross_holds` returns at once; adoption pops the press | `test_a_repeated_cross_group_hold_keeps_its_release` (3 s, 15 s) |
+| 2 | An unsupported command cancelled the owed stop | `_cover_accepts` (feature flags, available, axis) shared by the external and the binding's own path | `test_a_command_the_cover_cannot_run_keeps_the_owed_stop` |
+| 3 | A ramp value queued by the rate limit outlived its hold | The pending tuple carries `ramp`; `_stop_ramp` drops it (other gestures' values stay) | `test_a_value_a_hold_left_waiting_goes_when_the_hold_is_released` and two more |
+| 4 | `unknown`/`unavailable` counted as switched off | `_switch_blocks`: only an existing state that is not `off` blocks; a missing entity is "not configured"; no retry or wait | `test_only_a_switch_that_reports_off_lets_a_value_through` and four more |
+| 5 | A queued value marked a newer scroll as served | Pending and queued rotations keep their origin epoch | `test_a_waiting_value_keeps_the_scroll_it_was_made_in`, `test_a_rotation_waiting_for_the_switch_keeps_its_scroll` |
+| 6 | A reload failure after a confirmed save showed the old value | The draft keeps the confirmed values, a message says so (`settings_saved_refresh_failed`, EN/CS/DE) and the next save reloads first | three tests in `tests/panel_frontend.test.mjs` |
+| 7 | The whole external map was written back | `_externalDirty` per channel; only those are laid over the latest server map | two tests in `tests/panel_frontend.test.mjs` |
+| 8 | Focus lost on the disabled switch | The focused id is remembered and restored after the save unless focus moved | focus test in `tests/panel_frontend.test.mjs` |
+| 9 | The panel ignored the end position in an alternating hold | `_cover_hold_direction` follows the runtime (at 100 close, at 0 open, a hold toward its end is No action) | parity test extended with positions None/0/50/100 |
+| 10 | Replay took a volume baseline from a later report | Only a state report before the first non-state row counts | `test_volume_replay_ignores_a_report_that_comes_after_the_first_rotation` |
+| 11 | A paused handler was not released on a failed assertion | Test body in `_releasing(fail_first)` | the test itself |
+| 12 | HARDWARE_TEST.md said any newer command cancels | Same axis, valid, supported (matches CHANGELOG and runtime) | `tests/test_docs.py` |
+
+Each new test failed on the old code and passes now. Validation (Python 3.14.10,
+real runs): HA 2026.8 2706 passed, 3 skipped, 21 xfailed; HA 2026.10.4 2706
+passed, 3 skipped, 21 xfailed; HA 2026.12 2708 passed, 1 skipped, 21 xfailed,
+8 warnings; frontend 139 passed; `tests/lab` and replay inside those suites;
+ruff check clean; mypy (CI-like) clean, 30 files; `git diff --check` clean.
+`ruff format --check` flags only the two known Markdown files.
+Docs: EN/CS `bindings.md` say a switch that updates late may cost a step.
+Old threads: two outdated Codex threads resolved (fixed earlier); the Agent Lab
+`fuzz.py` cover_tilt thread was handled in the previous round and is left to
+the reviewer. Next action: read the incremental Codex and CodeRabbit reviews of
+the final SHA; do not start another fix round.
 
 ## Stable 0.7.0 work branch — 2026-12-03, final rc.8 stabilization
 

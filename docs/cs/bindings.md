@@ -77,6 +77,12 @@ nastavená hodnota zůstane. K automatickému řízení se vrátíte zapnutím
 přepínače, například stiskem s akcí *Zapnout* a tímto přepínačem jako cílem.
 Posun žaluzie podržením tlačítka se přepínače netýká.
 
+Hodnota se pošle, až když přepínač hlásí `off`. Pokud po vypnutí stále hlásí
+`on`, `unknown` nebo `unavailable`, hodnota se přeskočí a nic se neopakuje, takže
+integrace, která svůj přepínač aktualizuje se zpožděním, vás může stát jeden
+krok; otočte kolečkem znovu. Přepínač, který neexistuje, se bere, jako by nebyl
+zvolen.
+
 ### Náklon lamel
 
 Kolečko v režimu otáčení **Náklon lamel** naklápí lamely žaluzií, které umějí

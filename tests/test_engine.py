@@ -534,6 +534,31 @@ def test_a_cross_group_hold_uses_up_the_press_it_belongs_to(
     assert engine.stale_holds_dropped == 1
 
 
+@pytest.mark.parametrize("repeat_after", [3.0, 15.0])
+def test_a_repeated_cross_group_hold_keeps_its_release(
+    wheel: BilresaWheel, repeat_after: float
+) -> None:
+    """A repeat of an admitted hold is no second hold and no stale one."""
+    now = [5.0]
+    engine = GestureEngine(clock=lambda: now[0])
+    # Endpoint 6 keeps an old start that never closed (its press ended on 3).
+    engine.process(wheel, _decoded(6, ROLE_BUTTON, "initial_press"))
+    now[0] += 20.0
+    engine.process(wheel, _decoded(3, ROLE_BUTTON, "initial_press"))
+    now[0] += 0.7
+    hold = engine.process(wheel, _decoded(6, ROLE_BUTTON, "long_press"))
+    assert hold is not None and hold.type == ACTION_HOLD
+    now[0] += repeat_after
+    assert engine.process(wheel, _decoded(6, ROLE_BUTTON, "long_press")) is None
+
+    release = engine.process(wheel, _decoded(6, ROLE_BUTTON, "long_release"))
+
+    assert release is not None and release.type == ACTION_RELEASE
+    assert engine.stale_holds_dropped == 0
+    # The press is spent; the release does not leave a hold admissible.
+    assert engine.process(wheel, _decoded(3, ROLE_BUTTON, "long_press")) is None
+
+
 def test_an_endpoints_own_start_older_than_the_guard_is_still_a_stale_hold(
     wheel: BilresaWheel,
 ) -> None:

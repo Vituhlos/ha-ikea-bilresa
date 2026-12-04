@@ -1172,6 +1172,7 @@ test("an edit made during the reload keeps the unsaved values outside the saved 
 // the payload and bumps it; an overview returns what is stored now. Either can
 // be held back to edit during the request.
 function settingsBackend(panel, { holdSave = null, holdOverview = null } = {}) {
+  const failures = { overview: false };
   const server = {
     revision: 1,
     step: 2,
@@ -1198,6 +1199,7 @@ function settingsBackend(panel, { holdSave = null, holdOverview = null } = {}) {
     callWS: async (message) => {
       if (message.type.endsWith("overview")) {
         if (holdOverview) await holdOverview;
+        if (failures.overview) throw new Error("offline");
         return { wheels: [view()] };
       }
       if (holdSave) await holdSave;
@@ -1213,7 +1215,7 @@ function settingsBackend(panel, { holdSave = null, holdOverview = null } = {}) {
       return { ok: true };
     },
   };
-  return { server, saves, wheel: () => panel._snapshot.wheels[0] };
+  return { server, saves, failures, wheel: () => panel._snapshot.wheels[0] };
 }
 
 const gate = () => {
@@ -2913,4 +2915,138 @@ test("maximum volume is editable only in expanded volume rotation settings", () 
       });
     }
   }
+});
+
+test("a save the server confirmed stays shown when the reload after it fails", async () => {
+  const panel = newPanel();
+  const backend = settingsBackend(panel);
+  panel._updateSettingsDraft(backend.wheel(), { step: 9 });
+  backend.failures.overview = true;
+
+  await panel._saveSettings(backend.wheel(), "dial");
+
+  assert.equal(backend.server.step, 9);
+  // Not the old 2 of the snapshot the reload could not replace.
+  assert.equal(panel._settingsStateFor(backend.wheel()).step, 9);
+  assert.equal(panel._settingsMessage, panel._t("settings_saved_refresh_failed"));
+  assert.equal(panel._settingsDirty.size, 0);
+
+  // Another client changes the wheel, and the owner edits again meanwhile.
+  backend.server.acceleration = 40;
+  backend.server.revision += 1;
+  panel._updateSettingsDraft(backend.wheel(), { acceleration: 25 });
+  backend.failures.overview = false;
+  await panel._saveSettings(backend.wheel(), "dial");
+
+  // The stored settings were loaded first: no stale revision went out.
+  assert.equal(backend.saves.length, 2);
+  assert.equal(backend.saves[1].expected_revision, "r3");
+  assert.equal(backend.server.step, 9);
+  assert.equal(backend.server.acceleration, 25);
+  assert.equal(panel._settingsReload, null);
+  assert.equal(panel._settingsDraft, null);
+});
+
+test("a save is not sent while the stored settings cannot be reloaded", async () => {
+  const panel = newPanel();
+  const backend = settingsBackend(panel);
+  panel._updateSettingsDraft(backend.wheel(), { step: 9 });
+  backend.failures.overview = true;
+  await panel._saveSettings(backend.wheel(), "dial");
+  panel._updateSettingsDraft(backend.wheel(), { acceleration: 25 });
+
+  await panel._saveSettings(backend.wheel(), "dial");
+
+  assert.equal(backend.saves.length, 1);
+  assert.equal(panel._settingsReload, "wheel-a");
+  assert.equal(panel._settingsStateFor(backend.wheel()).acceleration, 25);
+  assert.equal(panel._settingsMessage, panel._t("settings_error_generic"));
+});
+
+test("a failed save needs no reload and keeps the draft", async () => {
+  const panel = newPanel();
+  const backend = settingsBackend(panel);
+  panel._updateSettingsDraft(backend.wheel(), { step: 9 });
+  const callWS = panel._hass.callWS;
+  panel._hass.callWS = async (message) => {
+    if (message.type.endsWith("overview")) return callWS(message);
+    return { ok: false, error: "invalid" };
+  };
+
+  await panel._saveSettings(backend.wheel(), "dial");
+
+  assert.equal(backend.server.step, 2);
+  assert.equal(panel._settingsReload, null);
+  assert.equal(panel._settingsStateFor(backend.wheel()).step, 9);
+  assert.deepEqual([...panel._settingsDirty], ["step"]);
+});
+
+test("a save of one external channel keeps another client's change to the other", async () => {
+  const panel = newPanel();
+  const hold = gate();
+  const backend = settingsBackend(panel, { holdOverview: hold.promise });
+  panel._updateSettingsDraft(backend.wheel(), { channel_external: { 1: true } });
+  panel._updateSettingsDraft(backend.wheel(), { step: 5 });
+
+  // The dial save loads the stored settings while channel 1 is still unsaved.
+  const saving = panel._saveSettings(backend.wheel(), "dial");
+  await tick();
+  backend.server.channel_external = { 2: true };
+  backend.server.revision += 1;
+  hold.open();
+  await saving;
+
+  assert.deepEqual(panel._settingsStateFor(backend.wheel()).channel_external, {
+    1: true,
+    2: true,
+  });
+  await panel._saveSettings(backend.wheel(), "external");
+
+  assert.equal(backend.saves[1].expected_revision, "r3");
+  assert.deepEqual(backend.server.channel_external, { 1: true, 2: true });
+  assert.equal(panel._settingsDraft, null);
+  assert.equal(panel._externalDirty.size, 0);
+});
+
+test("both external channels edited here are saved, and a failed save keeps them", async () => {
+  const panel = newPanel();
+  const backend = settingsBackend(panel);
+  backend.server.channel_external = { 2: true };
+  backend.server.revision += 1;
+  panel._snapshot = { wheels: [backend.wheel()] };
+  await panel._refreshSnapshot();
+  panel._updateSettingsDraft(backend.wheel(), { channel_external: { 1: true, 2: false } });
+
+  const callWS = panel._hass.callWS;
+  panel._hass.callWS = async () => ({ ok: false, error: "invalid" });
+  await panel._saveSettings(backend.wheel(), "external");
+  assert.deepEqual([...panel._externalDirty].sort(), ["1", "2"]);
+
+  panel._hass.callWS = callWS;
+  await panel._saveSettings(backend.wheel(), "external");
+  assert.deepEqual(backend.server.channel_external, { 1: true, 2: false });
+  assert.equal(panel._externalDirty.size, 0);
+});
+
+test("the keyboard focus returns to the control a save disabled", async () => {
+  const panel = newPanel();
+  const backend = settingsBackend(panel);
+  const control = { focused: 0, focus() { this.focused += 1; } };
+  const id = "settings-wheel-a-external-1";
+  const root = panel.shadowRoot || (panel.shadowRoot = {});
+  root.getElementById = (wanted) => (wanted === id ? control : null);
+  root.activeElement = { id };
+  // The save disables the control, so the browser takes the focus off it.
+  panel._render = () => { root.activeElement = null; };
+  panel._updateSettingsDraft(backend.wheel(), { channel_external: { 1: true } });
+
+  await panel._saveSettings(backend.wheel(), "external");
+  assert.equal(control.focused, 1);
+
+  // Focus moved elsewhere meanwhile: it stays there.
+  root.activeElement = { id };
+  panel._render = () => { root.activeElement = { id: "somewhere-else" }; };
+  panel._updateSettingsDraft(backend.wheel(), { channel_external: { 1: false } });
+  await panel._saveSettings(backend.wheel(), "external");
+  assert.equal(control.focused, 1);
 });

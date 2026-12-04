@@ -79,6 +79,12 @@ you set stays. To return to automatic control, turn the switch on again, for
 example with a press set to *Turn on* with that switch as its target. Moving a
 cover by holding a button does not touch the switch.
 
+The value is sent only once the switch reports `off`. If it still reports `on`,
+`unknown` or `unavailable` after the turn-off, the value is skipped and nothing
+is retried, so an integration that updates its switch with a delay may cost you
+a step; turn the wheel again. A switch entity that does not exist is treated as
+not chosen.
+
 ### Tilting the slats
 
 A wheel with the rotation mode **Cover tilt** turns the slats of a cover that

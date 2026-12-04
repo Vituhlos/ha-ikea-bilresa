@@ -198,6 +198,20 @@ _COVER_SERVICE_REQUIRED_FEATURES = {
 }
 
 
+def _cover_accepts(hass: HomeAssistant, entity_id: str, service: str) -> bool:
+    """Whether Home Assistant would run this cover service on the cover.
+
+    A command the cover does not support is rejected, so it replaces nothing:
+    the stop it still owes must stay.
+    """
+    required_features = _COVER_SERVICE_REQUIRED_FEATURES.get(service)
+    state = hass.states.get(entity_id)
+    if required_features is None or state is None or state.state == "unavailable":
+        return False
+    supported_features = state.attributes.get(ATTR_SUPPORTED_FEATURES, 0)
+    return (supported_features & required_features) == required_features
+
+
 def _is_tilt_service(service: str) -> bool:
     return "tilt" in service
 
@@ -532,7 +546,9 @@ class LightBinding:
         self._last_command_at: float | None = None
         # The call, the mode whose quantity it sets and the gesture it came
         # from: values of two modes are never coalesced into one, and the
-        # outcome is reported against the gesture that made the value.
+        # outcome is reported against the gesture that made the value. The last
+        # two fields say whether a hold's ramp made it (released with the hold)
+        # and which scroll epoch it belongs to.
         self._pending_command: (
             tuple[
                 str,
@@ -541,6 +557,8 @@ class LightBinding:
                 dict[str, Any],
                 str,
                 WheelAction | None,
+                bool,
+                int,
             ]
             | None
         ) = None
@@ -575,9 +593,13 @@ class LightBinding:
         self._active_action: WheelAction | None = None
         self._ramp_action: WheelAction | None = None
         self._switch_off_task: asyncio.Task[None] | None = None
+        # (notches, up, gesture, made by a ramp, mode, scroll epoch)
         self._switch_pending_rotations: list[
-            tuple[int, bool, WheelAction | None, bool, str]
+            tuple[int, bool, WheelAction | None, bool, str, int]
         ] = []
+        # The epoch of a queued rotation while it is replayed, so a scroll that
+        # began meanwhile is not taken for the one that made it.
+        self._origin_epoch: int | None = None
 
     @property
     def node_id(self) -> int:
@@ -1425,15 +1447,19 @@ class LightBinding:
             self._stop_ramp(change_direction=False)
             return False
         switch = self._rotate_off_switch
+        queued = (
+            notches,
+            up,
+            self._active_action,
+            self._ramp_active,
+            self._mode,
+            self._effective_epoch(),
+        )
         if self._switch_off_task is not None:
-            self._switch_pending_rotations.append(
-                (notches, up, self._active_action, self._ramp_active, self._mode)
-            )
+            self._switch_pending_rotations.append(queued)
             return True
-        if switch is not None and self.hass.states.is_state(switch, "on"):
-            self._switch_pending_rotations.append(
-                (notches, up, self._active_action, self._ramp_active, self._mode)
-            )
+        if switch is not None and self._switch_blocks(switch):
+            self._switch_pending_rotations.append(queued)
             task = self.hass.async_create_task(self._switch_off_then_rotate(switch))
             # The task starts eagerly: one that already failed or finished has
             # run its cleanup and must not be recorded as still waiting.
@@ -1441,6 +1467,16 @@ class LightBinding:
                 self._switch_off_task = task
             return True
         return self._apply_rotation(notches, up)
+
+    def _switch_blocks(self, switch: str) -> bool:
+        """Whether Adaptive Lighting may still be active through this switch.
+
+        Only a switch that reports ``off`` is off: ``on``, ``unknown`` and
+        ``unavailable`` all leave it in charge. A switch that does not exist
+        has nothing to turn off, so it blocks nothing.
+        """
+        state = self.hass.states.get(switch)
+        return state is not None and state.state != "off"
 
     @callback
     def _apply_rotation(self, notches: int, up: bool) -> bool:
@@ -1510,12 +1546,14 @@ class LightBinding:
                 self._switch_pending_rotations,
                 [],
             )
-            if self.hass.states.is_state(switch, "on"):
+            if self._switch_blocks(switch):
                 # A blocking call only says the handler returned; the switch may
-                # still report on. Adaptive Lighting is then still active and
-                # nothing is sent: there is no retry and no further waiting.
+                # still report on, or nothing. Adaptive Lighting is then still
+                # in charge and nothing is sent: there is no retry and no
+                # further waiting.
                 _LOGGER.warning(
-                    "%s is still on after turning it off; skipping queued changes",
+                    "%s does not report off after turning it off; skipping"
+                    " queued changes",
                     switch,
                 )
                 if self._ramp_active and any(item[3] for item in pending):
@@ -1523,7 +1561,7 @@ class LightBinding:
                 self._cancel_pending_command()
                 return
             try:
-                for notches, up, action, is_ramp, mode in pending:
+                for notches, up, action, is_ramp, mode, epoch in pending:
                     if self._closed:
                         return
                     if is_ramp and not self._ramp_active:
@@ -1534,10 +1572,12 @@ class LightBinding:
                     self._use_mode(mode)
                     previous_action = self._active_action
                     self._active_action = action
+                    self._origin_epoch = epoch
                     try:
                         self._apply_rotation(notches, up)
                     finally:
                         self._active_action = previous_action
+                        self._origin_epoch = None
             finally:
                 if not self._closed:
                     self._use_mode(
@@ -1767,6 +1807,12 @@ class LightBinding:
         if change_direction and self._ramp_direction == RAMP_DIRECTION_ALTERNATE:
             self._ramp_up = not self._ramp_up
         moving = self._ramp_active and self._ramp_cover
+        pending = self._pending_command
+        if pending is not None and pending[6]:
+            # A value this hold's ramp left waiting for the rate limit goes
+            # with it: the light must not move after the release. A turn of
+            # another gesture that is waiting is kept.
+            self._cancel_pending_command(keep_rotations=True)
         self._ramp_active = False
         self._ramp_action = None
         self._switch_pending_rotations = [
@@ -1907,8 +1953,7 @@ class LightBinding:
         service = data.get("service")
         if not isinstance(service, str):
             return False
-        required_features = _COVER_SERVICE_REQUIRED_FEATURES.get(service)
-        if required_features is None:
+        if service not in _COVER_SERVICE_REQUIRED_FEATURES:
             return False
         service_data = data.get("service_data") or {}
         if not isinstance(service_data, Mapping):
@@ -1933,13 +1978,7 @@ class LightBinding:
             targeted = self._target in (
                 selected.referenced | selected.indirectly_referenced
             )
-        if not targeted:
-            return False
-        state = self.hass.states.get(self._target)
-        if state is None or state.state == "unavailable":
-            return False
-        supported_features = state.attributes.get(ATTR_SUPPORTED_FEATURES, 0)
-        return (supported_features & required_features) == required_features
+        return targeted and _cover_accepts(self.hass, self._target, service)
 
     @callback
     def _cover_commanded(self, event: Event) -> None:
@@ -2037,6 +2076,9 @@ class LightBinding:
             return value + self._delta(self._step, 255, notches, up)
         return perceptual_target(value, self._step, notches, up)
 
+    def _effective_epoch(self) -> int:
+        return self._scroll_epoch if self._origin_epoch is None else self._origin_epoch
+
     def _smoothing_transition(self, notches: int) -> float:
         """Return the service transition for one batch of decoded notches.
 
@@ -2064,7 +2106,7 @@ class LightBinding:
         """
         if self._ramp_active:
             return 0.0
-        if self._commanded_epoch == self._scroll_epoch:
+        if self._commanded_epoch == self._effective_epoch():
             return self._transition
         spread = 0.0
         if notches > 1:
@@ -2862,6 +2904,9 @@ class LightBinding:
                 result,
                 self._mode,
                 self._active_action,
+                # Made by this hold's own ramp, not by a scroll during the hold.
+                self._ramp_active and self._active_action is self._ramp_action,
+                self._effective_epoch(),
             )
             self._trace.record(
                 "coalesced",
@@ -2904,7 +2949,7 @@ class LightBinding:
                 self._skip_invalid_range()
                 return False
         self._last_command_at = now
-        self._dispatch_call(*pending[:4], action=pending[5])
+        self._dispatch_call(*pending[:4], action=pending[5], epoch=pending[7])
         return True
 
     @callback
@@ -2936,16 +2981,16 @@ class LightBinding:
         if self._pending_command is None:
             return
         switch = self._rotate_off_switch
-        if switch is not None and self.hass.states.is_state(switch, "on"):
-            # Switched on again while the value waited: the newer state wins.
+        if switch is not None and self._switch_blocks(switch):
+            # Not off any more while the value waited: the newer state wins.
             # The next turn switches it off again; this value is not sent.
-            _LOGGER.debug("Dropping a queued value: %s is on again", switch)
+            _LOGGER.debug("Dropping a queued value: %s is not off", switch)
             self._cancel_pending_command()
             return
         self._send_pending(time.monotonic())
 
     @callback
-    def _cancel_pending_command(self) -> None:
+    def _cancel_pending_command(self, *, keep_rotations: bool = False) -> None:
         if self._pending_unsub is not None:
             self._pending_unsub()
             self._pending_unsub = None
@@ -2956,7 +3001,8 @@ class LightBinding:
         self._pending_command = None
         # Rotations still waiting for the switch are older than whatever
         # cancelled the pending value (a press, a disconnect, an unload).
-        self._switch_pending_rotations.clear()
+        if not keep_rotations:
+            self._switch_pending_rotations.clear()
 
     @callback
     def _dispatch_call(
@@ -2967,6 +3013,7 @@ class LightBinding:
         result: dict[str, Any],
         *,
         action: WheelAction | None | _Unset = _UNSET,
+        epoch: int | None = None,
     ) -> None:
         # A queued value is reported against the gesture that made it, not
         # against whichever one is active when it finally goes out.
@@ -2975,7 +3022,7 @@ class LightBinding:
         transition = _as_float(data.get(ATTR_TRANSITION)) or 0.0
         # The scroll epoch this command belongs to. The next batch of the
         # same scroll is a follow-up, so smoothing treats it accordingly.
-        self._commanded_epoch = self._scroll_epoch
+        self._commanded_epoch = self._effective_epoch() if epoch is None else epoch
         self._command_authoritative_until = (
             time.monotonic() + transition + _STATE_ECHO_MARGIN
         )
@@ -3047,7 +3094,10 @@ class LightBinding:
             and self._target in dispatched_targets
             and (
                 domain != "cover"
-                or _is_tilt_service(service) == self._cover_stop_owed_tilt
+                or (
+                    _is_tilt_service(service) == self._cover_stop_owed_tilt
+                    and _cover_accepts(self.hass, self._target, service)
+                )
             )
         ):
             self._clear_owed_stop()

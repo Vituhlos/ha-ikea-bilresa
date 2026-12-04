@@ -285,20 +285,18 @@ def _initial_value(
     if config.get("mode", "brightness") != "volume":
         return 255 if explicit is None else explicit
     if explicit is None:
-        explicit = next(
-            (
-                row["value"]
-                for row in rows
-                if row.get("kind") == "state"
-                and row.get("binding") in (None, key)
-                and row.get("value") is not None
-            ),
-            None,
-        )
+        # Only a report from before the first replayed action is a baseline.
+        explicit = None
+        for row in rows:
+            if row.get("kind") != "state":
+                break
+            if row.get("binding") in (None, key) and row.get("value") is not None:
+                explicit = row["value"]
+                break
     if explicit is None or not 0 <= explicit <= 1:
         raise ValueError(
             "a volume replay needs a volume level in 0..1: pass initial_value"
-            " or capture a state report"
+            " or capture a state report before the first action"
         )
     return explicit
 
@@ -314,8 +312,8 @@ def replay(
 
     ``initial_value`` is the target's value before the first row. Left out, a
     brightness replay starts at 255 and a volume replay at the first volume the
-    capture reported; a volume capture without one needs an explicit 0..1 level
-    (255 is a brightness, never a volume).
+    capture reported before its first action; a volume capture without one needs
+    an explicit 0..1 level (255 is a brightness, never a volume).
     """
     rows = capture["rows"]
     key = binding_key or next(

@@ -141,6 +141,10 @@ STRINGS: dict[str, dict[str, str]] = {
             "These settings were changed elsewhere. Reopen the wheel and try again."
         ),
         "settings_error_generic": "The settings could not be saved.",
+        "settings_saved_refresh_failed": (
+            "Saved, but the stored settings could not be reloaded. What is shown"
+            " may differ from what is stored; the next save reloads them first."
+        ),
         "tab_channels": "Channels",
         "tab_buttons": "Buttons",
         "tab_live": "Live test",
@@ -698,6 +702,10 @@ STRINGS: dict[str, dict[str, str]] = {
             "zkuste to ještě jednou."
         ),
         "settings_error_generic": "Nastavení se nepodařilo uložit.",
+        "settings_saved_refresh_failed": (
+            "Uloženo, ale uložené nastavení se nepodařilo znovu načíst. Zobrazené"
+            " hodnoty se mohou lišit od uložených; další uložení je nejdřív načte."
+        ),
         "tab_channels": "Kanály",
         "tab_buttons": "Tlačítka",
         "tab_live": "Živý test",
@@ -1261,6 +1269,11 @@ STRINGS: dict[str, dict[str, str]] = {
             "Rad erneut und versuche es noch einmal."
         ),
         "settings_error_generic": "Die Einstellungen konnten nicht gespeichert werden.",
+        "settings_saved_refresh_failed": (
+            "Gespeichert, aber die gespeicherten Einstellungen konnten nicht neu"
+            " geladen werden. Die Anzeige kann abweichen; beim nächsten Speichern"
+            " werden sie zuerst neu geladen."
+        ),
         "tab_channels": "Kanäle",
         "tab_buttons": "Tasten",
         "tab_live": "Live-Test",

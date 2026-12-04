@@ -1900,6 +1900,12 @@ class IkeaBilresaPanel extends HTMLElement {
     // The fields the owner really changed. Only these survive a refresh; every
     // other field takes what the server now stores.
     this._settingsDirty = new Set();
+    // The external channels the owner switched, so another client's change to
+    // a channel nobody here touched is not written back from an older copy.
+    this._externalDirty = new Set();
+    // The wheel whose stored settings must be loaded again before it is saved:
+    // a save went through but the reload after it failed.
+    this._settingsReload = null;
     this._settingsBusy = false;
     this._settingsMessage = null;
     this._editorMessage = null;
@@ -4457,11 +4463,29 @@ class IkeaBilresaPanel extends HTMLElement {
   // Quiet on purpose: a re-render here would take a slider out of the hand
   // that is dragging it.
   _updateSettingsDraft(wheel, patch) {
-    if (this._settingsDraftKey !== wheel.key) this._settingsDirty = new Set();
+    if (this._settingsDraftKey !== wheel.key) {
+      this._settingsDirty = new Set();
+      this._externalDirty = new Set();
+    }
+    const before = this._settingsStateFor(wheel).channel_external;
+    if (patch.channel_external) {
+      Object.keys(patch.channel_external).forEach((key) => {
+        if (before[key] !== patch.channel_external[key]) this._externalDirty.add(key);
+      });
+    }
     this._settingsDraft = { ...this._settingsStateFor(wheel), ...patch };
     this._settingsDraftKey = wheel.key;
     Object.keys(patch).forEach((name) => this._settingsDirty.add(name));
     this._settingsMessage = null;
+  }
+
+  // The stored map with only the channels the owner switched laid over it.
+  _externalOnto(base, draft) {
+    const merged = { ...base };
+    this._externalDirty.forEach((key) => {
+      if (key in draft) merged[key] = draft[key];
+    });
+    return merged;
   }
 
   _sameSetting(name, a, b) {
@@ -4484,8 +4508,19 @@ class IkeaBilresaPanel extends HTMLElement {
     this._settingsBusy = true;
     this._settingsMessage = null;
     this._settingsMessageScope = scope || null;
+    // Where the keyboard focus was: the control is disabled while the save
+    // runs, which takes the focus off it.
+    const focusId = this.shadowRoot?.activeElement?.id || null;
     this._render();
     try {
+      if (this._settingsReload === wheel.key) {
+        // The last save went through but its reload did not, so the revision
+        // and values held here are older than the server's. Load them first.
+        await this._refreshSnapshot();
+        this._settingsReload = null;
+        this._mergeSettingsAfterRefresh(wheel);
+        wheel = this._snapshot?.wheels?.find((item) => item.key === wheel.key) || wheel;
+      }
       const draft = this._settingsStateFor(wheel);
       const stored = this._storedSettings(wheel);
       const channels = scope === "dial" || scope === "external" ? stored : draft;
@@ -4495,7 +4530,10 @@ class IkeaBilresaPanel extends HTMLElement {
         type: SETTINGS_SAVE,
         wheel: wheel.key,
         channel_enabled: channels.channel_enabled,
-        channel_external: external.channel_external,
+        channel_external:
+          external === draft
+            ? this._externalOnto(stored.channel_external, draft.channel_external)
+            : external.channel_external,
         step: Number(dial.step),
         acceleration: Number(dial.acceleration),
       };
@@ -4526,6 +4564,7 @@ class IkeaBilresaPanel extends HTMLElement {
           this._settingsDraft = null;
           this._settingsDraftKey = null;
           this._settingsDirty = new Set();
+          this._externalDirty = new Set();
           await this._refreshSnapshot();
         }
         return;
@@ -4535,28 +4574,52 @@ class IkeaBilresaPanel extends HTMLElement {
       // sees while the snapshot loads, so an edit made meanwhile builds on it.
       if (this._settingsDraft && this._settingsDraftKey === wheel.key) {
         Object.entries(submitted).forEach(([name, value]) => {
-          if (this._sameSetting(name, this._settingsDraft[name], value)) {
+          if (name === "channel_external") {
+            [...this._externalDirty].forEach((key) => {
+              if (this._settingsDraft[name][key] === value[key]) {
+                this._externalDirty.delete(key);
+              }
+            });
+            if (!this._externalDirty.size) this._settingsDirty.delete(name);
+          } else if (this._sameSetting(name, this._settingsDraft[name], value)) {
             this._settingsDirty.delete(name);
           }
         });
       }
+      // The save is confirmed whatever the reload does. If the reload fails,
+      // the draft keeps the confirmed values and the owner's newer edits, and
+      // the next save loads the stored settings before it sends anything.
+      let reloaded = true;
       try {
         await this._refreshSnapshot();
-      } finally {
-        this._mergeSettingsAfterRefresh(wheel);
+      } catch (err) {
+        reloaded = false;
       }
-      // A switch shows its own new state; text beside it only shifted the
-      // header. The dial keeps its confirmation.
-      this._settingsMessage =
-        scope === "channels" || scope === "external"
-          ? null
-          : this._t("settings_saved");
+      if (reloaded) {
+        this._mergeSettingsAfterRefresh(wheel);
+        // A switch shows its own new state; text beside it only shifted the
+        // header. The dial keeps its confirmation.
+        this._settingsMessage =
+          scope === "channels" || scope === "external"
+            ? null
+            : this._t("settings_saved");
+      } else {
+        this._settingsReload = wheel.key;
+        this._settingsMessage = this._t("settings_saved_refresh_failed");
+      }
     } catch (err) {
       this._settingsMessage = this._t("settings_error_generic");
     } finally {
       this._settingsBusy = false;
       this._render();
+      this._restoreSettingsFocus(focusId);
     }
+  }
+
+  // Back to the control that was used, unless the owner went elsewhere.
+  _restoreSettingsFocus(id) {
+    if (!id || this.shadowRoot?.activeElement) return;
+    this.shadowRoot?.getElementById(id)?.focus?.({ preventScroll: true });
   }
 
   // Unsaved fields, including ones edited during the refresh, stay the owner's;
@@ -4567,19 +4630,29 @@ class IkeaBilresaPanel extends HTMLElement {
     if (!refreshed) return;
     const base = this._storedSettings(refreshed);
     const current = this._settingsDraft;
+    this._externalDirty.forEach((key) => {
+      if (current.channel_external[key] === base.channel_external[key]) {
+        this._externalDirty.delete(key);
+      }
+    });
+    if (!this._externalDirty.size) this._settingsDirty.delete("channel_external");
     this._settingsDirty.forEach((name) => {
-      if (this._sameSetting(name, current[name], base[name])) {
+      if (name !== "channel_external" && this._sameSetting(name, current[name], base[name])) {
         this._settingsDirty.delete(name);
       }
     });
     if (!this._settingsDirty.size) {
       this._settingsDraft = null;
       this._settingsDraftKey = null;
+      this._externalDirty = new Set();
       return;
     }
     const merged = { ...base };
     this._settingsDirty.forEach((name) => {
-      merged[name] = current[name];
+      merged[name] =
+        name === "channel_external"
+          ? this._externalOnto(base.channel_external, current.channel_external)
+          : current[name];
     });
     this._settingsDraft = merged;
   }

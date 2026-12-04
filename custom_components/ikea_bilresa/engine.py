@@ -240,6 +240,11 @@ class GestureEngine:
                 **base, type=ACTION_PRESS, presses=presses, counted=count is not None
             )
         if event_type == _LONG_PRESS:
+            if key in self._cross_holds:
+                # A repeat of a hold already admitted on another endpoint's
+                # press is not a second hold, and must not be classified stale:
+                # that would drop the release of the hold that is running.
+                return None
             since: float | None = (
                 None if observed_duration_ms is None else observed_duration_ms / 1000
             )
@@ -256,9 +261,8 @@ class GestureEngine:
                     observed_duration_ms = None
                     del self._node_press_started[wheel.node_id]
                     self._press_started.pop((wheel.node_id, node_endpoint), None)
+                    self._press_started.pop(key, None)
                     self._cross_holds.add(key)
-            if key in self._cross_holds and since is None:
-                return None
             if since is None or not 0 <= since <= _LATE_HOLD_SECONDS:
                 self._stale_holds.add(key)
                 self.stale_holds_dropped += 1

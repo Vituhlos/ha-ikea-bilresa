@@ -514,7 +514,8 @@ def _cover_hold_direction(state: Any, direction: str) -> str | None:
     The binding needs STOP to end the movement and the feature of the way it
     moves (OPEN or CLOSE). A hold that alternates starts upward and only turns
     round after a hold that moved, so a cover that cannot open never moves and
-    one that cannot close moves on its first hold only.
+    one that cannot close moves on its first hold only. At an end position it
+    takes the only way left.
     """
     if state is None:
         return None
@@ -523,10 +524,14 @@ def _cover_hold_direction(state: Any, direction: str) -> str | None:
         return None
     can_open = bool(features & CoverEntityFeature.OPEN)
     can_close = bool(features & CoverEntityFeature.CLOSE)
+    # At an end only one way is left; a hold toward that end moves nothing.
+    position = state.attributes.get("current_position")
+    if direction == "alternate" and position in (0, 100):
+        direction = "down" if position == 100 else "up"
     if direction == "up":
-        return "up" if can_open else None
+        return "up" if can_open and position != 100 else None
     if direction == "down":
-        return "down" if can_close else None
+        return "down" if can_close and position != 0 else None
     if not can_open:
         return None
     return "alternate" if can_close else "up"

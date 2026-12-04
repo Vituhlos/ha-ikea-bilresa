@@ -458,9 +458,10 @@ It is now closed in code and checked in HA, through both event sources:
   the Home Assistant service result and retries after a reconnect if Home
   Assistant reports a failure. A position stop is retried only while the cover
   still reports movement in the hold's direction; tilt state does not expose
-  slat movement. Any newer Home Assistant command targeting the cover cancels
-  the owed stop, including indirect selectors and `entity_id: all` exclusions.
-  A successful service result is not proof that the motor physically stopped.
+  slat movement. Only a newer valid Home Assistant command on the same axis
+  (lift or tilt) targeting the cover cancels the owed stop, including indirect
+  selectors and `entity_id: all` exclusions; a command on the other axis, or one
+  the cover does not support, does not. A successful service result is not proof that the motor physically stopped.
 * HA 2026.12.0, both event sources: an old hold re-sent and a hold without its
   press, each after a reconnect, a reload and a restart, move nothing and fire
   no held trigger; a real hold and a press and hold arriving in one report move

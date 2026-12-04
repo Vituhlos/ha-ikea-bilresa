@@ -136,6 +136,27 @@ stable release.
   hold.** A completion event of an earlier gesture on a different endpoint leaves
   the open press alone, and a hold that borrowed another endpoint's press uses it
   up, so a later hold needs a new press.
+- **A repeated hold from another endpoint keeps its release.** A valid hold
+  repeated more than ten seconds in is no longer treated as stale, so the
+  following release still ends the ramp or movement.
+- **A command the cover does not support no longer cancels an owed stop.** One
+  check (the cover's feature flags, an available cover, the same axis) decides
+  it for the binding's own and for external service calls.
+- **A ramp value left waiting is dropped when its hold ends.** A value of
+  another gesture waiting beside it is still sent.
+- **Adaptive Lighting needs a switch that reports `off`.** `unknown` and
+  `unavailable` no longer count as switched off, so the value is not sent; a
+  switch entity that does not exist is treated as not configured. Nothing waits
+  or retries for it.
+- **A value that waited keeps the scroll it was made in**, so a newer scroll's
+  first batch keeps the first-notch transition.
+- **Panel: a save the server confirmed stays shown when the reload after it
+  fails.** The panel says so and loads the stored settings before the next save.
+  External-channel switches are tracked per channel, so saving one channel does
+  not overwrite another client's change to the other, and the keyboard focus
+  returns to the switch after its save.
+- **Panel: a button hold at the end of a cover's travel** is described as the
+  runtime performs it (the only way left, or no action).
 - **Panel: unsaved settings survive a save.** Only the fields actually saved are
   cleared; an edit made while the save or the refresh was running stays unsaved,
   and fields you did not touch take the value from the server.
