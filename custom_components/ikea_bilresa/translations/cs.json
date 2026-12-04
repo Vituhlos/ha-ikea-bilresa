@@ -47,7 +47,10 @@
             "acceleration": "Zrychlení (rychlejší otáčení = větší kroky)",
             "min_brightness": "Minimální jas (%, 0 = otočením dolů lze vypnout)",
             "max_brightness": "Maximální jas (%)",
+            "max_volume": "Maximální hlasitost (%)",
             "transition": "Vyhlazení velkých skoků (s)",
+            "first_notch_transition": "Prolnutí prvního cvaknutí (s, prázdné: žádné)",
+            "rotate_off_switch": "Přepínač vypnutý při otáčení (volitelné)",
             "click_action": "Akce jednoduchého stisku tlačítka (prázdné: přepnout, u skriptu nebo scény spustit)",
             "button_response": "Odezva tlačítka",
             "click_target": "Cíl jednoduchého stisku",
@@ -59,12 +62,15 @@
             "hold_target_action": "Akce podržení na jeho cíli (prázdné: přepnout, u skriptu nebo scény spustit)",
             "hold_action": "Akce při podržení tlačítka",
             "ramp_direction": "Směr plynulé změny při podržení",
+            "ramp_mode": "Plynulá změna: co mění (prázdné: totéž co otáčení, u tlačítka jas)",
+            "ramp_interval": "Plynulá změna: prodleva mezi kroky (prázdné: 0,2 s)",
+            "ramp_notches": "Plynulá změna: cvaknutí na krok (prázdné: 1)",
             "scenes": "Scény střídané jednoduchým stiskem (volitelné, nahradí jeho akci)",
             "step_curve": "Rozložení kroků"
           },
           "data_description": {
             "button_response": "Okamžitá odezva se spustí už při prvním stisku a vyžaduje vypnuté vícenásobné stisky i podržení. Rychlé uvolnění reaguje po prvním krátkém uvolnění. Rozpoznání více stisků počká na dokončené gesto. Veřejné události BILRESA zůstávají ve všech režimech plně rozpoznané.",
-            "transition": "Rychlé otáčení dorazí do Home Assistantu po dávkách cvaknutí. Jedno cvaknutí se použije vždy okamžitě, aby kolečko zůstalo svižné; větší dávka se rozloží nanejvýš na tuto dobu, úměrně své velikosti. 0 vyhlazení vypne.",
+            "transition": "Rychlé otáčení dorazí do Home Assistantu po dávkách cvaknutí. Jedno cvaknutí, kterým otáčení začíná, se použije okamžitě, aby kolečko zůstalo svižné, pokud není nastaveno prolnutí prvního cvaknutí; větší dávka se rozloží nanejvýš na tuto dobu, úměrně své velikosti. 0 vyhlazení vypne.",
             "step_curve": "Pokud vám rychlé otáčení skáče, hlavně u spodního konce rozsahu, přepněte na percepční a zkuste to znovu. Ponechte lineární, pokud si lampa stmívání vyrovnává sama — korigovat dvakrát je horší než nekorigovat vůbec."
           }
         },
@@ -88,7 +94,10 @@
             "acceleration": "Zrychlení (rychlejší otáčení = větší kroky)",
             "min_brightness": "Minimální jas (%, 0 = otočením dolů lze vypnout)",
             "max_brightness": "Maximální jas (%)",
+            "max_volume": "Maximální hlasitost (%)",
             "transition": "Vyhlazení velkých skoků (s)",
+            "first_notch_transition": "Prolnutí prvního cvaknutí (s, prázdné: žádné)",
+            "rotate_off_switch": "Přepínač vypnutý při otáčení (volitelné)",
             "click_action": "Akce jednoduchého stisku tlačítka (prázdné: přepnout, u skriptu nebo scény spustit)",
             "button_response": "Odezva tlačítka",
             "click_target": "Cíl jednoduchého stisku",
@@ -100,12 +109,15 @@
             "hold_target_action": "Akce podržení na jeho cíli (prázdné: přepnout, u skriptu nebo scény spustit)",
             "hold_action": "Akce při podržení tlačítka",
             "ramp_direction": "Směr plynulé změny při podržení",
+            "ramp_mode": "Plynulá změna: co mění (prázdné: totéž co otáčení, u tlačítka jas)",
+            "ramp_interval": "Plynulá změna: prodleva mezi kroky (prázdné: 0,2 s)",
+            "ramp_notches": "Plynulá změna: cvaknutí na krok (prázdné: 1)",
             "scenes": "Scény střídané jednoduchým stiskem (volitelné, nahradí jeho akci)",
             "step_curve": "Rozložení kroků"
           },
           "data_description": {
             "button_response": "Okamžitá odezva se spustí už při prvním stisku a vyžaduje vypnuté vícenásobné stisky i podržení. Rychlé uvolnění reaguje po prvním krátkém uvolnění. Rozpoznání více stisků počká na dokončené gesto. Veřejné události BILRESA zůstávají ve všech režimech plně rozpoznané.",
-            "transition": "Rychlé otáčení dorazí do Home Assistantu po dávkách cvaknutí. Jedno cvaknutí se použije vždy okamžitě, aby kolečko zůstalo svižné; větší dávka se rozloží nanejvýš na tuto dobu, úměrně své velikosti. 0 vyhlazení vypne.",
+            "transition": "Rychlé otáčení dorazí do Home Assistantu po dávkách cvaknutí. Jedno cvaknutí, kterým otáčení začíná, se použije okamžitě, aby kolečko zůstalo svižné, pokud není nastaveno prolnutí prvního cvaknutí; větší dávka se rozloží nanejvýš na tuto dobu, úměrně své velikosti. 0 vyhlazení vypne.",
             "step_curve": "Pokud vám rychlé otáčení skáče, hlavně u spodního konce rozsahu, přepněte na percepční a zkuste to znovu. Ponechte lineární, pokud si lampa stmívání vyrovnává sama — korigovat dvakrát je horší než nekorigovat vůbec."
           }
         }
@@ -118,7 +130,8 @@
         "multiple_targets_require_light_mode": "Více cílů lze použít jen pro světla v režimu jasu, teploty bílé nebo barvy. Vyberte jeden cíl nebo režim pro světla.",
         "target_required": "Vyberte cíl této akce, nebo nastavte Nedělat nic.",
         "scene_cannot_turn_off": "Scénu lze jen spustit, ne vypnout. Pro toto gesto zvolte Přepnout nebo Zapnout.",
-        "ramp_requires_light": "Plynulá změna při podržení vyžaduje jako cíl světlo.",
+        "ramp_requires_light": "Plynulá změna při podržení vyžaduje jako cíl světlo nebo žaluzie.",
+        "ramp_mode_target_mismatch": "U cíle podržení to měnit nelze.",
         "action_not_supported": "Tento cíl to neumí. Zvolte některou z nabízených akcí.",
         "actions_required": "Akce ke spuštění nastavte nejdřív v panelu BILRESA, nebo zvolte jinou akci.",
         "scenes_replace_short_press": "Procházení scén nahrazuje krátký stisk, takže nemůže spouštět akce. Vypněte procházení scén, nebo zvolte jinou akci."
@@ -145,6 +158,9 @@
         "mute_toggle": "Ztlumit / zrušit ztlumení",
         "open": "Otevřít",
         "close": "Zavřít",
+        "open_tilt": "Otevřít lamely",
+        "close_tilt": "Zavřít lamely",
+        "stop_tilt": "Zastavit lamely",
         "lock": "Zamknout",
         "start": "Spustit",
         "return_home": "Vrátit do stanice",
@@ -179,6 +195,9 @@
         "mute_toggle": "Ztlumit / zrušit ztlumení",
         "open": "Otevřít",
         "close": "Zavřít",
+        "open_tilt": "Otevřít lamely",
+        "close_tilt": "Zavřít lamely",
+        "stop_tilt": "Zastavit lamely",
         "lock": "Zamknout",
         "start": "Spustit",
         "return_home": "Vrátit do stanice",
@@ -203,6 +222,7 @@
         "color": "Barva světla",
         "volume": "Hlasitost přehrávače médií",
         "cover_position": "Poloha krytu",
+        "cover_tilt": "Náklon lamel",
         "temperature": "Cílová teplota klimatizace",
         "fan_speed": "Otáčky ventilátoru",
         "number": "Hodnota čísla"
@@ -243,8 +263,8 @@
     "ramp_direction": {
       "options": {
         "alternate": "Po každém podržení směr vystřídat",
-        "up": "Vždy zesvětlovat",
-        "down": "Vždy stmívat"
+        "up": "Vždy nahoru (zesvětlit nebo otevřít)",
+        "down": "Vždy dolů (stmívat nebo zavřít)"
       }
     },
     "step_curve": {
@@ -268,6 +288,10 @@
     }
   },
   "issues": {
+    "missing_target": {
+      "title": "Propojení BILRESA má chybějící cíl",
+      "description": "Propojení {binding} používá entity, které už neexistují: {entities}. Otevřete panel BILRESA a vyberte jiný cíl, nebo propojení odstraňte. Upozornění zmizí, jakmile budou všechny cíle existovat."
+    },
     "cannot_connect": {
       "title": "Matter Server je nedostupný",
       "description": "IKEA BILRESA se nemůže připojit k Matter Serveru na {url}. Kolečka nebudou reagovat, dokud se spojení neobnoví. Zkontrolujte, že aplikace Matter Server běží."
@@ -279,6 +303,38 @@
   },
   "entity": {
     "event": {
+      "button_press": {
+        "name": "Stisk tlačítka {button}",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "single_press": "Jeden stisk",
+              "multi_press": "Více stisků",
+              "long_press_start": "Podržení začalo",
+              "long_press_end": "Podržení skončilo"
+            }
+          },
+          "press_count": {
+            "name": "Počet stisků"
+          }
+        }
+      },
+      "channel_press": {
+        "name": "Stisk kanálu {channel}",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "single_press": "Jeden stisk",
+              "multi_press": "Více stisků",
+              "long_press_start": "Podržení začalo",
+              "long_press_end": "Podržení skončilo"
+            }
+          },
+          "press_count": {
+            "name": "Počet stisků"
+          }
+        }
+      },
       "channel": {
         "name": "Kanál {channel}",
         "state_attributes": {

@@ -27,6 +27,34 @@ PRESS_VERBS = "LAB-01c: the verb of this kind of entity is not exercised yet"
 
 GAPS: dict[str, str] = {
     # -- settings ------------------------------------------------------------
+    "conf:channel_external": (
+        "OUT OF SCOPE: a note the panel shows, no runtime behaviour; tests/"
+    ),
+    "conf:first_notch_transition": (
+        "LAB-01d (deferred): runtime behaviour the lab does not exercise yet"
+        " (the first-notch transition); unit tested in tests/test_binding.py"
+    ),
+    "conf:rotate_off_switch": (
+        "LAB-01d (deferred): runtime behaviour the lab does not exercise yet"
+        " (the Adaptive Lighting switch-off before a rotation);"
+        " unit tested in tests/test_binding.py"
+    ),
+    "mode:cover_tilt": (
+        "LAB-01b (deferred): runtime behaviour the lab does not exercise yet"
+        " (the lab cover has no tilt model); unit tested in tests/test_binding.py"
+    ),
+    "conf:ramp_interval": (
+        "LAB-01c (deferred): runtime behaviour the lab does not exercise yet"
+        " (the hold ramp step interval); unit tested in tests/test_binding.py"
+    ),
+    "conf:ramp_notches": (
+        "LAB-01c (deferred): runtime behaviour the lab does not exercise yet"
+        " (the hold ramp step size); unit tested in tests/test_binding.py"
+    ),
+    "conf:ramp_mode": (
+        "LAB-01b (deferred): runtime behaviour the lab does not exercise yet"
+        " (the cover/tilt ramp mode); unit tested in tests/test_binding.py"
+    ),
     "conf:acceleration": (
         "LAB-01d: the v2 generator varies it, but no test asserts its effect"
         " (the effect oracles skip accelerated runs)"
@@ -86,7 +114,15 @@ _UNTESTED_VERBS: dict[str, tuple[str, ...]] = {
         "volume_down",
         "mute_toggle",
     ),
-    "cover": ("toggle", "open", "close", "stop"),
+    "cover": (
+        "toggle",
+        "open",
+        "close",
+        "stop",
+        "open_tilt",
+        "close_tilt",
+        "stop_tilt",
+    ),
     "lock": ("lock",),
     "vacuum": ("start", "pause", "stop", "return_home", "locate"),
     "valve": ("close", "stop"),

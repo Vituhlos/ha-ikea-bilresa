@@ -1,6 +1,7 @@
 {
   "domain": "ikea_bilresa",
   "name": "IKEA BILRESA",
+  "categories": ["buttons_remotes"],
   "codeowners": ["@Vituhlos"],
   "config_flow": true,
   "dependencies": ["frontend", "http", "matter", "panel_custom", "websocket_api"],
@@ -10,5 +11,5 @@
   "issue_tracker": "https://github.com/Vituhlos/ha-ikea-bilresa/issues",
   "requirements": [],
   "single_config_entry": true,
-  "version": "0.7.0-rc.7"
+  "version": "0.7.0-rc.8"
 }

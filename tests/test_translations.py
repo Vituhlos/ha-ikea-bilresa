@@ -229,7 +229,15 @@ def test_czech_text_is_not_garbled() -> None:
     """Czech read as the wrong encoding turns "Přehrát" into "PĹ™ehrĂˇt"."""
     from pathlib import Path
 
+    from custom_components.ikea_bilresa.panel_strings import STRINGS
+
     root = Path(__file__).parents[1] / "custom_components/ikea_bilresa"
-    for name in ("translations/cs.json", "panel_strings.py"):
-        text = (root / name).read_text(encoding="utf-8")
+    # Only the Czech texts: German writes "Ä" on purpose.
+    texts = {
+        "translations/cs.json": (root / "translations/cs.json").read_text(
+            encoding="utf-8"
+        ),
+        "panel_strings.py": "".join(STRINGS["cs"].values()),
+    }
+    for name, text in texts.items():
         assert not {"Ĺ", "Ă", "Ä", "Ć"} & set(text), name

@@ -39,9 +39,14 @@ guardrails the task touches.
   Matter client through its feature-detected `subscribe_events` API, and retain
   the dedicated passive WebSocket as the compatibility fallback. Do not issue
   Matter device-control commands.
-- Current product scope is private/home use. Brand assets, default-HACS
-  store publication, and stable releases are deferred until the integration is
-  finished, automated tests are comprehensive, and hardware validation passes.
+- Current product scope is private/home use. Default-HACS store publication
+  and stable releases are deferred until the integration is finished, automated
+  tests are comprehensive, and the release's evidence gate passes
+  (`docs/DEVELOPMENT.md`, Gate D). The evidence-based Gate D was **accepted by the
+  maintainer on 2026-12-04**. Physical checks are required where firmware
+  emulation, the lab and an isolated Home Assistant cannot reach. The cover-stop
+  check (P1 Run A, `docs/HARDWARE_TEST.md` section I) remains required for stable;
+  acceptance does not establish a hardware result.
   A maintainer-authorized GitHub pre-release may be published earlier solely as
   a clearly labelled hardware-test candidate when installation is needed to
   perform the checks. Its release notes must list pending hardware checks, the

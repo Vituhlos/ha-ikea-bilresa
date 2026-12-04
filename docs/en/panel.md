@@ -33,11 +33,16 @@ everything without YAML.
   press when there are unsaved changes; **Delete binding** asks to confirm. If
   the binding was changed elsewhere in the meantime, the panel says so instead of
   overwriting it.
+- **Handled outside this panel.** If an automation or a script drives a wheel
+  channel instead of a binding, turn on this switch on the channel. The panel
+  then stops presenting the channel as unfinished. It is a note only: nothing
+  is detected or changed, and the channel's events work as before. Turn it off
+  to add a binding in the panel.
 - **Dial.** Each wheel channel has a number entity (1 to 100) that scrolling
   moves. The *Dial* section sets how far one notch moves it and how much
   turning faster adds; it does not affect the binding.
 - **Language and theme.** The panel follows the language chosen in each user's
-  own profile (English or Czech). A theme that makes the primary buttons
+  own profile (English, Czech or German). A theme that makes the primary buttons
   unreadable can set two variables; see [Troubleshooting](troubleshooting.md).
 
 The panel can be used instead of, or together with, the native flow described in

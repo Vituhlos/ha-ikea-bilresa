@@ -31,6 +31,7 @@ const MODE_DOMAINS = {
   color: ["light"],
   volume: ["media_player"],
   cover_position: ["cover"],
+  cover_tilt: ["cover"],
   temperature: ["climate"],
   fan_speed: ["fan"],
   number: ["number", "input_number"],
@@ -43,6 +44,7 @@ const DEFAULT_BINDING = {
   acceleration: 0,
   min_brightness: 1,
   max_brightness: 100,
+  max_volume: 100,
   transition: 1,
   click_action: "toggle",
   button_response: "multi_press",
@@ -65,7 +67,11 @@ const FALLBACK_SCHEMA = {
     acceleration: { min: 0, max: 100, step: 5, unit: "%" },
     min_brightness: { min: 0, max: 50, step: 1, unit: "%" },
     max_brightness: { min: 1, max: 100, step: 1, unit: "%" },
+    max_volume: { min: 0, max: 100, step: 1, unit: "%" },
     transition: { min: 0, max: 5, step: 0.1, unit: "s" },
+    first_notch_transition: { min: 0, max: 2, step: 0.1, unit: "s" },
+    ramp_interval: { min: 0.2, max: 2, step: 0.1, unit: "s" },
+    ramp_notches: { min: 1, max: 10, step: 1, unit: null },
   },
   settings_numbers: {
     step: { min: 1, max: 25, step: 1, unit: null },
@@ -241,8 +247,13 @@ const STYLES = `
        of its fill, and cannot change either variable without recolouring the
        rest of Home Assistant, so the panel has two of its own. */
     --_accent: var(--bilresa-accent, var(--state-icon-color, #44739e));
-    /* The label on a control filled with the accent. */
-    --_on-accent: var(--bilresa-on-accent, var(--text-primary-color, #fff));
+    /* The label on a control filled with the accent. Where the theme's pair
+       would be unreadable, the panel picks black or white itself (see
+       _readableLabel); the panel's own variable still wins. */
+    --_on-accent: var(
+      --bilresa-on-accent,
+      var(--_on-accent-auto, var(--text-primary-color, #fff))
+    );
 
     /* A theme may inset the whole panel (padding on the element that hosts
        it). Measured in _fitFrame, so the header sticks where it already sits
@@ -784,6 +795,8 @@ const STYLES = `
     accent-color: var(--_accent);
     cursor: pointer;
   }
+  .channel-external { margin-block-start: var(--_space-4); }
+  .channel-external .field-help { margin-block: var(--_space-1) 0; }
   .settings-toggle input:focus-visible {
     outline: 2px solid var(--_accent);
     outline-offset: 2px;
@@ -1611,7 +1624,10 @@ const ROTATION_MORE_FIELDS = [
   "step_curve",
   "min_brightness",
   "max_brightness",
+  "max_volume",
   "acceleration",
+  "first_notch_transition",
+  "rotate_off_switch",
 ];
 
 // What a press does to its target is the same few words for every gesture,
@@ -1716,6 +1732,8 @@ const targetKind = (entityId) => {
 // Garage doors, gates and doors open when the button is pressed, with nobody
 // watching; the panel says so beside the choice.
 const OPENING_COVERS = ["garage", "gate", "door"];
+// CoverEntityFeature.STOP
+const COVER_STOP = 8;
 
 // A scene has no toggle and no off: both read as "run".
 const actionFor = (kind, action) =>
@@ -1797,6 +1815,42 @@ const gestureGlyph = (gesture) => {
 const targetState = (item) =>
   item?.target_state || (item?.target_missing ? "missing" : "ok");
 
+// Relative luminance (WCAG) of a computed "rgb()", "rgba()" or
+// "color(srgb ...)" colour; a browser may keep the last form as it was written.
+const luminance = (color) => {
+  const rgb = /^rgba?\(([\d.]+)[, ]+([\d.]+)[, ]+([\d.]+)/.exec(color);
+  // A translucent colour shows what is behind it, which is not known here. The
+  // alpha is the one after "/", or for rgb() also the fourth component; never
+  // the third. Both colour forms are checked.
+  const inner = /^(rgba?|color)\(([^)]*)\)$/.exec(color);
+  if (inner) {
+    const [colours, slashed] = inner[2].split("/");
+    const parts = colours.trim().split(/[\s,]+/);
+    const raw = (slashed ?? (inner[1] === "color" ? "" : parts[3] ?? "")).trim();
+    const alpha = raw.endsWith("%") ? Number.parseFloat(raw) / 100 : Number.parseFloat(raw);
+    if (raw !== "" && !(alpha >= 1)) return null;
+  }
+  const srgb = /^color\(srgb ([\d.]+) ([\d.]+) ([\d.]+)/.exec(color);
+  if (!rgb && !srgb) return null;
+  const [r, g, b] = (rgb || srgb).slice(1, 4).map((value) => {
+    const c = rgb ? Number(value) / 255 : Number(value);
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+
+// The black or white to write on `fill` when `label` cannot be read on it
+// (below 4.5:1, the bar for normal-size text); null leaves the theme's.
+const readableLabel = (fill, label) => {
+  const back = luminance(fill);
+  const front = luminance(label);
+  if (back === null || front === null) return null;
+  const ratio = (Math.max(back, front) + 0.05) / (Math.min(back, front) + 0.05);
+  if (ratio >= 4.5) return null;
+  // Where black and white contrast equally with the fill is 0.179.
+  return back > 0.179 ? "#000" : "#fff";
+};
+
 const el = (tag, cls, text) => {
   const node = document.createElement(tag);
   if (cls) node.className = cls;
@@ -1843,6 +1897,16 @@ class IkeaBilresaPanel extends HTMLElement {
     // carry one wheel's unsaved edits onto another.
     this._settingsDraft = null;
     this._settingsDraftKey = null;
+    // The fields the owner really changed. Only these survive a refresh; every
+    // other field takes what the server now stores.
+    this._settingsDirty = new Set();
+    // The external channels the owner switched, so another client's change to
+    // a channel nobody here touched is not written back from an older copy.
+    this._externalDirty = new Set();
+    this._enabledDirty = new Set();
+    // The wheel whose stored settings must be loaded again before it is saved:
+    // a save went through but the reload after it failed.
+    this._settingsReload = null;
     this._settingsBusy = false;
     this._settingsMessage = null;
     this._editorMessage = null;
@@ -1861,7 +1925,12 @@ class IkeaBilresaPanel extends HTMLElement {
 
   set hass(hass) {
     const previous = this._lang();
+    const themed = this._hass?.themes;
     this._hass = hass;
+    // A theme chosen while the panel is open changes its colours in place.
+    if (this._started && hass?.themes !== themed) {
+      globalThis.requestAnimationFrame?.(() => this._readableLabel());
+    }
     if (this._started && this._lang() !== previous) {
       // The user switched language in their profile: labels change at once, and
       // the snapshot (whose labels the server builds) is fetched again.
@@ -2277,6 +2346,8 @@ class IkeaBilresaPanel extends HTMLElement {
 
   _overviewControl(device, control) {
     const configured = this._isConfigured(control);
+    const external = !configured && device.variant !== "dual_button" &&
+      device.settings?.channel_external?.[String(control.channel)] === true;
     const number = this._controlNumber(device, control);
     const row = el("span", "channel");
     row.dataset.state = configured ? "ok" : "empty";
@@ -2293,7 +2364,7 @@ class IkeaBilresaPanel extends HTMLElement {
           ? this._controlTargetText(control) ||
               control.behaviour ||
               control.profile
-          : this._t("not_configured"),
+          : this._t(external ? "channel_external" : "not_configured"),
       ),
     );
     text.appendChild(
@@ -2302,7 +2373,9 @@ class IkeaBilresaPanel extends HTMLElement {
         "channel-secondary",
         configured
           ? control.behaviour || control.profile || ""
-          : this._t("add_binding"),
+          : external
+            ? ""
+            : this._t("add_binding"),
       ),
     );
     row.appendChild(text);
@@ -3460,13 +3533,14 @@ class IkeaBilresaPanel extends HTMLElement {
     return { wrap, control };
   }
 
-  _numberField(name, label, { help } = {}) {
+  _numberField(name, label, { help, fallback } = {}) {
     const { wrap, control } = this._numberControl({
       id: this._fieldId(name),
       label,
       help,
       range: this._numberRange("binding_numbers", name),
-      value: this._editorData[name],
+      // A setting nobody changed is not stored; the field still shows it.
+      value: this._editorData[name] ?? fallback,
       onChange: (next) => {
         this._editorData[name] = next;
         this._editorChanged(name);
@@ -3837,10 +3911,34 @@ class IkeaBilresaPanel extends HTMLElement {
         rotation.appendChild(
           this._numberField("max_brightness", this._t("field_max_brightness")),
         );
+        if (this._editorData.mode === "volume") {
+          rotation.appendChild(
+            this._numberField("max_volume", this._t("field_max_volume")),
+          );
+        }
         rotation.appendChild(
           this._numberField("acceleration", this._t("field_acceleration"), {
             help: this._t("field_acceleration_help"),
           }),
+        );
+        rotation.appendChild(
+          this._numberField(
+            "first_notch_transition",
+            this._t("field_first_notch_transition"),
+            { help: this._t("field_first_notch_transition_help"), fallback: 0 },
+          ),
+        );
+        rotation.appendChild(
+          this._entityField(
+            "rotate_off_switch",
+            this._t("field_rotate_off_switch"),
+            ["switch"],
+            {
+              optional: true,
+              wide: true,
+              help: this._t("field_rotate_off_switch_help"),
+            },
+          ),
         );
       }
     }
@@ -4117,16 +4215,92 @@ class IkeaBilresaPanel extends HTMLElement {
             value: direction,
             label: this._t(`ramp_direction_${direction}`),
           })),
-          { wide: true },
+          {
+            wide: true,
+            help: this._coverHoldHelp(),
+          },
         ),
       );
     }
+    if (holdAction === "ramp") this._rampFields(hold, isButton);
+  }
+
+  // What holding a button on a cover needs said before it is saved: a cover
+  // that cannot stop is not moved at all, and a hold must not open a garage or
+  // a gate unnoticed.
+  _coverHoldHelp() {
+    const target = this._editorData.hold_target;
+    if (domainOf(target) !== "cover") return undefined;
+    const features =
+      this._hass?.states?.[target]?.attributes?.supported_features;
+    if (features !== undefined && !(features & COVER_STOP)) {
+      return this._t("cover_cannot_stop");
+    }
+    return this._editorData.ramp_direction === "down"
+      ? undefined
+      : this._actionHelp(target, "open");
+  }
+
+  // What a hold changes and how fast. A cover held on a button is moved by the
+  // cover itself, so none of this applies to it.
+  _rampFields(hold, isButton) {
+    const chosen = isButton ? this._editorData.hold_target : this._editorData.target;
+    const targets = [chosen || []].flat();
+    if (isButton && domainOf(targets[0]) === "cover") return;
+    const schema = this._schema();
+    const multi = schema.multi_target_modes || [];
+    const modes = Object.entries(schema.mode_domains).filter(
+      ([mode, domains]) =>
+        // A button with nothing chosen yet is going to dim a light.
+        (targets.length
+          ? targets.every((target) => domains.includes(domainOf(target)))
+          : domains.includes("light")) &&
+        (targets.length < 2 || multi.includes(mode)),
+    );
+    // A choice the new target cannot follow would only be refused on saving.
+    const chosenMode = this._editorData.ramp_mode;
+    if (chosenMode && !modes.some(([mode]) => mode === chosenMode)) {
+      this._editorData.ramp_mode = undefined;
+    }
+    const same = isButton ? "ramp_mode_default_button" : "ramp_mode_same";
+    hold.appendChild(
+      this._selectField(
+        "ramp_mode",
+        this._t("field_ramp_mode"),
+        [
+          { value: "same", label: this._t(same) },
+          ...modes.map(([mode]) => ({ value: mode, label: this._t(`mode_${mode}`) })),
+        ],
+        {
+          wide: true,
+          value: this._editorData.ramp_mode || "same",
+          onChoose: (next) => {
+            this._editorData.ramp_mode = next === "same" ? undefined : next;
+          },
+        },
+      ),
+    );
+    hold.appendChild(
+      this._numberField("ramp_interval", this._t("field_ramp_interval"), {
+        help: this._t("field_ramp_interval_help"),
+        fallback: 0.2,
+      }),
+    );
+    hold.appendChild(
+      this._numberField("ramp_notches", this._t("field_ramp_notches"), {
+        help: this._t("field_ramp_notches_help"),
+        fallback: 1,
+      }),
+    );
   }
 
   _channelDetail(wheel, channel) {
     const isButton = wheel.variant === "dual_button";
     const number = this._controlNumber(wheel, channel);
     const configured = this._isConfigured(channel);
+    // The note only means something while the channel has no binding.
+    const external = !isButton && !configured &&
+      wheel.settings?.channel_external?.[String(number)] === true;
     const missingTarget =
       targetState(channel) === "missing" ||
       (channel.actions || []).some(
@@ -4157,7 +4331,7 @@ class IkeaBilresaPanel extends HTMLElement {
       ),
     );
     copy.appendChild(title);
-    let summary = this._t("not_configured");
+    let summary = this._t(external ? "channel_external" : "not_configured");
     if (configured) {
       const target =
         this._controlTargetText(channel) || this._t("target_none");
@@ -4184,7 +4358,10 @@ class IkeaBilresaPanel extends HTMLElement {
     if (!isButton && channel.enabled !== undefined) {
       tools.appendChild(this._channelSwitch(wheel, channel));
     }
-    tools.appendChild(this._headerActions(wheel, channel, number));
+    // A channel marked as handled elsewhere does not ask for a binding.
+    if (!external || this._editingChannel === number) {
+      tools.appendChild(this._headerActions(wheel, channel, number));
+    }
     if (tools.childElementCount) head.appendChild(tools);
     card.appendChild(head);
 
@@ -4218,6 +4395,8 @@ class IkeaBilresaPanel extends HTMLElement {
 
     if (this._editingChannel === number) {
       card.appendChild(this._bindingForm(wheel, channel));
+    } else if (!isButton && !configured) {
+      card.appendChild(this._externalSwitch(wheel, number, external));
     }
     return card;
   }
@@ -4276,6 +4455,7 @@ class IkeaBilresaPanel extends HTMLElement {
     });
     return {
       channel_enabled: enabled,
+      channel_external: { ...(stored.channel_external || {}) },
       step: stored.step ?? 2,
       acceleration: stored.acceleration ?? 0,
     };
@@ -4284,32 +4464,102 @@ class IkeaBilresaPanel extends HTMLElement {
   // Quiet on purpose: a re-render here would take a slider out of the hand
   // that is dragging it.
   _updateSettingsDraft(wheel, patch) {
+    if (this._settingsDraftKey !== wheel.key) {
+      this._settingsDirty = new Set();
+      this._externalDirty = new Set();
+      this._enabledDirty = new Set();
+    }
+    const enabledBefore = this._settingsStateFor(wheel).channel_enabled;
+    if (patch.channel_enabled) {
+      Object.keys(patch.channel_enabled).forEach((key) => {
+        if (enabledBefore[key] !== patch.channel_enabled[key]) this._enabledDirty.add(key);
+      });
+    }
+    const before = this._settingsStateFor(wheel).channel_external;
+    if (patch.channel_external) {
+      Object.keys(patch.channel_external).forEach((key) => {
+        if (before[key] !== patch.channel_external[key]) this._externalDirty.add(key);
+      });
+    }
     this._settingsDraft = { ...this._settingsStateFor(wheel), ...patch };
     this._settingsDraftKey = wheel.key;
+    Object.keys(patch).forEach((name) => this._settingsDirty.add(name));
     this._settingsMessage = null;
+  }
+
+  // The stored map with only the channels the owner switched laid over it.
+  _externalOnto(base, draft, dirty = this._externalDirty) {
+    const merged = { ...base };
+    dirty.forEach((key) => {
+      if (key in draft) merged[key] = draft[key];
+    });
+    return merged;
+  }
+
+  _sameSetting(name, a, b) {
+    return name === "step" || name === "acceleration"
+      ? Number(a) === Number(b)
+      : JSON.stringify(a) === JSON.stringify(b);
   }
 
   // The two cards save separately. "channels" sends the switches with the
   // stored dial values, "dial" the reverse, so one card's Save never carries
   // the other card's unsaved edits. No scope sends the whole draft.
+  //
+  // What is unsaved is the explicit set of fields the owner changed
+  // (`_settingsDirty`). A save clears the fields it carried unless they were
+  // edited again while it was on its way; a refresh then replaces every field
+  // that is not unsaved with what the server stores, so another client's
+  // change is not overwritten by an older local copy.
   async _saveSettings(wheel, scope) {
     if (this._settingsBusy) return;
     this._settingsBusy = true;
     this._settingsMessage = null;
     this._settingsMessageScope = scope || null;
+    // Where the keyboard focus was: the control is disabled while the save
+    // runs, which takes the focus off it.
+    const focusId = this.shadowRoot?.activeElement?.id || null;
     this._render();
     try {
+      if (this._settingsReload === wheel.key) {
+        // The last save went through but its reload did not, so the revision
+        // and values held here are older than the server's. Load them first.
+        await this._refreshSnapshot();
+        this._settingsReload = null;
+        this._mergeSettingsAfterRefresh(wheel);
+        wheel = this._snapshot?.wheels?.find((item) => item.key === wheel.key) || wheel;
+      }
       const draft = this._settingsStateFor(wheel);
       const stored = this._storedSettings(wheel);
-      const channels = scope === "dial" ? stored : draft;
-      const dial = scope === "channels" ? stored : draft;
+      const channels = scope === "dial" || scope === "external" ? stored : draft;
+      const dial = scope === "channels" || scope === "external" ? stored : draft;
+      const external = scope && scope !== "external" ? stored : draft;
       const payload = {
         type: SETTINGS_SAVE,
         wheel: wheel.key,
-        channel_enabled: channels.channel_enabled,
+        channel_enabled:
+          channels === draft
+            ? this._externalOnto(
+                stored.channel_enabled,
+                draft.channel_enabled,
+                this._enabledDirty,
+              )
+            : channels.channel_enabled,
+        channel_external:
+          external === draft
+            ? this._externalOnto(stored.channel_external, draft.channel_external)
+            : external.channel_external,
         step: Number(dial.step),
         acceleration: Number(dial.acceleration),
       };
+      // The fields this request carries from the draft, as submitted.
+      const submitted = {};
+      if (channels === draft) submitted.channel_enabled = payload.channel_enabled;
+      if (external === draft) submitted.channel_external = payload.channel_external;
+      if (dial === draft) {
+        submitted.step = payload.step;
+        submitted.acceleration = payload.acceleration;
+      }
       // Omitted, never null: a wheel saving for the first time has no stored
       // revision, and the command's schema takes a string or nothing. The
       // server still treats a missing token as "I expect no stored settings",
@@ -4328,37 +4578,123 @@ class IkeaBilresaPanel extends HTMLElement {
         if (response.error === "conflict") {
           this._settingsDraft = null;
           this._settingsDraftKey = null;
+          this._settingsDirty = new Set();
+          this._externalDirty = new Set();
+          this._enabledDirty = new Set();
           await this._refreshSnapshot();
         }
         return;
       }
-      // The part that was not saved stays a draft.
-      const kept =
-        scope === "channels"
-          ? { step: draft.step, acceleration: draft.acceleration }
-          : scope === "dial"
-            ? { channel_enabled: draft.channel_enabled }
-            : null;
-      this._settingsDraft = null;
-      this._settingsDraftKey = null;
-      await this._refreshSnapshot();
-      const refreshed = this._snapshot?.wheels?.find(
-        (item) => item.key === wheel.key,
-      );
-      if (kept && refreshed) {
-        this._settingsDraft = { ...this._storedSettings(refreshed), ...kept };
-        this._settingsDraftKey = refreshed.key;
+      // A field carried by this save is no longer unsaved, unless it was
+      // edited while the request was on its way. The draft stays what the owner
+      // sees while the snapshot loads, so an edit made meanwhile builds on it.
+      if (this._settingsDraft && this._settingsDraftKey === wheel.key) {
+        Object.entries(submitted).forEach(([name, value]) => {
+          if (name === "channel_enabled") {
+            [...this._enabledDirty].forEach((key) => {
+              if (this._settingsDraft[name][key] === value[key]) {
+                this._enabledDirty.delete(key);
+              }
+            });
+            if (!this._enabledDirty.size) this._settingsDirty.delete(name);
+          } else if (name === "channel_external") {
+            [...this._externalDirty].forEach((key) => {
+              if (this._settingsDraft[name][key] === value[key]) {
+                this._externalDirty.delete(key);
+              }
+            });
+            if (!this._externalDirty.size) this._settingsDirty.delete(name);
+          } else if (this._sameSetting(name, this._settingsDraft[name], value)) {
+            this._settingsDirty.delete(name);
+          }
+        });
       }
-      // A switch shows its own new state; text beside it only shifted the
-      // header. The dial keeps its confirmation.
-      this._settingsMessage =
-        scope === "channels" ? null : this._t("settings_saved");
+      // The save is confirmed whatever the reload does. If the reload fails,
+      // the draft keeps the confirmed values and the owner's newer edits, and
+      // the next save loads the stored settings before it sends anything.
+      let reloaded = true;
+      try {
+        await this._refreshSnapshot();
+      } catch (err) {
+        reloaded = false;
+      }
+      if (reloaded) {
+        this._mergeSettingsAfterRefresh(wheel);
+        // A switch shows its own new state; text beside it only shifted the
+        // header. The dial keeps its confirmation.
+        this._settingsMessage =
+          scope === "channels" || scope === "external"
+            ? null
+            : this._t("settings_saved");
+      } else {
+        this._settingsReload = wheel.key;
+        this._settingsMessage = this._t("settings_saved_refresh_failed");
+      }
     } catch (err) {
       this._settingsMessage = this._t("settings_error_generic");
     } finally {
       this._settingsBusy = false;
       this._render();
+      this._restoreSettingsFocus(focusId);
     }
+  }
+
+  // Back to the control that was used, unless the owner went elsewhere.
+  _restoreSettingsFocus(id) {
+    if (!id || this.shadowRoot?.activeElement) return;
+    this.shadowRoot?.getElementById(id)?.focus?.({ preventScroll: true });
+  }
+
+  // Unsaved fields, including ones edited during the refresh, stay the owner's;
+  // every other field is what the server stores now.
+  _mergeSettingsAfterRefresh(wheel) {
+    if (!this._settingsDraft || this._settingsDraftKey !== wheel.key) return;
+    const refreshed = this._snapshot?.wheels?.find((item) => item.key === wheel.key);
+    if (!refreshed) return;
+    const base = this._storedSettings(refreshed);
+    const current = this._settingsDraft;
+    this._externalDirty.forEach((key) => {
+      if (current.channel_external[key] === base.channel_external[key]) {
+        this._externalDirty.delete(key);
+      }
+    });
+    this._enabledDirty.forEach((key) => {
+      if (current.channel_enabled[key] === base.channel_enabled[key]) {
+        this._enabledDirty.delete(key);
+      }
+    });
+    if (!this._enabledDirty.size) this._settingsDirty.delete("channel_enabled");
+    if (!this._externalDirty.size) this._settingsDirty.delete("channel_external");
+    this._settingsDirty.forEach((name) => {
+      if (
+        name !== "channel_external" &&
+        name !== "channel_enabled" &&
+        this._sameSetting(name, current[name], base[name])
+      ) {
+        this._settingsDirty.delete(name);
+      }
+    });
+    if (!this._settingsDirty.size) {
+      this._settingsDraft = null;
+      this._settingsDraftKey = null;
+      this._externalDirty = new Set();
+      this._enabledDirty = new Set();
+      return;
+    }
+    const merged = { ...base };
+    this._settingsDirty.forEach((name) => {
+      merged[name] =
+        name === "channel_external"
+          ? this._externalOnto(base.channel_external, current.channel_external)
+          : name === "channel_enabled"
+            ? this._externalOnto(
+                base.channel_enabled,
+                current.channel_enabled,
+                this._enabledDirty,
+              )
+            : current[name];
+    });
+    this._settingsDraft = merged;
   }
 
   _settingsCard(title, intro) {
@@ -4428,6 +4764,54 @@ class IkeaBilresaPanel extends HTMLElement {
       // Left of the switch, so a failure message does not push it aside.
       const status = this._settingsStatus("channels");
       if (status) wrap.prepend(status);
+    }
+    return wrap;
+  }
+
+  // A channel an automation or a script handles: the owner says so, and the
+  // panel stops presenting it as unfinished. A note only; nothing else changes.
+  _externalSwitch(wheel, number, external) {
+    const key = String(number);
+    const wrap = el("div", "channel-external");
+    const apply = (checked) => {
+      this._updateSettingsDraft(wheel, {
+        channel_external: {
+          ...this._settingsStateFor(wheel).channel_external,
+          [key]: Boolean(checked),
+        },
+      });
+      this._settingsMessageChannel = key;
+      this._saveSettings(wheel, "external");
+    };
+    const id = `settings-${wheel.key}-external-${key}`;
+    const label = this._t("channel_external_switch");
+    const control = this._haSelector({
+      id,
+      selector: { boolean: {} },
+      value: external,
+      label,
+      required: false,
+      onChange: apply,
+    });
+    if (control) {
+      control.disabled = this._settingsBusy;
+      wrap.appendChild(control);
+    } else {
+      const row = el("label", "settings-toggle");
+      const box = el("input");
+      box.id = id;
+      box.type = "checkbox";
+      box.checked = external;
+      box.disabled = this._settingsBusy;
+      box.addEventListener("change", () => apply(box.checked));
+      row.appendChild(box);
+      row.appendChild(el("span", null, label));
+      wrap.appendChild(row);
+    }
+    wrap.appendChild(el("p", "field-help", this._t("channel_external_body")));
+    if (this._settingsMessageChannel === key) {
+      const status = this._settingsStatus("external");
+      if (status) wrap.appendChild(status);
     }
     return wrap;
   }
@@ -4633,6 +5017,7 @@ class IkeaBilresaPanel extends HTMLElement {
         color: "result_kind_color",
         volume: "result_kind_volume",
         cover_position: "result_kind_position",
+        cover_tilt: "result_kind_tilt",
         temperature: "result_kind_temperature",
         fan_speed: "result_kind_fan_speed",
         number: "result_kind_value",
@@ -4866,7 +5251,11 @@ class IkeaBilresaPanel extends HTMLElement {
             ? [control.behaviour || control.profile, target]
                 .filter(Boolean)
                 .join(" · ")
-            : this._t("not_configured"),
+            : this._t(
+                !isButton && wheel.settings?.channel_external?.[String(number)] === true
+                  ? "channel_external"
+                  : "not_configured",
+              ),
         ),
       );
       row.appendChild(copy);
@@ -4957,12 +5346,16 @@ class IkeaBilresaPanel extends HTMLElement {
           el("div", "live-explanation", explanation),
         );
       }
-      const [dispatchState, dispatchKey] = this._dispatchLabel(latest);
+      const external = !isButton && latest.dispatch_status === "not_configured" &&
+        wheel.settings?.channel_external?.[String(latest.channel)] === true;
+      const [dispatchState, dispatchKey] = external
+        ? ["unknown", "channel_external"]
+        : this._dispatchLabel(latest);
       const dispatch = el("div", "dispatch");
       dispatch.appendChild(this._statusDot(dispatchState));
       dispatch.appendChild(el("span", null, this._t(dispatchKey)));
       body.appendChild(dispatch);
-      if (latest.dispatch_status === "not_configured") {
+      if (latest.dispatch_status === "not_configured" && !external) {
         const number = isButton ? latest.button : latest.channel;
         const control = this._controlsFor(wheel).find(
           (item) => this._controlNumber(wheel, item) === number,
@@ -5318,7 +5711,23 @@ class IkeaBilresaPanel extends HTMLElement {
     const main = el("main");
     main.appendChild(this._body());
     this.shadowRoot.replaceChildren(style, this._header(), main);
+    this._readableLabel();
     if (focused) this.shadowRoot.getElementById(focused)?.focus({ preventScroll: true });
+  }
+
+  // A theme may give the accent and the text on it one colour (issue #22). The
+  // colours are only known once computed, so they are read from a probe.
+  _readableLabel() {
+    if (typeof getComputedStyle !== "function") return;
+    this.style.removeProperty("--_on-accent-auto");
+    const probe = document.createElement("span");
+    probe.style.color = "var(--_accent)";
+    probe.style.backgroundColor = "var(--_on-accent)";
+    this.shadowRoot.appendChild(probe);
+    const computed = getComputedStyle(probe);
+    const auto = readableLabel(computed.color, computed.backgroundColor);
+    probe.remove();
+    if (auto) this.style.setProperty("--_on-accent-auto", auto);
   }
 }
 

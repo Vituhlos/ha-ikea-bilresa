@@ -54,6 +54,45 @@ configured minimum (or one usable step when the minimum is zero). External HA
 changes rebase the next wheel action, while direction reversal during a
 transition continues from the last requested value.
 
+For media-player volume, **Maximum volume** (%) limits wheel scrolling to the
+chosen level (0–100%, default 100%). This is a per-binding limit; volume changes
+from other controls or button actions are not capped. If another control raises
+the volume above the limit, the next wheel rotation in either direction brings
+it back to the limit or below, including small increases during an active scroll.
+A limit of 0% makes wheel volume commands set zero.
+
+### Fade of the first notch
+
+A single notch that starts a scroll is applied at once, so the wheel reacts
+immediately. Pairing the wheel directly with a bulb fades that notch too. To get
+the same with a binding, set **Fade of the first notch** under *More rotation
+settings*, for example to 0.4 s. It applies to lights. The default, 0 s, keeps
+the immediate step.
+
+### Adaptive Lighting and other automatic control
+
+Choose a switch in **Switch turned off while turning** and the binding turns it
+off before the wheel changes the target, including while a hold ramps it. With
+the switch of
+[Adaptive Lighting](https://github.com/basnijholt/adaptive-lighting) the value
+you set stays. To return to automatic control, turn the switch on again, for
+example with a press set to *Turn on* with that switch as its target. Moving a
+cover by holding a button does not touch the switch.
+
+The value is sent only once the switch reports `off`. If it still reports `on`,
+`unknown` or `unavailable` after the turn-off, the value is skipped and nothing
+is retried, so an integration that updates its switch with a delay may cost you
+a step; turn the wheel again. A switch entity that does not exist is treated as
+not chosen.
+
+### Tilting the slats
+
+A wheel with the rotation mode **Cover tilt** turns the slats of a cover that
+can set a tilt position. A press can also *Open tilt*, *Close tilt* or *Stop
+tilt*. Holding the centre button moves the slats and stops them on release when
+the cover can stop its tilt. What counts as open for a particular cover is up to its integration; the
+wheel only moves the tilt position up and down.
+
 ## Several lights on one channel
 
 A brightness, colour-temperature or colour binding can drive several lights
@@ -232,6 +271,42 @@ shows only supported actions: independent single/double-press targets and
 hold/release. There are no rotary, scene or triple-press fields. A hold ramp can
 alternate direction or stay fixed to brighten/dim, so two buttons can form a
 software DIRIGERA-style pair for one light.
+
+### What a hold changes and how fast
+
+With the hold action **Ramp or move the target while held** (a light), three
+settings are optional; left alone, a hold behaves as before.
+
+- **What the hold changes.** A wheel ramps what it turns unless you choose
+  something else: the dial can set the colour temperature while a hold dims the
+  same light. A button dims unless you choose colour temperature or colour.
+- **Time between steps** (0.2 to 2 s, default 0.2) and **notches per step**
+  (1 to 10, default 1) set the speed. More notches per step is faster, a longer
+  time is slower. A hold without a release (a lost event) stops after 30 s, or
+  after the time a very slow setting needs to cross the range, at most 2 min.
+
+### Blinds, shutters and other covers
+
+A dual button runs a cover in either of two ways, per gesture:
+
+| Gesture | Example |
+|---|---|
+| Single press | *Open*, *close*, *stop* or *toggle* |
+| Double press | *Stop* |
+| Hold | **Ramp or move the target while held**: the cover moves while you hold the button and stops when you let go |
+
+For the hold, choose the cover as the hold target and a direction: *Always up*
+on button 1 and *Always down* on button 2 make a pair, *Alternate* uses one button
+for both and starts the other way when the cover is fully open or closed. The
+cover must support stopping. Without a release (a lost event) the cover is told
+to stop after two minutes. A hold that reaches Home Assistant late, after a
+lost connection, a reload or a restart, moves nothing; hold the button again.
+
+To move to a fixed position, set a gesture to **Run actions** and add
+Home Assistant's *set cover position* action with the position you want. A wheel turns a cover's
+position with the rotation mode *Cover position*, and holding its centre button
+with the hold ramp moves the cover and stops it on release (a cover that cannot
+stop is stepped through positions instead).
 
 Acceleration, when enabled, is based on decoded notches per elapsed time rather
 than the size of one Matter batch. It resets after idle, direction changes,

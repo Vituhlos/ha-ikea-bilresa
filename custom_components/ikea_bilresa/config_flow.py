@@ -44,14 +44,20 @@ from .const import (
     CONF_DOUBLE_ACTION,
     CONF_DOUBLE_TARGET,
     CONF_ENDPOINT,
+    CONF_FIRST_NOTCH_TRANSITION,
     CONF_HOLD_ACTION,
     CONF_HOLD_TARGET,
     CONF_HOLD_TARGET_ACTION,
     CONF_MAX_BRIGHTNESS,
+    CONF_MAX_VOLUME,
     CONF_MIN_BRIGHTNESS,
     CONF_MODE,
     CONF_NODE_ID,
     CONF_RAMP_DIRECTION,
+    CONF_RAMP_INTERVAL,
+    CONF_RAMP_MODE,
+    CONF_RAMP_NOTCHES,
+    CONF_ROTATE_OFF_SWITCH,
     CONF_SCENES,
     CONF_STEP,
     CONF_STEP_CURVE,
@@ -65,6 +71,7 @@ from .const import (
     DEFAULT_HOLD_ACTION,
     DEFAULT_MATTER_URL,
     DEFAULT_MAX_BRIGHTNESS,
+    DEFAULT_MAX_VOLUME,
     DEFAULT_MIN_BRIGHTNESS,
     DEFAULT_MODE,
     DEFAULT_RAMP_DIRECTION,
@@ -94,6 +101,7 @@ from .device_link import resolve_matter_device
 from .gesture_verbs import default_verb
 from .matter_ws import MatterWSIncompatible, validate_server_info
 from .model import BilresaWheel
+from .panel_schema import BINDING_NUMBERS
 from .presentation import generated_binding_title, generated_button_binding_title
 
 
@@ -657,6 +665,18 @@ class BindingSubentryFlowHandler(ConfigSubentryFlow):
                     )
                 ),
                 vol.Required(
+                    CONF_MAX_VOLUME,
+                    default=defaults.get(CONF_MAX_VOLUME, DEFAULT_MAX_VOLUME),
+                ): selector.NumberSelector(
+                    selector.NumberSelectorConfig(
+                        min=0,
+                        max=100,
+                        step=1,
+                        mode=selector.NumberSelectorMode.SLIDER,
+                        unit_of_measurement="%",
+                    )
+                ),
+                vol.Required(
                     CONF_TRANSITION,
                     default=defaults.get(CONF_TRANSITION, DEFAULT_TRANSITION),
                 ): selector.NumberSelector(
@@ -667,6 +687,28 @@ class BindingSubentryFlowHandler(ConfigSubentryFlow):
                         mode=selector.NumberSelectorMode.SLIDER,
                         unit_of_measurement="s",
                     )
+                ),
+                vol.Optional(
+                    CONF_FIRST_NOTCH_TRANSITION,
+                    description={
+                        "suggested_value": defaults.get(CONF_FIRST_NOTCH_TRANSITION)
+                    },
+                ): selector.NumberSelector(
+                    selector.NumberSelectorConfig(
+                        min=0,
+                        max=2,
+                        step=0.1,
+                        mode=selector.NumberSelectorMode.BOX,
+                        unit_of_measurement="s",
+                    )
+                ),
+                vol.Optional(
+                    CONF_ROTATE_OFF_SWITCH,
+                    description={
+                        "suggested_value": defaults.get(CONF_ROTATE_OFF_SWITCH)
+                    },
+                ): selector.EntitySelector(
+                    selector.EntitySelectorConfig(domain="switch")
                 ),
                 **self._button_action_fields(defaults, wheel=True),
             }
@@ -775,6 +817,34 @@ class BindingSubentryFlowHandler(ConfigSubentryFlow):
                 )
             ),
         }
+        # What a hold changes and how fast; left empty, it ramps as it used to.
+        fields[
+            vol.Optional(
+                CONF_RAMP_MODE,
+                description={"suggested_value": defaults.get(CONF_RAMP_MODE)},
+            )
+        ] = selector.SelectSelector(
+            selector.SelectSelectorConfig(
+                options=MODES,
+                mode=selector.SelectSelectorMode.DROPDOWN,
+                translation_key="scroll_mode",
+            )
+        )
+        for field in (CONF_RAMP_INTERVAL, CONF_RAMP_NOTCHES):
+            number = BINDING_NUMBERS[field]
+            fields[
+                vol.Optional(
+                    field, description={"suggested_value": defaults.get(field)}
+                )
+            ] = selector.NumberSelector(
+                selector.NumberSelectorConfig(
+                    min=number.min,
+                    max=number.max,
+                    step=number.step,
+                    mode=selector.NumberSelectorMode.BOX,
+                    **({"unit_of_measurement": number.unit} if number.unit else {}),
+                )
+            )
         if wheel:
             fields[
                 vol.Optional(

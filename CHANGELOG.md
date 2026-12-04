@@ -7,7 +7,177 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ## [Unreleased]
 
+## [0.7.0-rc.8] - 2026-12-03
+
+Last release candidate before stable 0.7.0, for the hardware tests of
+`docs/HARDWARE_TEST.md` section I. Not hardware-validated. The Matter Server
+restart-during-hold check in section I remains open and is required before a
+stable release.
+
+### Upgrading from 0.6.1
+- **Reload the browser page** (or clear the app's cache) after updating. Until
+  then the panel may still run its old script and miss new actions, such as the
+  cover choices.
+- **Existing bindings, settings, entities and automations stay as they are.**
+  New things appear beside them: on Home Assistant 2026.12 one *press* event
+  entity per physical button for the standard button triggers.
+- **What behaves differently:** holding a wheel's centre button on a cover now
+  moves the cover and stops it on release instead of stepping its position;
+  the `ikea_bilresa_event` bus also carries `short_release`; the smooth-dimming
+  blueprint is no longer shipped (automations made from it keep working).
+- **Going back to 0.6.1 is not safe** once a binding uses something 0.6.1 does
+  not know (several lights, *Run actions*, a cover or helper action, the new
+  hold settings): 0.6.1 may fail to set up, or turn such a press into a toggle.
+  Take a backup before updating and restore it rather than downgrading; a
+  downgrade also leaves the new *press* entities behind, unavailable.
+
+### Added
+- **An icon of its own.** An original drawing of the remote, shown on the
+  integration and Marketplace pages instead of the empty placeholder. The name
+  and the domain stay as they are. (Issue #4.)
+- **German.** The panel and the setup forms speak German, from the translation
+  contributed by @chrisr79; texts added since 0.6.1 were translated for this
+  release and wait for a native speaker's review. (Issue #87.)
+- **A Repairs notice for a binding whose target no longer exists**, cleared once
+  the target exists again or the binding changes. A target that is only
+  unavailable raises nothing. (Issue #92.)
+- **Cover tilt.** A wheel can turn the tilt of a cover's slats, and a press can
+  open, close or stop the tilt. (Issue #92.)
+- **Fade of the first notch.** A wheel binding can fade the single notch that
+  starts a scroll (0 to 2 s), like a direct pairing does. Without the setting it
+  is applied at once, as before. (Issue #70.)
+- **A switch turned off while turning**, for example Adaptive Lighting, so that
+  it does not take the value set on the wheel back. (Issue #90.)
+- **Native button automations of Home Assistant 2026.12** for every physical
+  button of both remotes: *button pressed* (with the number of presses),
+  *held* with repeats, *hold ended* and the *is being held* condition. Each
+  button gets a second event entity, *Button N press* or *Channel N press*,
+  that reports only the standard events; the existing entities, event types,
+  triggers and bindings are unchanged. Older versions of Home Assistant do not
+  get the new entities. (Issue #92.)
+- **A hold can change something else than turning does.** A wheel channel can
+  turn the colour temperature and dim the same light while held; a button can
+  ramp colour temperature or colour. (Issue #89.)
+- **The speed of a hold ramp is adjustable:** the time between steps (0.2 to
+  2 s) and the notches per step (1 to 10). Without the settings a hold ramps as
+  before. (Issue #88.)
+- **Hold a dual button to move a cover, let go to stop it.** The hold action
+  *Ramp or move the target while held* now takes a cover as well as a light:
+  up, down or alternating, with an alternating hold leaving a fully open or
+  closed cover the only way it can go. The cover must support stopping. Holding
+  a wheel's centre button on a cover moves and stops it the same way, instead of
+  sending positions that a slow cover is still travelling to after the release.
+  (Issue #37.)
+- **A wheel channel can be marked as handled outside the panel**, for a channel
+  that an automation or a script drives. The panel then stops presenting it as
+  waiting for a binding. A note only; no events or bindings change. (Issue #67.)
+- Configurable maximum volume (0–100%, default 100%) for wheel volume bindings,
+  available in the panel and native binding form. Other volume controls and
+  button actions are unaffected; if they raise the volume above the limit, the
+  next wheel rotation clamps it back to the limit or below, including small
+  increases during an active scroll.
+
+### Documentation
+- Add a recipe for cycling scenes from the Philips Hue app with the BILRESA
+  wheel, with warm white on double-press and off on hold.
+
 ### Fixed
+- **Cover stop and reconnect.** A stop still owed when the Matter connection
+  returns is no longer dropped because Home Assistant still shows the cover as
+  it was before it moved; a command on the other axis (lift or tilt) no longer
+  cancels it.
+- **Wheel hold on covers without an open command** keeps stepping the position.
+- **Adaptive Lighting.** A rate-limited value waits until the switch has been
+  switched off, and is dropped if that fails.
+- **Held-button gestures.** A press left unfinished on one button no longer
+  makes the next hold on another button of the same remote count as stale.
+- **Panel.** Edits made while saved settings reload are kept; hold labels name
+  the quantity the hold changes; text colour is not corrected for translucent
+  accents.
+- **Repairs** for bindings stored before the hold action existed.
+- **Adaptive Lighting.** A turn waiting for the switch-off keeps the quantity it
+  was made for, a value that is never sent is not the base of the next step, and
+  a value is not sent once the switch is on again.
+- **Held-button gestures.** A press that has finished no longer lets a hold on
+  another endpoint of the same remote count as live.
+- **Panel.** A button hold on a cover that cannot stop is shown as doing
+  nothing; text colour is no longer corrected for a colour whose blue component
+  was read as translucency; unsaved values outside the saved scope survive a
+  settings reload.
+- **A hold delivered late does nothing.** A hold whose press did not arrive in
+  the current Matter connection, or that arrives more than ten seconds after its
+  press, no longer starts a ramp, moves a cover or fires a held trigger; its
+  release is ignored with it. Events Home Assistant has already handled are
+  remembered across a reload and a restart, so the same events delivered again
+  are dropped. A press and its hold arriving together still work, and a new hold
+  works at once. If a press is lost on the way, hold again.
+- **A lost Matter Server is noticed within a second through Home Assistant's
+  own Matter client.** The integration looked every five seconds, so a hold
+  could keep a lamp ramping or a cover moving that long after the server went
+  away, and the button entities stayed available meanwhile.
+- **A stop reported as failed is retried after Matter reconnects.** The binding
+  awaits Home Assistant's stop-service result and retains the owed stop for at
+  most two minutes. A position stop is retried only while the cover still
+  reports movement in the hold's direction; tilt state does not expose slat
+  movement. Any newer valid Home Assistant command on the same axis targeting
+  the cover cancels it, including indirect selectors and `entity_id: all`
+  exclusions; a command on the other axis does not. A successful
+  service result does not prove physical actuation; the targeted Matter Server
+  restart check in `docs/HARDWARE_TEST.md` remains required before stable 0.7.0.
+  One movement report received during an in-flight stop preserves at most one
+  additional retry if that stop fails.
+- **Adaptive Lighting: a queued value keeps its own gesture and quantity.** A
+  value waiting out the rate limit is reported against the gesture that made it,
+  a value of another quantity (brightness, colour temperature) is sent before the
+  new one instead of being replaced, whether the new one arrives just before or
+  just after the interval ends, and a switch that still reports `on` after
+  `turn_off` completes blocks the value instead of sending it.
+- **A press that finishes on another remote endpoint no longer cancels a live
+  hold.** A completion event of an earlier gesture on a different endpoint leaves
+  the open press alone, and a hold that borrowed another endpoint's press uses it
+  up, so a later hold needs a new press.
+- **A repeated hold keeps its release.** A hold that was really late (not seen
+  starting live) is still dropped with its release, but a valid hold that was
+  already accepted and is repeated more than ten seconds in, on its own or
+  another endpoint, is not treated as stale, so the release still ends the ramp
+  or movement.
+- **A command the cover does not support no longer cancels an owed stop.** One
+  check (the cover's feature flags, an available cover, the same axis) decides
+  it for the binding's own and for external service calls.
+- **A ramp value left waiting is dropped when its hold ends.** A value of
+  another gesture waiting beside it is still sent.
+- **Adaptive Lighting needs a switch that reports `off`.** `unknown` and
+  `unavailable` no longer count as switched off, so the value is not sent; a
+  switch entity that does not exist is treated as not configured. Nothing waits
+  or retries for it.
+- **A value that waited keeps the scroll it was made in**, so a newer scroll's
+  first batch keeps the first-notch transition.
+- **Panel: a save the server confirmed stays shown when the reload after it
+  fails.** The panel says so and loads the stored settings before the next save.
+  Channel and external-channel switches are tracked per channel, so saving one channel does
+  not overwrite another client's change to the other, and the keyboard focus
+  returns to the switch after its save.
+- **Panel: a button hold at the end of a cover's travel** is described as the
+  runtime performs it (the only way left, or no action).
+- **Panel: unsaved settings survive a save.** Only the fields actually saved are
+  cleared; an edit made while the save or the refresh was running stays unsaved,
+  and fields you did not touch take the value from the server.
+- **Panel: a button's cover hold is described as the runtime performs it.** It
+  never says Tilt (a button hold moves the position), shows a direction only when
+  the cover supports it with a stop, and keeps the missing or unavailable target
+  warning. Translucent CSS colours, including `color(srgb … / alpha)`, are no
+  longer corrected as if opaque.
+- **A cover hold does not issue an unsupported direction.** It checks the
+  cover's open/close or tilt-open/tilt-close feature before starting movement,
+  as well as the matching stop feature.
+- **Damaged event-history storage does not prevent startup.** Missing storage
+  envelope fields are ignored, and histories for removed Matter nodes are
+  pruned without clearing the deduplication history of other live remotes.
+- **Primary buttons stay readable in themes that give the accent and its text one
+  colour:** the panel writes on them in black or white instead. A theme's own
+  `bilresa-on-accent` still wins. (Issue #22.)
+- **A Matter event delivered twice acts once.** An event that arrives again with
+  the same number and timestamp is ignored. (Issue #92.)
 - **No false "cannot connect to Matter Server" repair after a reload.** Reloading
   the integration while the Matter connection was healthy raised that repair 60
   seconds later, because the instance being unloaded still started its
@@ -1528,7 +1698,8 @@ cannot be undone without a backup. Take a backup first.
 - Single-instance config flow with automatic Matter Server URL detection.
 - English and Czech translations.
 
-[Unreleased]: https://github.com/Vituhlos/ha-ikea-bilresa/compare/v0.7.0-rc.7...HEAD
+[Unreleased]: https://github.com/Vituhlos/ha-ikea-bilresa/compare/v0.7.0-rc.8...HEAD
+[0.7.0-rc.8]: https://github.com/Vituhlos/ha-ikea-bilresa/compare/v0.7.0-rc.7...v0.7.0-rc.8
 [0.7.0-rc.7]: https://github.com/Vituhlos/ha-ikea-bilresa/compare/v0.7.0-rc.6...v0.7.0-rc.7
 [0.7.0-rc.6]: https://github.com/Vituhlos/ha-ikea-bilresa/compare/v0.7.0-rc.5...v0.7.0-rc.6
 [0.7.0-rc.5]: https://github.com/Vituhlos/ha-ikea-bilresa/compare/v0.7.0-rc.4...v0.7.0-rc.5

@@ -31,6 +31,10 @@ ATTR_BASIC_PRODUCT_NAME = 3
 # buttons report 3. An endpoint never emits a completion above this value.
 ATTR_SWITCH_CURRENT_POSITION = 0  # 0x0000  Switch.CurrentPosition
 ATTR_SWITCH_MULTI_PRESS_MAX = 2  # 0x0002  Switch.MultiPressMax
+ATTR_FEATURE_MAP = 0xFFFC  # the cluster's global FeatureMap
+# Switch features: the button reports a long press, and counts multiple presses.
+SWITCH_FEATURE_LONG_PRESS = 0x08
+SWITCH_FEATURE_MULTI_PRESS = 0x10
 
 IKEA_VENDOR_ID = 4476  # 0x117C
 BILRESA_PRODUCT_MATCH = "bilresa"
@@ -156,6 +160,7 @@ SUBENTRY_BINDING = "binding"
 SUBENTRY_WHEEL = "wheel_settings"
 
 CONF_CHANNEL_ENABLED = "channel_enabled"
+CONF_CHANNEL_EXTERNAL = "channel_external"
 
 # Per-channel 1-100 dials moved by scrolling. `CONF_STEP` and
 # `CONF_ACCELERATION` are reused, so a dial reads the same as a binding.
@@ -173,6 +178,7 @@ CONF_STEP = "step"
 CONF_ACCELERATION = "acceleration"
 CONF_MIN_BRIGHTNESS = "min_brightness"
 CONF_MAX_BRIGHTNESS = "max_brightness"
+CONF_MAX_VOLUME = "max_volume"
 CONF_TRANSITION = "transition"
 CONF_CLICK_ACTION = "click_action"
 CONF_BUTTON_RESPONSE = "button_response"
@@ -193,6 +199,16 @@ CONF_DOUBLE_SEQUENCE = "double_press_sequence"
 CONF_TRIPLE_SEQUENCE = "triple_press_sequence"
 CONF_HOLD_SEQUENCE = "hold_sequence"
 CONF_RAMP_DIRECTION = "ramp_direction"
+# How a hold ramps: the time between steps, the notches each step is worth, and
+# what it changes (absent: the same as the rotation mode).
+CONF_RAMP_INTERVAL = "ramp_interval"
+CONF_RAMP_NOTCHES = "ramp_notches"
+CONF_RAMP_MODE = "ramp_mode"
+# Wheel only. A fade for the single notch that starts a scroll (absent: none),
+# and a switch turned off while the wheel changes its target, such as Adaptive
+# Lighting, which would otherwise take the value back.
+CONF_FIRST_NOTCH_TRANSITION = "first_notch_transition"
+CONF_ROTATE_OFF_SWITCH = "rotate_off_switch"
 CONF_SCENES = "scenes"
 
 # Flow-only convenience fields used when creating a binding.
@@ -232,6 +248,8 @@ RAMP_DIRECTIONS = [
     RAMP_DIRECTION_DOWN,
 ]
 DEFAULT_RAMP_DIRECTION = RAMP_DIRECTION_ALTERNATE
+DEFAULT_RAMP_INTERVAL = 0.2
+DEFAULT_RAMP_NOTCHES = 1
 
 # Where a notch lands on the brightness range. `linear` is the historic
 # behaviour and stays the default: turning it on by default would break every
@@ -248,6 +266,7 @@ DEFAULT_STEP = 3
 DEFAULT_ACCELERATION = 0
 DEFAULT_MIN_BRIGHTNESS = 1
 DEFAULT_MAX_BRIGHTNESS = 100
+DEFAULT_MAX_VOLUME = 100
 DEFAULT_TRANSITION = 1.0
 DEFAULT_CLICK_ACTION = "toggle"
 
@@ -269,6 +288,7 @@ MODE_COLOR_TEMP = "color_temp"
 MODE_COLOR = "color"
 MODE_VOLUME = "volume"
 MODE_COVER = "cover_position"
+MODE_COVER_TILT = "cover_tilt"
 MODE_TEMPERATURE = "temperature"
 MODE_FAN = "fan_speed"
 MODE_NUMBER = "number"
@@ -278,6 +298,7 @@ MODES = [
     MODE_COLOR,
     MODE_VOLUME,
     MODE_COVER,
+    MODE_COVER_TILT,
     MODE_TEMPERATURE,
     MODE_FAN,
     MODE_NUMBER,
@@ -290,6 +311,7 @@ MODE_TARGET_DOMAINS = {
     MODE_COLOR: frozenset({"light"}),
     MODE_VOLUME: frozenset({"media_player"}),
     MODE_COVER: frozenset({"cover"}),
+    MODE_COVER_TILT: frozenset({"cover"}),
     MODE_TEMPERATURE: frozenset({"climate"}),
     MODE_FAN: frozenset({"fan"}),
     MODE_NUMBER: frozenset({"number", "input_number"}),

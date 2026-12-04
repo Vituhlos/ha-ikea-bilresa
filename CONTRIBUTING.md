@@ -56,10 +56,13 @@ agents.
 GitHub Actions runs hassfest, the HACS validator, Ruff, mypy, the frontend
 tests and pytest on every pull request — but **green CI is not hardware
 validation**. Changes to event decoding, control bindings, timing, reconnect
-behavior or supported targets also need the relevant checks in
-[docs/HARDWARE_TEST.md](docs/HARDWARE_TEST.md) on a physical BILRESA. Say so in
-the PR when you could not run them; an honest "not tested on hardware" is
-always acceptable, an unverified "works" is not.
+behavior or supported targets need evidence that reaches them: the lab and its
+firmware models, a real Home Assistant, and a physical BILRESA where those cannot
+reach (see [docs/HARDWARE_TEST.md](docs/HARDWARE_TEST.md)). This evidence-based
+rule was accepted by the maintainer on 2026-12-04; P1 Run A remains required
+before stable 0.7.0. Say in the PR what
+you ran; an honest "not tested on hardware" is always acceptable, an unverified
+"works" is not.
 
 ## English and Czech
 

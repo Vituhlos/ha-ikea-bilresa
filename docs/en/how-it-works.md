@@ -64,7 +64,8 @@ sends nothing over Matter.
   - The transition hides the gap, it does not remove it: each batch is sent with
     the binding's *Transition*, so the light fades into the next value instead of
     jumping. The first batch of a scroll gets little or no transition (none for a
-    single notch), so the first notch reacts at once. A transition much shorter than the gap looks steppy; one
+    single notch, unless *Fade of the first notch* is set), so the first notch
+    reacts at once. A transition much shorter than the gap looks steppy; one
     longer than the gap is interrupted by the next batch.
   - The cap of 8 notches belongs to Home Assistant's own Matter integration,
     which reports one total after you stop. This integration reads the running
@@ -90,7 +91,7 @@ cycling and hold-to-ramp, the dual button, the BILRESA panel, reuse of Home
 Assistant's Matter client with a read-only WebSocket fallback, English and
 Czech.
 
-**In pre-release, not hardware-validated** (up to `v0.7.0-rc.7`). The
+**In pre-release, not hardware-validated** (up to `v0.7.0-rc.8`). The
 redesigned panel and its binding editor, the `short_release` event, Zigbee2MQTT
 light-group fixes, disabled channels that stay silent, scenes and scripts as
 gesture targets, an action of its own for every gesture (scripts are told which

@@ -23,6 +23,7 @@ from custom_components.ikea_bilresa.const import (
     MODE_COLOR,
     MODE_COLOR_TEMP,
     MODE_COVER,
+    MODE_COVER_TILT,
     MODE_FAN,
     MODE_NUMBER,
     MODE_TEMPERATURE,
@@ -206,6 +207,7 @@ MODE_DOMAIN = {
     MODE_COLOR: "light",
     MODE_VOLUME: "media_player",
     MODE_COVER: "cover",
+    MODE_COVER_TILT: "cover",
     MODE_TEMPERATURE: "climate",
     MODE_FAN: "fan",
     MODE_NUMBER: "number",  # or input_number, drawn per binding
@@ -552,7 +554,11 @@ def _maybe_ramp(rng: random.Random, binding: dict[str, Any]) -> dict[str, Any]:
 
 
 def _for_effects(recording: dict[str, Any]) -> None:
-    """``Options.effects``: neutralise what the effect oracles cannot judge."""
+    """``Options.effects``: neutralise what the effect oracles cannot judge.
+
+    A ``cover_tilt`` wheel is judged as ``cover_position``: the lab model has no
+    tilt, so a tilt is covered only by the production binding tests.
+    """
     recording["fuzz"]["effects"] = True
     for target in recording["targets"]:
         if target["type"] != "group_light":
@@ -569,6 +575,12 @@ def _for_effects(recording: dict[str, Any]) -> None:
         data = dict(binding)
         if "channel" in data:
             data.update(acceleration=0.0, step_curve="linear", transition=0.0)
+            # The lab cover has a position only: the effect oracles cannot judge
+            # a tilt, so the campaign judges the position of that cover instead.
+            if data.get("mode") == MODE_COVER_TILT:
+                data["mode"] = MODE_COVER
+            if data.get("ramp_mode") == MODE_COVER_TILT:
+                data["ramp_mode"] = MODE_COVER
             address = {"channel": data["channel"]}
         else:
             if data.get("hold_action") == "toggle" and str(

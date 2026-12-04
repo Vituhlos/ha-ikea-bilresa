@@ -23,7 +23,7 @@ scrolling.
 > take a backup and read the upgrade notes in the [CHANGELOG](CHANGELOG.md)
 > before upgrading from 0.5.x.
 >
-> **Test candidate:** the pre-release **v0.7.0-rc.7** has a redesigned panel and
+> **Test candidate:** the pre-release **v0.7.0-rc.8** has a redesigned panel and
 > binding editor that the stable release does not have, an action for every
 > gesture, actions by kind of target, Home Assistant actions set in the panel,
 > one binding for several lights, the fix for the Matter freeze (GitHub #21),
@@ -43,7 +43,7 @@ entirely optional.
 | | |
 |---|---|
 | ⚡ **Real-time scrolling** | Reacts to `MultiPressOngoing` while you turn the wheel, not only after you stop. |
-| 🖥️ **A panel in the sidebar** | Overview of your devices, an editor with one section per gesture, a live test and read-only diagnostics. English and Czech. |
+| 🖥️ **A panel in the sidebar** | Overview of your devices, an editor with one section per gesture, a live test and read-only diagnostics. English, Czech and German. |
 | 🎚️ **Control bindings, no YAML** | Scrolling dims a light or moves a volume, cover, temperature or fan; a press, double press, triple press or hold toggles, turns on or off, or runs a **scene** or a **script**. |
 | 🎛️ **Events and triggers** | Event entities, an automation trigger for every gesture, a bus event, and an immediate short-release for fast automations. |
 | 📟 **Dial and button entities** | Every wheel channel also has a 1–100 dial and an on/off toggle for automations and dashboards. |

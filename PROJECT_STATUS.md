@@ -1,9 +1,417 @@
 # Project status and agent handoff
 
-Last updated: **2026-11-16 by Claude Code** (branch `agent/panel-0.6.1`: PR #11 merged; `0.7.0-rc.2` released and deployed; `0.7.0-rc.3` released and deployed; PR #19 merged: scene and script gesture targets; `0.7.0-rc.4` released and deployed; PR #25 and PR #20 merged on 2026-10-29: the theme variables and an action per gesture, BILRESA-21; `0.7.0-rc.5` released and deployed on 2026-10-29; AI-BOOT-00 (BILRESA-61): pull request #78 is open, see `## Done`).
+Last updated: **2026-12-04 by ChatGPT** (maintainer accepts Gate D; P1 remains open); before that **2026-12-04 by ChatGPT** (PR #93 hold adoption evidence follow-up); before that **2026-12-04 by Copilot** (PR #93 CodeRabbit follow-up); before that **2026-12-03 by Copilot** (PR #93 last rc.8 stabilization round, 12 findings, see the first section); before that **2026-12-03 by Copilot** (PR #93 final rc.8 stabilization); before that **2026-12-03 by Copilot** (PR #93 second review round); before that **2026-12-03 by Copilot** (PR #93 CodeRabbit full-review fixes, see the first section); before that **2026-12-03 by Copilot** (PR #93 retry and switch-order review follow-up; see the first section); before that **2026-12-03 by Copilot** (PR #93 release-readiness follow-up); before that **2026-12-03 by Claude Code** (stable 0.7.0 work branch); before that **2026-11-16 by Claude Code** (branch `agent/panel-0.6.1`: PR #11 merged; `0.7.0-rc.2` released and deployed; `0.7.0-rc.3` released and deployed; PR #19 merged: scene and script gesture targets; `0.7.0-rc.4` released and deployed; PR #25 and PR #20 merged on 2026-10-29: the theme variables and an action per gesture, BILRESA-21; `0.7.0-rc.5` released and deployed on 2026-10-29; AI-BOOT-00 (BILRESA-61): pull request #78 is open, see `## Done`).
 The dated log up to the first handoff, and the entries `main` wrote on 2026-10-25
 (PR #16, Issue #9 / PRs #14 and #15, PR #13, the 0.6.1 language release), are in
 [docs/archive/PROJECT_STATUS_HISTORY_2026-10-25.md](docs/archive/PROJECT_STATUS_HISTORY_2026-10-25.md).
+
+## 2026-12-04 — maintainer decision: Gate D accepted
+
+The maintainer accepted the evidence-based Gate D rule in the project
+conversation on 2026-12-04. Firmware emulation, Agent Lab and isolated HA
+evidence are sufficient where they reach the behaviour; physical checks
+remain required for gaps they cannot close. This decision is not hardware
+validation and does not waive P1 Run A before stable 0.7.0. P1 remains open;
+the maintainer has no motorised blinds. A clearly labelled rc.8 pre-release
+may be used to collect community hardware evidence, subject to a separate
+release authorization. No merge, tag or release authorized by this decision.
+
+CI #469 on `9399b3fdcfe61d7820ba7d08b31aa9c70b48aeb8`: eight successful
+jobs, newest HA pre-release job skipped. This is software evidence only.
+The replay Minor remains deferred. Earlier dated handoff entries below
+retain their historical status; this decision supersedes their Gate D
+proposal wording.
+
+## Stable 0.7.0 work branch — 2026-12-04, hold adoption evidence follow-up
+
+CodeRabbit review of `b16ca01`: a same-endpoint hold could leave its
+node-level press evidence available to a second endpoint. Consume only
+the matching node-level evidence when admitting a hold, retaining the
+endpoint's start for release duration and preserving another endpoint's
+newer press. Added regression tests for both endpoint orders and the
+independent newer-press case. Isolated Python harness using the fetched
+engine button logic: 2 expected failures and 13 passes before the fix;
+15 passes after. Full repository suite and HA matrix left to CI (local
+GitHub clone unavailable). Updated the handoff header; replay Minor
+remains deferred. No hardware validation, Gate D or P1 status change.
+
+## Stable 0.7.0 work branch — 2026-12-04, CodeRabbit follow-up (2 Major, 1 Minor)
+
+Incremental review of `9a90eba`. Fixed: same-endpoint repeated hold after 10 s
+no longer drops its release (admitted holds are tracked until release, initial
+press or reset; late holds are still dropped); `channel_enabled` is tracked per
+channel (`_enabledDirty`) like `_externalDirty`; CHANGELOG and HARDWARE_TEST.md
+distinguish a late hold from a repeat of an accepted one. Not done on purpose:
+the `tests/replay.py` Minor. Tests: `tests/test_engine.py` 55 passed, frontend
+140 passed; both new tests failed before and pass after. Full matrix left to CI.
+Hardware validation: none; Gate D and P1 unchanged.
+
+## Stable 0.7.0 work branch — 2026-12-03, last rc.8 round (12 findings)
+
+Codex review 6178350214 and CodeRabbit review 6178468733 of `15c7045`, 12 unique
+findings, all justified. Hardware validation: none. Gate D stays an unaccepted
+proposal; the cover-stop check (P1, Run A) stays required and undone (the
+maintainer owns no motorised blinds).
+
+| # | Cause | Fix | Test |
+|---|---|---|---|
+| 1 | A repeated cross-endpoint LongPress after 10 s was classed stale, so its release was dropped | A repeat of a key in `_cross_holds` returns at once; adoption pops the press | `test_a_repeated_cross_group_hold_keeps_its_release` (3 s, 15 s) |
+| 2 | An unsupported command cancelled the owed stop | `_cover_accepts` (feature flags, available, axis) shared by the external and the binding's own path | `test_a_command_the_cover_cannot_run_keeps_the_owed_stop` |
+| 3 | A ramp value queued by the rate limit outlived its hold | The pending tuple carries `ramp`; `_stop_ramp` drops it (other gestures' values stay) | `test_a_value_a_hold_left_waiting_goes_when_the_hold_is_released` and two more |
+| 4 | `unknown`/`unavailable` counted as switched off | `_switch_blocks`: only an existing state that is not `off` blocks; a missing entity is "not configured"; no retry or wait | `test_only_a_switch_that_reports_off_lets_a_value_through` and four more |
+| 5 | A queued value marked a newer scroll as served | Pending and queued rotations keep their origin epoch | `test_a_waiting_value_keeps_the_scroll_it_was_made_in`, `test_a_rotation_waiting_for_the_switch_keeps_its_scroll` |
+| 6 | A reload failure after a confirmed save showed the old value | The draft keeps the confirmed values, a message says so (`settings_saved_refresh_failed`, EN/CS/DE) and the next save reloads first | three tests in `tests/panel_frontend.test.mjs` |
+| 7 | The whole external map was written back | `_externalDirty` per channel; only those are laid over the latest server map | two tests in `tests/panel_frontend.test.mjs` |
+| 8 | Focus lost on the disabled switch | The focused id is remembered and restored after the save unless focus moved | focus test in `tests/panel_frontend.test.mjs` |
+| 9 | The panel ignored the end position in an alternating hold | `_cover_hold_direction` follows the runtime (at 100 close, at 0 open, a hold toward its end is No action) | parity test extended with positions None/0/50/100 |
+| 10 | Replay took a volume baseline from a later report | Only a state report before the first non-state row counts | `test_volume_replay_ignores_a_report_that_comes_after_the_first_rotation` |
+| 11 | A paused handler was not released on a failed assertion | Test body in `_releasing(fail_first)` | the test itself |
+| 12 | HARDWARE_TEST.md said any newer command cancels | Same axis, valid, supported (matches CHANGELOG and runtime) | `tests/test_docs.py` |
+
+Each new test failed on the old code and passes now. Validation (Python 3.14.10,
+real runs): HA 2026.8 2706 passed, 3 skipped, 21 xfailed; HA 2026.10.4 2706
+passed, 3 skipped, 21 xfailed; HA 2026.12 2708 passed, 1 skipped, 21 xfailed,
+8 warnings; frontend 139 passed; `tests/lab` and replay inside those suites;
+ruff check clean; mypy (CI-like) clean, 30 files; `git diff --check` clean.
+`ruff format --check` flags only the two known Markdown files.
+Docs: EN/CS `bindings.md` say a switch that updates late may cost a step.
+Old threads: two outdated Codex threads resolved (fixed earlier); the Agent Lab
+`fuzz.py` cover_tilt thread was handled in the previous round and is left to
+the reviewer. Next action: read the incremental Codex and CodeRabbit reviews of
+the final SHA; do not start another fix round.
+
+## Stable 0.7.0 work branch — 2026-12-03, final rc.8 stabilization
+
+CodeRabbit reviews 6177049697 (incremental, 11 Minor) and 6177616289 (full,
+2 Major, 14 Minor, 1 Low) of `a140241`, merged by cause. Codex found nothing.
+Hardware validation: none; nothing here was observed on a physical BILRESA.
+Gate D stays an unaccepted proposal; the cover-stop check (P1, Run A) stays
+required. The maintainer owns no motorised blinds: recorded only, P1 stays open.
+
+| Cause | Fix | Test |
+|---|---|---|
+| AL: a queued value lost its gesture (`binding.py` pending command) | Pending command is `(…, mode, action)`; `_dispatch_call(action=)` reports it against the original gesture | `test_a_queued_value_is_reported_against_its_own_gesture` |
+| AL: keeping/merging a value of another quantity depended on the interval edge | `_send_pending` sends an older value of another mode before the new one, inside or after the interval; same quantity still coalesces | `test_a_value_of_another_quantity_is_never_replaced`, `test_a_value_kept_through_a_timer_during_switch_off_is_sent_once` |
+| AL: a completed `switch.turn_off` is not a switch that is off | After the blocking call the state is checked; still `on` → warn, stop ramp, drop pending, send nothing (no retry, no wait) | `test_a_switch_that_stays_on_after_turning_off_blocks_every_value` |
+| Engine: an unrelated completion on another endpoint cleared a live press; a finished cross-endpoint press authorised another hold | `_node_press_started` keeps `(endpoint, start)`; a fallback hold uses the press up (`_cross_holds`); completions only clear their own endpoint | `tests/test_engine.py` (each completion event separately, unrelated completion, cross hold uses up its press) |
+| Panel save: unsaved edits lost or stale fields kept | `_settingsDirty` per field; after a save only submitted-and-unchanged fields are cleared; after the refresh the draft is server state plus dirty fields | five tests in `tests/panel_frontend.test.mjs` with a revision-aware fake backend |
+| Panel cover hold differed from runtime (Tilt label, unsupported direction, lost missing-target health) | Effective mode from the target (a button hold on a cover is always cover); direction from STOP plus OPEN/CLOSE; "No action" rows keep the target | `tests/test_panel_models.py`, `test_the_panel_describes_what_a_button_cover_hold_really_does` (compares with the real services) |
+| `color(srgb … / a)` read as opaque | `luminance` reads the alpha after `/` or as 4th rgb component, also percentages; docs (EN/CS) say translucent colours are left alone | colour test in `tests/panel_frontend.test.mjs` |
+| Agent Lab test could pass without the effect oracle | Test isolates a really tilted binding and requires the position oracles to hold (position coverage, not tilt) | `test_a_tilt_binding_is_judged_as_a_cover_position_by_the_effect_oracles` |
+| Replay default 255 used as a volume | `initial_value` defaults to 255 only for brightness; volume uses the captured first report or needs 0..1 | `test_volume_replay_never_defaults_to_a_brightness` |
+| Coverage ledger said OUT OF SCOPE for runtime features | Six entries now `LAB-01b/c/d (deferred)`, unit-test references kept; `channel_external` stays out of scope | `tests/lab` ledger test |
+| Test robustness | Bounded start waits and `finally` release of paused handlers; controlled timers instead of 0.2–0.3 s sleeps; the timer is asserted armed, fired during the switch-off, value not sent early | `tests/test_binding.py` |
+| Docs | `HARDWARE_TEST.md`: Gate D proposal note, Run A PASS / FAIL / INCONCLUSIVE, exact commit SHA in the record, maintainer has no blinds; CHANGELOG same-axis cancellation | `tests/test_docs.py` |
+
+The engine fix resolved the seed-18 `no_stale_engine_state` fuzz finding; the
+fuzz tests now use seeds 112 (known finding) and 113 (clean).
+Not reproduced or not applicable: none rejected. Open: P1 Run A, hardware.
+Known caveats unchanged: `ruff format --check` flags only
+`tests/lab/agentlab/ARM.md` and `README.md`; the combined mypy/HA environment
+is noisy (mypy is clean in the CI-like environment).
+Next action: read the incremental Codex and CodeRabbit reviews of the final SHA.
+
+## Stable 0.7.0 work branch — 2026-12-03, second review round (10 findings)
+
+Codex review 6176066815 and CodeRabbit review 6176139732 of `7d791ad`.
+Hardware validation: none; nothing here was observed on a physical BILRESA.
+Gate D stays an unaccepted proposal; the cover-stop check stays required.
+
+| # | Finding | Verdict and fix | Test |
+|---|---|---|---|
+| 1 | Queued AL turns lose their mode | Justified. Pending rotations and the pending value carry their `mode`; replay uses `_use_mode`; a value of another quantity is sent, not coalesced. | `test_turns_waiting_for_the_switch_off_keep_their_own_mode` (4 cases) |
+| 2 | `_tracked` keeps an unsent value | Justified. `_cancel_pending_command` forgets the target. | `test_a_dropped_value_is_not_the_base_of_the_next_step` |
+| 3 | Switch on again before the flush | Justified. The flush drops the value when the switch is on (bounded; the next turn switches it off again). | `test_a_value_is_not_sent_once_the_switch_is_on_again` |
+| 4 | Imprecise order test | Justified. Exact `[138, 159]`. | `test_a_rate_limited_value_waits_for_the_switch_off_to_finish` |
+| 5 | Node fallback admits a stale hold | Justified. A finished press (short_release, multi_press_complete, long_release) clears the node's press marker; only an unfinished press admits a hold on another endpoint. Limit: a lost InitialPress after an unfinished press on another endpoint cannot be told apart. | `test_a_finished_press_does_not_admit_a_hold_on_another_endpoint` |
+| 6 | Reversed tilt end positions | Not justified. HA documents `current_tilt_position` as 0 closed, 100 open for every cover and exposes no inversion attribute (`cover/__init__.py`, 2026.8, 2026.10, 2026.12). No change. | existing tilt tests |
+| 7 | Panel hold on a cover without STOP | Justified. Hold and release show "No action", like the runtime skip. | `test_a_button_hold_on_a_cover_that_cannot_stop_does_nothing` |
+| 8 | RGB blue read as alpha | Justified. Alpha is only the 4th component or after `/`. | `a label the theme leaves unreadable...` |
+| 9 | Refresh drops unsaved values | Justified. The draft stays (saved part plus unsaved part) during the refresh; fields edited meanwhile win. | `an edit made during the reload keeps the unsaved values...` |
+| 10 | Changelog placement | Justified. Entries moved into rc.8 `### Fixed`. | none |
+
+Older threads: the order test no longer depends on timing (exact values, real
+timer); the lab effects campaign maps `cover_tilt` to `cover_position` and says
+so, tilt is covered by the binding tests only.
+
+Validation (Python 3.14.10): HA 2026.10.4 2476 passed, 3 skipped, 21 xfailed;
+HA min 2476 passed, 3 skipped, 21 xfailed; HA 2026.12 2478 passed, 1 skipped,
+21 xfailed; frontend 128 passed; ruff check and mypy clean. `ruff format
+--check` still flags only `tests/lab/agentlab/ARM.md` and `README.md`.
+Next action: read the incremental Codex and CodeRabbit reviews of the final SHA.
+
+## Stable 0.7.0 work branch — 2026-12-03, CodeRabbit full-review fixes (14 findings)
+
+Review 6173505229 on PR #93 (3 Major, 11 Minor) was checked finding by finding;
+all 14 were justified. Each new test was confirmed to fail on the previous code
+(except finding 9, which pins existing behaviour through the real path).
+
+| # | Sev. | Cause | Fix | Regression test |
+|---|------|-------|-----|-----------------|
+| 1 | Major | The reconnect signal reaches the binding before HA's cover state reflects the movement, so a stale state dropped the owed STOP | `_cover_state_fresh` (cleared on reconnect, set by a state report of the target); a mismatching state ends the stop only when fresh | `test_a_reconnect_does_not_decide_...`, `test_a_report_after_a_reconnect_...` |
+| 2 | Major | Any cover command cancelled the owed STOP, either axis | Cancelled only by a command on the same axis (lift/tilt), external and internal path | `test_an_external_command_replaces_...`, `test_a_command_of_the_binding_replaces_...` |
+| 3 | Major | Effects fuzz generated `cover_tilt`, which the lab cover cannot judge (`KeyError`) | `_for_effects` judges it as `cover_position`; no tilt model added | `test_an_effects_campaign_never_judges_a_cover_tilt_binding` |
+| 4 | Minor | Panel overwrote edits made while the saved settings reloaded | Edit made during `_refreshSnapshot` is merged over the refreshed state | `an edit made while the saved settings reload is not overwritten` |
+| 5 | Minor | Contrast treated rgba as opaque | Translucent colours skip the automatic correction (backdrop unknown) | `a label the theme leaves unreadable...` (extended) |
+| 6 | Minor | Button hold labels ignored `ramp_mode` | Label names the ramped quantity; cover/brightness unchanged | `test_a_button_ledger_says_what_its_hold_changes` |
+| 7 | Minor | The rate-limit timer sent a queued value during the async switch-off | Flush waits for the switch-off, resumes after success, drops the value on failure; direct dispatch discards an older queued value | `test_a_rate_limited_value_waits_...`, `test_a_queued_value_is_dropped_...` |
+| 8 | Minor | Wheel hold needed OPEN/CLOSE to use move-and-stop | Wheel steps via SET_POSITION when move-and-stop is unsupported; buttons keep requiring stop | extended `test_a_wheel_hold_moves_a_cover_that_can_stop` |
+| 9 | Minor | Test called `_clear_owed_stop()` directly | Uses the real unsubscribe (listener and timer removed) | `test_unloading_the_binding_removes_...` |
+| 10 | Minor | Replay returned empty runs for unsupported modes | `NotImplementedError` outside `REPLAY_MODES` (brightness, volume), documented in `tests/replay.py` | `test_a_capture_in_an_unsupported_mode_is_refused` |
+| 11 | Minor | A stale `_press_started` of another endpoint beat a fresh cross-group press | A start older than the guard yields to the node's newest press | `test_an_old_press_start_does_not_override_a_new_group_change` (both directions) |
+| 12 | Minor | An accepted hold left the stale marker, so its LongRelease was dropped | `_stale_holds.discard(key)` on an accepted hold | `test_an_accepted_hold_clears_the_stale_marker_of_its_endpoint` |
+| 13 | Minor | Repairs read a missing `hold_action` as none | Uses `DEFAULT_HOLD_ACTION`, as runtime (no migration) | `test_only_targets_in_use_are_checked` (new case) |
+| 14 | Minor | Gate D wording inconsistent | AGENTS.md, CONTRIBUTING.md, bilresa-agent-lab SKILL.md say proposed, not accepted | `tests/test_docs.py` |
+
+Also: `CHANGELOG.md` `[Unreleased]` entry.
+
+Validation on this working tree (Python 3.14.10, not hardware):
+
+- `pytest -q`: pinned HA 2026.10.4: 2466 passed, 0 failed, 3 skipped,
+  21 xfailed. Minimum HA (`pytest-homeassistant-custom-component==0.13.354`):
+  2466 passed, 0 failed, 3 skipped, 21 xfailed. HA 2026.12: 2468 passed,
+  0 failed, 1 skipped, 21 xfailed.
+- `ruff check .`: pass. `ruff format --check` flags only the two known Markdown
+  files (`tests/lab/agentlab/ARM.md`, `README.md`), unchanged. `mypy` in the clean
+  venv: no issues. Frontend `node --test` (3 files): 126 passed.
+- Not run: hassfest and the HACS validator (CI only; Docker not used locally),
+  `tools/check.py` (its combined venv reports the known mypy noise).
+- Hardware: none. The maintainer has no motorised blinds; the section I cover-stop
+  check stays required and Gate D stays a proposal.
+- Risks: finding 1 relies on a state report of the target arriving after a
+  reconnect; if none arrives the owed stop is bounded by the watchdog.
+- **Next action:** read CI and the reviews on the pushed head.
+
+## Earlier: stable 0.7.0 work branch — 2026-12-03, CI regression fix
+
+Branch `release/0.7.0-work`; PR #93 remains open; no tag or release exists.
+Manifest `0.7.0-rc.8`; stored bindings are unchanged. Head `37edee11` failed
+four tests plus a `RecursionError` and a lingering `_flush_pending_command`
+timer in all three Python CI jobs.
+
+Causes and fixes (`custom_components/ikea_bilresa/binding.py`,
+`tests/test_binding.py`, `docs/DEVELOPMENT.md`, this file):
+
+- **Production, cover stop:** Home Assistant starts `async_create_task` tasks
+  eagerly, so a service that fails at once re-entered `_cover_stop_failed` before
+  `_retry_owed_cover_stop` had marked the retry budget used: unbounded
+  recursion. The budget is now spent before dispatch and restored only when
+  `_call_entity` refuses the dispatch.
+- **Production, Adaptive Lighting:** the same eager start let a failed
+  `_switch_off_then_rotate` clear `_switch_off_task` before it was assigned,
+  leaving a finished task recorded as waiting and blocking later rotation. The
+  task is recorded only if still running and clears itself in `finally`. Unload
+  now cancels it. A press, disconnect, unavailable target or unload now drops
+  rotations still queued behind the switch (`_cancel_pending_command`), so an
+  older value cannot re-light a light a press turned off (CodeRabbit minor).
+- **Test bugs:** the budget test refused only the first dispatch although the
+  movement retry is the second (now the first two); the ordering test did not
+  set `_min_command_interval = 0.0` like its siblings, so rate limiting
+  coalesced the second value into a timer (the lingering timer).
+- **Docs:** `docs/DEVELOPMENT.md` Gate D is marked proposed / not accepted; the
+  physical cover-stop check stays required for stable.
+- Added tests: press discards rotations waiting for the switch; unload cancels
+  the waiting task.
+
+## Verified
+
+Python 3.14.10 venvs, as in CI (not hardware):
+
+- Pinned `requirements-test.txt` (HA 2026.10.4): `pytest -q --cov` 2438 passed,
+  4 skipped, 21 xfailed. Minimum (`pytest-homeassistant-custom-component==0.13.354`):
+  2439 passed, 3 skipped, 21 xfailed. HA 2026.12 (`pytest-homeassistant==2026.12.0`,
+  `-p no:respx`): 2441 passed, 1 skipped, 21 xfailed.
+- `mypy` in a venv with only mypy (as CI): no issues. `ruff check`: pass.
+  `ruff format --check` (ruff 0.17.6) flags only `tests/lab/agentlab/ARM.md` and
+  `tests/lab/agentlab/README.md` code blocks, unchanged by this work.
+- Frontend `node --test` (3 files): 125 passed.
+- No physical test was performed; no hardware delivery or actuation result is
+  claimed.
+
+## Remaining
+
+- Verify CI and fresh Codex and CodeRabbit reviews on the pushed commit.
+- **Stable 0.7.0 P1:** Run A in `docs/HARDWARE_TEST.md` section I remains
+  required until the maintainer decides the Gate D proposal: observe a real
+  Matter Server restart during a cover hold, with no competing command, and
+  verify physical stopping. Run B is separate and optional. No physical result
+  exists.
+- The maintainer has not accepted the evidence-based Gate D proposal. Do not
+  claim approval.
+- The PR description still says the physical check is only recommended;
+  maintainer correction remains needed.
+- Issue #37 reply and the volunteer request are drafts only; do not post them.
+- **Next action:** read CI and the review results for the pushed head.
+
+## Maximum volume for wheel bindings — 2026-11-13
+
+Local feature branch `feat/maximum-volume`, based on `origin/agent/panel-0.6.1`.
+Adds `max_volume` (0–100%, default 100%) to the shared binding schema, native
+create/reconfigure form and panel's More rotation settings in volume mode.
+Wheel volume commands clamp to this ceiling; existing bindings retain 100%.
+Other controls and button actions are not capped. No migration or Matter
+protocol changes.
+
+Files: `binding.py`, `binding_config.py`, `config_flow.py`, `const.py`,
+`panel_schema.py`, `panel_strings.py`, panel JavaScript, EN/CS JSON strings,
+`tests/test_binding.py`, `tests/test_config_flow.py`, `tests/test_panel_schema.py`,
+`tests/panel_frontend.test.mjs`, EN/CS binding guides and `CHANGELOG.md`.
+
+Validation: `PATH="$PWD/.venv/bin:$PATH" .venv/bin/python tools/check.py` passed:
+1,073 Python tests, 103 Node tests, JSON, compile, JavaScript syntax, diff,
+Ruff formatting/lint. Mypy reports only the two known baseline errors, no new
+errors. Dependencies installed from `requirements-test.txt` in ignored `.venv`
+with Python 3.14.8 / Home Assistant 2026.9.4. No CI run, live Home Assistant,
+browser or physical BILRESA validation was performed; these need an external
+instance or PR. Hardware status: unverified.
+
+Review follow-up: `docs/HARDWARE_TEST.md` section C now has pending checks
+for a configured ceiling (slow/fast scrolling, downward control and persistence),
+the 100% default on existing/new bindings, and unaffected external volume
+controls and volume-up/down button actions. Documentation-only change;
+`git diff --check` passed. Runtime tests were not rerun because no code changed.
+Physical checks remain unperformed; this prescribes validation, not a hardware
+pass. No new runtime risks or assumptions.
+
+Trace/replay review follow-up: verified that `binding.py`'s `trace_config()`
+omitted the ceiling and `tests/replay.py` restored the default. The trace now
+captures `max_volume` as a percentage and replay restores it, defaulting to 100%
+for older captures. `tests/test_replay.py` records and replays a 40% ceiling and
+asserts that the volume command remains 0.4.
+
+Validation: `.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_replay.py
+ tests/test_trace.py` passed (23 tests). Full
+`PATH="$PWD/.venv/bin:$PATH" .venv/bin/python tools/check.py` passed: 1,074 Python
+and 103 Node tests, formatting, lint, JSON, compilation, syntax and diff checks;
+mypy only the two known baseline errors. CodeRabbit CLI was not run because
+`command -v coderabbit` found no installed executable. No live Home Assistant
+or hardware validation was performed (no instance available); hardware remains
+pending. Older captures retain the default because they contain no ceiling.
+These review fixes are already in PR #73 at `cc3da2c`.
+
+Assumption: this is a per-binding wheel limit, not a player-wide volume limit.
+
+### PR #73 conflict resolution — 2026-11-19, Codex
+
+Merged development tip `ec9d198` into the local `feat/maximum-volume` working
+tree with `git merge --no-commit --no-ff FETCH_HEAD`. The sole conflict was
+`CHANGELOG.md`: retained the maximum-volume Added entry alongside upstream's
+Fixed and Changed entries. `binding.py` merged automatically; review against
+the development tip confirms both the volume ceiling/trace support and the
+upstream zero-range-limit fix remain. All other incoming files are upstream
+changes, including the Lab tests and repository tooling. Updated this file with
+the handoff. The maintainer authorized committing and pushing this merge to
+`GnussonNet/ha-ikea-bilresa:feat/maximum-volume` for the existing PR #73.
+
+Validation: `PATH="$PWD/.venv/bin:$PATH" .venv/bin/python tools/check.py`
+passed JSON, compile, syntax, diff, Ruff format/lint, 103 frontend tests and
+1,367 Python tests (2 skipped, 15 xfailed). Mypy reports only the two known
+baseline errors. `node --check tools/agent_handoff.mjs && node --test
+tests/agent_handoff.test.mjs` passed (12 tests). `git diff --cached --check`
+reports three existing Markdown hard-break lines with trailing spaces in the
+incoming `docs/architecture/ai-development-automation.md` (lines 3–5); these
+upstream lines were preserved. `git diff FETCH_HEAD --check` passes for the
+PR changes relative to the fetched development tip. No new regression test was needed for a
+changelog-only manual resolution; the existing runtime and Lab tests ran.
+
+Not run before publication: CI and fresh Codex/CodeRabbit reviews; these must
+be checked on the updated PR. Not run: live Home Assistant/browser and physical hardware checks, because
+no test instance or device is available in this session. Hardware remains
+unverified; Lab results are simulated tests. No new runtime behavior was added
+by the manual resolution. Assumption: merge upstream history rather than
+rewrite the contributor's commits. Next action: check CI and fresh
+Codex/CodeRabbit reviews on the updated PR before any merge. The maximum-volume
+hardware checklist stays pending.
+
+### PR #73 replay snapshot follow-up — 2026-11-19, Codex
+
+Confirmed CodeRabbit's finding: `tests/replay.py` exposed only `brightness`, so
+volume replay fell back to 50% and masked a wrong baseline at the ceiling.
+Snapshots now expose `volume_level` for volume mode; brightness remains the
+default. `tests/test_replay.py` adds two below-ceiling cases for the initial
+level and a captured state report (10% plus one 3% step must send 13%). Both
+failed before the fix with 40%, then passed after it.
+
+Validation: `.venv/bin/python -m pytest -q -p no:cacheprovider
+tests/test_replay.py -k volume_replay_uses_observed` reproduced both failures.
+`PATH="$PWD/.venv/bin:$PATH" .venv/bin/python tools/check.py` then passed 1,369
+Python tests (2 skipped, 15 xfailed) and 103 frontend tests; only formatting and
+one line-length check failed. After `.venv/bin/ruff format tests/replay.py
+tests/test_replay.py`, `PATH="$PWD/.venv/bin:$PATH" .venv/bin/python
+tools/check.py --fast` passed all gates, with only the two known mypy errors.
+The Python suite was not repeated after formatting only. `git diff --check`
+passed. Changes are local and uncommitted. CI/review bots were not rerun because
+these changes have not been pushed. No runtime or user-facing behavior changes;
+no live Home Assistant or hardware test needed for this test-helper fix, and
+the feature's hardware checks remain pending. Next action: commit and push this
+follow-up to PR #73 when authorized, then check CI and reviews.
+
+### PR #73 full review — 2026-11-19, Codex
+
+Reviewed the full contributor diff against development tip `ec9d198`, including
+the uncommitted replay fix, with an independent read-only review. Shared
+validation, constants, selectors, serialization and translations follow the
+surrounding code. Fixed one further edge case in `binding.py`: rounding a
+40.06% ceiling could send 40.1%; the rounded payload is now capped too, without
+changing tracking or duplicate suppression. Its regression failed before the
+fix (0.401 instead of 0.4006). Final independent review: no findings.
+
+Expanded `test_binding.py`, `test_config_flow.py`, `test_panel_api.py`,
+`test_replay.py` and `panel_frontend.test.mjs` for fractional/zero/default limits,
+repeat-at-limit suppression, uncapped volume button actions, invalid numeric
+inputs, native create/reconfigure/copy defaults, panel save/response, selector
+visibility/editing and older captures. Preserved the original light API case.
+EN/CS binding guides, `CHANGELOG.md` and `HARDWARE_TEST.md` now explain/check
+the existing above-ceiling clamp and zero ceiling; physical checks stay open.
+
+Validation: `PATH="$PWD/.venv/bin:$PATH" .venv/bin/python tools/check.py --fast`
+passed all gates (105 frontend tests; mypy only the two known baseline errors).
+`.venv/bin/python -m pytest -q -p no:cacheprovider
+--cov=custom_components/ikea_bilresa --cov-report=json:/tmp/pr73-coverage.json
+--cov-report=term` passed: 1,396 tests, 2 skipped, 15 xfailed; coverage 87% overall
+and 96% in `binding.py`. Coverage is not complete repository coverage; existing
+gaps and expected failures remain. `node --check tools/agent_handoff.mjs &&
+node --test tests/agent_handoff.test.mjs` passed (12 tests). `git diff --check`
+passed. The full non-coverage gates also passed before the last API test case.
+
+Changes remain local and uncommitted. CI run `44559149789` on published head
+`5873509` is `action_required` (fork workflow approval), not a CI pass. No bot
+review covers these local changes; Codex's required GitHub review remains
+missing on the published head. Not run: live Home Assistant, real browser and
+physical BILRESA checks (no instance/device available). No Matter or gesture
+changes. Hardware remains unverified and bot approval cannot be guaranteed.
+Next action: commit/push the reviewed follow-up when authorized, then have the
+maintainer approve fork CI and obtain fresh reviews before merging PR #73.
+
+### PR #73 volume state-report review — 2026-11-19, Codex
+
+The contributor pushed `849079c`; PR #73 has that head and no merge conflict.
+CodeRabbit's new findings concern above-ceiling reports hidden by echo/command
+authority and rounded comparisons, rather than the already-fixed replay.
+`binding.py` now rebases above-limit reports when tracking could suppress the
+correction, while retaining recognized descending echoes below the ceiling.
+Volume dispatch forces a correction when an above-limit baseline rounds equal
+to the cap. Reports send no services; queued capped commands remain intact.
+Other modes and Matter/gesture handling are unchanged.
+
+`tests/test_binding.py` covers both authority windows/directions, small and
+large external increases, fractional/zero comparisons, in-range echoes,
+preserved queued corrections and delayed descending reports. Eight targeted
+cases failed before the fix; two additional delayed-report cases exposed a
+regression in the first draft and now pass. Final independent review found no
+remaining defect. EN/CS guides, `CHANGELOG.md` and the pending hardware checklist
+clarify corrections during active scrolling.
+
+Validation: `PATH="$PWD/.venv/bin:$PATH" .venv/bin/python tools/check.py`
+passed (1,413 Python tests, 2 skipped, 15 xfailed; 105 frontend tests; all static
+gates; only the two known mypy errors). `.venv/bin/python -m pytest -q -p
+no:cacheprovider tests/test_docs.py tests/test_version_consistency.py` passed
+(79 tests). `git diff --check` passed. These corrections are local/uncommitted;
+CI and fresh bot reviews have not run on them. Live Home Assistant and hardware
+remain unverified (no instance/device available). A delayed or quantized report
+above the cap may require another bounded correction on the next wheel input;
+it never triggers one by itself. Next action: commit/push this follow-up to
+PR #73, then complete maintainer-approved CI and fresh reviews before merging.
 
 ## Goal
 
@@ -79,6 +487,23 @@ The dated log up to the first handoff, and the entries `main` wrote on 2026-10-2
 
 ## Verified
 
+- **Philips Hue recipe (2026-11-18).** Added the English example and its Czech
+  companion next to the KAJPLATS recipe. [Recipe](docs/en/events-and-automations.md#recipe-cycle-philips-hue-scenes-with-a-press)
+  [Hardware record](docs/HARDWARE_TEST.md#2026-11-18--philips-hue-scene-recipe)
+  @amodig tested the setup with a physical wheel on Core `2026.11.2` and
+  BILRESA `0.7.0-rc.5`. The shared YAML uses generic entity IDs and checks
+  that the lamp reports `on` before cycling. Home Assistant's action schema
+  and a smoke check of the three gesture branches validated the YAML.
+  `python tools/check.py --fast` passed with Node 22 and mypy isolated from
+  Home Assistant. `python -m pytest -q -p no:cacheprovider` reported 1,334
+  passed, one skipped and 32 expected failures. A live unavailable-state or
+  multi-lamp test was outside the contributor's one-lamp smoke test.
+  PR #86 review clarified how to remove overlapping binding actions and
+  documented slow Hue state updates. The example uses Home Assistant's
+  default 10-run queue. `git diff --check` and
+  `python -m pytest -q -p no:cacheprovider tests/test_docs.py` passed
+  (72 documentation tests).
+
 `agent/panel-0.6.1` after merging PR #25 and PR #20, local Windows stand-ins, 2026-10-29:
 
 - `ruff format --check custom_components tests tools` and `ruff check custom_components tests tools` clean; `.venv\Scripts\python.exe -m mypy custom_components/ikea_bilresa` only the 2 known errors (`device_link.py:256`, `legacy_triggers.py:68`).
@@ -103,6 +528,8 @@ The dated log up to the first handoff, and the entries `main` wrote on 2026-10-2
 - The preview server needs a `.claude/launch.json` in the repository folder; it is not git-ignored, so delete it after use.
 
 ## Remaining
+
+- Review the Philips Hue recipe documentation PR on the development branch.
 
 1. **Owner:** try `v0.7.0-rc.7` in Home Assistant 2026.11 (the same checks as rc.6, plus a press right after a scroll on one light and on two bindings of one light): the panel, *Run actions* (does Home Assistant's own action editor load, or the fallback form), the actions by kind of target (media player, cover, `input_boolean`, `input_button`), a binding with several lights and the short press of such a binding; every item is pending in `docs/HARDWARE_TEST.md`. Also the checks of the earlier candidates (B/F `short_release`, C disabled channels, Issue #9 on a Zigbee2MQTT group).
 2. **Answers owed on GitHub:** the reporters of #38, #37, #17, #3 and cdegut (PR #45) were told what the candidate would carry; short "rc.6 is out" notes are drafted in `DRAFT_ODPOVEDI.md` (untracked) and are posted only with the owner's approval. Issue #22 waits for the reporter's check of the theme variables (rc.5); #9 waits for the reporter's check.

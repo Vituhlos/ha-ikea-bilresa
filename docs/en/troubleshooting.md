@@ -38,9 +38,10 @@ logger:
 - **A button in the panel has no readable label in my theme** — the panel fills
   its primary buttons with the accent colour, which is the theme's
   `state-icon-color`, and writes on them in the theme's `text-primary-color`.
-  A theme that sets both to one colour (some light-on-dark themes do) makes the
-  label as bright as its fill. Set the panel's own variables in the theme, which
-  change nothing else in Home Assistant:
+  A theme that sets both to one colour (some light-on-dark themes do) would make
+  the label as bright as its fill; the panel then writes in black or white
+  instead. To choose the colours yourself, set the panel's own variables in the
+  theme, which change nothing else in Home Assistant:
 
   ```yaml
   # in your theme
@@ -49,4 +50,17 @@ logger:
   ```
 
   Both are optional and fall back to `state-icon-color` and
-  `text-primary-color`, so a theme that does not set them looks as before.
+  `text-primary-color`, so a theme that does not set them looks as before,
+  unless its own colours are too close to read (below a 4.5:1 contrast), in which
+  case the correction applies even without the BILRESA variables.
+
+  The correction cannot guarantee that every label is readable. A translucent
+  fill or label colour (an alpha below 1, in `rgba()`, `rgb(… / …)` or
+  `color(srgb … / …)`) shows what is behind it, which the panel does not know, so
+  it leaves such a pair as the theme has it.
+
+## A notice about a missing target
+
+*Settings → Repairs* lists a binding that uses an entity which no longer
+exists, for example after it was deleted. Choose another target in the BILRESA
+panel or remove the binding. An entity that is only unavailable raises no notice.

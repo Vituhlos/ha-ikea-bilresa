@@ -53,6 +53,44 @@ stavu entity. Otočení nahoru z vypnutého světla začne na nastaveném minimu
 přenastaví výchozí bod dalšího otočení; obrácení směru během přechodu pokračuje
 z poslední požadované hodnoty.
 
+Pro hlasitost přehrávače omezuje **Maximální hlasitost** (%) otáčení kolečka na
+zvolenou úroveň (0–100 %, výchozí 100 %). Limit platí pro toto propojení; změny
+hlasitosti z jiných ovládacích prvků nebo akcí tlačítek neomezuje. Pokud jiný
+ovládací prvek zvýší hlasitost nad limit, další otočení kolečka v kterémkoli
+směru ji vrátí na limit nebo níže, i při malém zvýšení během probíhajícího
+otáčení. Při limitu 0 % nastavují příkazy hlasitosti z kolečka nulovou hlasitost.
+
+### Prolnutí prvního cvaknutí
+
+Jedno cvaknutí, kterým otáčení začíná, se provede hned, aby kolečko reagovalo
+okamžitě. Při přímém spárování se žárovkou se prolne i ono. Stejného chování
+v propojení dosáhnete volbou **Prolnutí prvního cvaknutí** v části *Další
+nastavení otáčení*, například 0,4 s. Platí pro světla. Výchozích 0 s zachovává
+okamžitý krok.
+
+### Adaptive Lighting a jiné automatické řízení
+
+Zvolíte-li přepínač v poli **Přepínač vypnutý při otáčení**, propojení ho vypne
+dřív, než kolečko změní cíl, a to i při rampě během podržení. S přepínačem
+[Adaptive Lighting](https://github.com/basnijholt/adaptive-lighting) vám
+nastavená hodnota zůstane. K automatickému řízení se vrátíte zapnutím
+přepínače, například stiskem s akcí *Zapnout* a tímto přepínačem jako cílem.
+Posun žaluzie podržením tlačítka se přepínače netýká.
+
+Hodnota se pošle, až když přepínač hlásí `off`. Pokud po vypnutí stále hlásí
+`on`, `unknown` nebo `unavailable`, hodnota se přeskočí a nic se neopakuje, takže
+integrace, která svůj přepínač aktualizuje se zpožděním, vás může stát jeden
+krok; otočte kolečkem znovu. Přepínač, který neexistuje, se bere, jako by nebyl
+zvolen.
+
+### Náklon lamel
+
+Kolečko v režimu otáčení **Náklon lamel** naklápí lamely žaluzií, které umějí
+nastavit polohu náklonu. Stiskem lze také *Otevřít lamely*, *Zavřít lamely*
+nebo *Zastavit lamely*. Podržení středového tlačítka lamely naklání a po
+puštění je zastaví, pokud žaluzie umí náklon zastavit. Co u konkrétní žaluzie znamená otevřeno, určuje její
+integrace; kolečko jen posouvá polohu náklonu nahoru a dolů.
+
 ## Více světel na jednom kanálu
 
 Propojení jasu, teploty bílé nebo barvy může ovládat několik světel najednou:
@@ -228,6 +266,43 @@ zobrazí jen podporované akce: nezávislý cíl jednoduchého/dvojitého stisku
 podržení/uvolnění. Nejsou tam pole pro otáčení, scény ani trojitý stisk. Podržení
 může směr jasu střídat nebo ho držet pevně nahoru/dolů, takže dvě tlačítka mohou
 pro jedno světlo vytvořit softwarový pár ve stylu DIRIGERA.
+
+### Co podržení mění a jak rychle
+
+U akce podržení **Při podržení plynule měnit nebo posouvat cíl** (světlo) jsou
+tři volitelná nastavení; bez nich se podržení chová jako dřív.
+
+- **Co podržení mění.** Kolečko plynule mění to, co otáčí, pokud nevyberete
+  jinak: otáčením lze nastavovat teplotu bílé a podržením stmívat stejné světlo.
+  Tlačítko stmívá, pokud nevyberete teplotu bílé nebo barvu.
+- Podržení bez uvolnění (ztracená událost) se zastaví po 30 s, u velmi pomalého
+  nastavení po době potřebné k přejetí rozsahu, nejdéle po 2 minutách.
+- **Prodleva mezi kroky** (0,2 až 2 s, výchozí 0,2) a **cvaknutí na krok**
+  (1 až 10, výchozí 1) určují rychlost. Více cvaknutí na krok je rychlejší,
+  delší prodleva pomalejší.
+
+### Žaluzie, rolety a další cover entity
+
+Dvoutlačítko ovládá cover dvěma způsoby, u každého gesta zvlášť:
+
+| Gesto | Příklad |
+|---|---|
+| Jednoduchý stisk | *Otevřít*, *zavřít*, *zastavit* nebo *přepnout* |
+| Dvojitý stisk | *Zastavit* |
+| Podržení | **Při podržení plynule měnit nebo posouvat cíl**: cover se hýbe, dokud tlačítko držíte, a po puštění se zastaví |
+
+U podržení vyberte cover jako cíl podržení a směr: *Vždy nahoru* na tlačítku 1 a
+*Vždy dolů* na tlačítku 2 tvoří dvojici, *Střídat směr* obslouží obojí jedním
+tlačítkem a u plně otevřené nebo zavřené rolety začne opačným směrem. Cover musí
+umět zastavit. Kdyby se puštění ztratilo, dostane po dvou minutách povel
+k zastavení. Podržení, které do Home Assistantu dorazí pozdě (po výpadku
+spojení, reloadu nebo restartu), nepohne ničím; podržte tlačítko znovu.
+
+Na pevnou polohu nastavte gesto na **Spustit akce** a přidejte
+akci Home Assistantu pro nastavení polohy coveru. Kolečko mění polohu režimem
+otáčení *Poloha krytu* a podržení prostředního tlačítka s plynulou změnou cover
+posouvá a po puštění zastaví (cover, který zastavit neumí, se místo toho posouvá
+po polohách).
 
 Zapnuté zrychlení vychází z počtu dekódovaných cvaknutí za uplynulý čas, ne z
 velikosti jedné Matter dávky. Resetuje se po pauze, změně směru, dokončení gesta

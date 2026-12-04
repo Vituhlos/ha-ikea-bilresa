@@ -1,9 +1,18 @@
-"""Event entities: one per wheel channel, exposing clean scroll/press actions."""
+"""Event entities: wheel channels and buttons, and the standard button gestures.
+
+Each wheel channel and each button of the dual button keeps its own event
+entity with this integration's event types. From Home Assistant 2026.12 every
+physical button also has an entity that reports the standard button events, so
+the native *button pressed*, *held* and *hold ended* automations work. It is a
+separate entity because rotation events on a channel entity would end a hold,
+and because the existing event types must keep meaning what they meant.
+"""
 
 from __future__ import annotations
 
 import logging
 
+from homeassistant.components import event as ha_event
 from homeassistant.components.event import EventDeviceClass, EventEntity
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
@@ -23,6 +32,8 @@ from .const import (
     ROLE_BUTTON,
     SIGNAL_CONNECTION,
     SIGNAL_WHEELS_UPDATED,
+    SWITCH_FEATURE_LONG_PRESS,
+    SWITCH_FEATURE_MULTI_PRESS,
     WHEEL_EVENT_TYPES,
     button_event_types,
     signal_channel,
@@ -31,9 +42,43 @@ from .coordinator import BilresaCoordinator
 from .device_link import MatterDeviceLink
 from .engine import WheelAction
 from .entity import attach_to_device
-from .model import BilresaWheel
+from .model import BilresaWheel, SwitchEndpoint
 
 _LOGGER = logging.getLogger(__name__)
+
+# The standard button event types, as strings: older cores do not define them.
+SINGLE_PRESS = "single_press"
+MULTI_PRESS = "multi_press"
+LONG_PRESS_START = "long_press_start"
+LONG_PRESS_END = "long_press_end"
+ATTR_PRESS_COUNT = "press_count"
+
+# Whether this Home Assistant knows them, and so has the native button triggers.
+NATIVE_BUTTON_EVENTS = SINGLE_PRESS in {
+    str(value) for value in getattr(ha_event, "ButtonEventType", ())
+}
+
+
+def native_button_event_types(endpoint: SwitchEndpoint) -> list[str]:
+    """The standard events this button can report.
+
+    Only what it can truly send: several presses need a MultiPressMax above one,
+    a hold needs the long press feature. A node that does not say is assumed to
+    have the features every BILRESA button reports.
+
+    The physical press edges are left out: on the dual button three taps were
+    seen to report only two presses (docs/DEVICE_REFERENCE_BUTTON.md), and the
+    standard allows them only when every press is reported.
+    """
+    features = endpoint.feature_map
+    types = [SINGLE_PRESS]
+    if (features is None or features & SWITCH_FEATURE_MULTI_PRESS) and (
+        endpoint.multi_press_max is None or endpoint.multi_press_max >= 2
+    ):
+        types.append(MULTI_PRESS)
+    if features is None or features & SWITCH_FEATURE_LONG_PRESS:
+        types += [LONG_PRESS_START, LONG_PRESS_END]
+    return types
 
 
 def _duration_attributes(action: WheelAction) -> dict[str, int] | None:
@@ -56,6 +101,8 @@ async def async_setup_entry(
     # _sync so those helpers can append to them through the closure.
     desired: set[tuple[int, int]] = set()
     pending: list[EventEntity] = []
+    # The standard button entities, keyed by (node_id, endpoint_id).
+    natives: dict[tuple[int, int], BilresaNativeButton] = {}
 
     @callback
     def _sync() -> None:
@@ -73,6 +120,8 @@ async def async_setup_entry(
             if key not in desired:
                 entity = entities.pop(key)
                 hass.async_create_task(entity.async_remove(force_remove=True))
+        if NATIVE_BUTTON_EVENTS:
+            _sync_natives()
         if pending:
             async_add_entities(list(pending))
 
@@ -115,6 +164,32 @@ async def async_setup_entry(
                 pending.append(entity)
             elif isinstance(existing, BilresaButtonEvent):
                 existing.update_wheel(wheel)
+
+    @callback
+    def _sync_natives() -> None:
+        present: set[tuple[int, int]] = set()
+        for node_id, wheel in coordinator.wheels.items():
+            buttons = sorted(
+                ep for ep, e in wheel.endpoints.items() if e.role == ROLE_BUTTON
+            )
+            for index, endpoint_id in enumerate(buttons, start=1):
+                key = (node_id, endpoint_id)
+                present.add(key)
+                existing = natives.get(key)
+                if existing is None:
+                    natives[key] = entity = BilresaNativeButton(
+                        coordinator,
+                        wheel,
+                        wheel.endpoints[endpoint_id],
+                        index,
+                        coordinator.device_links.link_for(wheel),
+                    )
+                    pending.append(entity)
+                else:
+                    existing.update_endpoint(wheel, wheel.endpoints[endpoint_id])
+        for key in list(natives):
+            if key not in present:
+                hass.async_create_task(natives.pop(key).async_remove(force_remove=True))
 
     _sync()
     entry.async_on_unload(async_dispatcher_connect(hass, SIGNAL_WHEELS_UPDATED, _sync))
@@ -273,4 +348,90 @@ class BilresaButtonEvent(EventEntity):
                 self._trigger_event(ET_RELEASE)
         else:
             return
+        self.async_write_ha_state()
+
+
+class BilresaNativeButton(EventEntity):
+    """One physical button, reporting the standard button events.
+
+    One decoded action becomes at most one standard event. Nothing is invented:
+    a completion without a count is not called a single press, and a release that
+    never arrives is not made up (Home Assistant ends a hold after 30 s itself).
+    Rotation never reaches this entity.
+    """
+
+    _attr_should_poll = False
+    _attr_has_entity_name = True
+    _attr_device_class = EventDeviceClass.BUTTON
+
+    def __init__(
+        self,
+        coordinator: BilresaCoordinator,
+        wheel: BilresaWheel,
+        endpoint: SwitchEndpoint,
+        button_index: int,
+        link: MatterDeviceLink,
+    ) -> None:
+        self._coordinator = coordinator
+        self._wheel = wheel
+        self._endpoint_id = endpoint.endpoint_id
+        self._channel = endpoint.channel
+        self._attr_unique_id = f"{wheel.node_id}_ep{endpoint.endpoint_id}_button"
+        self._attr_event_types = native_button_event_types(endpoint)
+        if endpoint.channel is None:
+            self._attr_translation_key = "button_press"
+            self._attr_translation_placeholders = {"button": str(button_index)}
+            model = "BILRESA dual button"
+        else:
+            self._attr_translation_key = "channel_press"
+            self._attr_translation_placeholders = {"channel": str(endpoint.channel)}
+            model = "BILRESA scroll wheel"
+        attach_to_device(self, wheel, link, model=model)
+
+    @callback
+    def update_endpoint(self, wheel: BilresaWheel, endpoint: SwitchEndpoint) -> None:
+        """Follow a node or firmware update, including what the button can do."""
+        self._wheel = wheel
+        types = native_button_event_types(endpoint)
+        if types != self._attr_event_types:
+            self._attr_event_types = types
+            if self.hass is not None:
+                self.async_write_ha_state()
+
+    @property
+    def available(self) -> bool:
+        return self._coordinator.connected
+
+    async def async_added_to_hass(self) -> None:
+        self.async_on_remove(
+            async_dispatcher_connect(
+                self.hass,
+                signal_channel(self._wheel.node_id, self._channel),
+                self._handle_action,
+            )
+        )
+        self.async_on_remove(
+            async_dispatcher_connect(
+                self.hass, SIGNAL_CONNECTION, self.async_write_ha_state
+            )
+        )
+
+    @callback
+    def _handle_action(self, action: WheelAction) -> None:
+        if action.endpoint_id != self._endpoint_id:
+            return
+        attributes: dict[str, int] | None = None
+        if action.type == ACTION_PRESS and action.counted:
+            event_type = SINGLE_PRESS if action.presses == 1 else MULTI_PRESS
+            if action.presses > 1:
+                attributes = {ATTR_PRESS_COUNT: action.presses}
+        elif action.type == ACTION_HOLD:
+            event_type = LONG_PRESS_START
+        elif action.type == ACTION_RELEASE:
+            event_type = LONG_PRESS_END
+        else:
+            return
+        if event_type not in self.event_types:
+            return
+        self._trigger_event(event_type, attributes)
         self.async_write_ha_state()

@@ -31,11 +31,16 @@ YAML.
   **Zahodit** zavře needitovaný editor hned a při neuložených změnách chce druhý
   stisk; **Smazat propojení** žádá potvrzení. Pokud se propojení mezitím změnilo
   jinde, panel to řekne a nepřepíše ho.
+- **Ovládáno mimo tento panel.** Pokud kanál kolečka místo propojení řídí
+  automatizace nebo skript, zapněte u kanálu tento přepínač. Panel pak kanál
+  neukazuje jako nedokončený. Je to jen poznámka: nic se nezjišťuje ani
+  nemění a události kanálu fungují jako dřív. Chcete-li přidat propojení,
+  přepínač vypněte.
 - **Číselník.** Každý kanál kolečka má číselnou entitu (1 až 100), kterou otáčení
   posouvá. Část *Číselník* nastavuje, o kolik ji posune jedno cvaknutí a kolik
   přidá rychlejší otáčení; na propojení to nemá vliv.
 - **Jazyk a téma.** Panel mluví jazykem zvoleným v profilu každého uživatele
-  (česky nebo anglicky). Téma, kvůli kterému jsou hlavní tlačítka nečitelná,
+  (česky, anglicky nebo německy). Téma, kvůli kterému jsou hlavní tlačítka nečitelná,
   může nastavit dvě proměnné; viz [Řešení potíží](troubleshooting.md).
 
 Panel lze použít místo nativního průvodce popsaného v [ovládacích

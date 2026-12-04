@@ -7,8 +7,12 @@ import voluptuous as vol
 
 from custom_components.ikea_bilresa.const import (
     CONF_ACCELERATION,
+    CONF_FIRST_NOTCH_TRANSITION,
     CONF_MAX_BRIGHTNESS,
+    CONF_MAX_VOLUME,
     CONF_MIN_BRIGHTNESS,
+    CONF_RAMP_INTERVAL,
+    CONF_RAMP_NOTCHES,
     CONF_STEP,
     CONF_TRANSITION,
     MODES,
@@ -26,7 +30,11 @@ def test_every_numeric_binding_field_is_described() -> None:
         CONF_ACCELERATION,
         CONF_MIN_BRIGHTNESS,
         CONF_MAX_BRIGHTNESS,
+        CONF_MAX_VOLUME,
         CONF_TRANSITION,
+        CONF_FIRST_NOTCH_TRANSITION,
+        CONF_RAMP_INTERVAL,
+        CONF_RAMP_NOTCHES,
     }
 
 
@@ -64,7 +72,7 @@ def test_the_panel_schema_is_plain_json_and_covers_every_mode() -> None:
     assert schema["gesture_verbs"]["scene"] == ["on"]
     assert "play_pause" in schema["gesture_verbs"]["media_player"]
     assert "unlock" not in schema["gesture_verbs"]["lock"]
-    assert schema["ramp_target_domains"] == ["light"]
+    assert schema["ramp_target_domains"] == ["light", "cover"]
     assert schema["multi_target_modes"] == ["brightness", "color_temp", "color"]
 
 

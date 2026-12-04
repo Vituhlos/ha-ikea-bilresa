@@ -16,11 +16,9 @@ from __future__ import annotations
 
 from typing import Any
 
-import pytest
-
 from .catalog import covers
 from .fake_matter import E2490_ENDPOINTS, Wire, e2490_node
-from .known_issues import HAS_MAX_VOLUME, MISSING_FEATURE_MAX_VOLUME
+from .known_issues import MISSING_FEATURE_MAX_VOLUME
 from .targets import MediaPlayerTarget
 
 NODE = 14
@@ -115,6 +113,7 @@ def test_an_explicit_limit_of_one_hundred_is_the_default(lab) -> None:
 
 
 @BLOCKED_BY_73
+@covers("conf:max_volume")
 def test_a_limit_of_forty_percent_stops_the_scroll_at_forty(lab) -> None:
     """0.35 + 0.1 = 0.45 is above the limit: sent as 0.4, then nothing more."""
     wire = _setup(lab, 0.35, max_volume=40)
@@ -133,21 +132,3 @@ def test_a_fast_scroll_cannot_overshoot_the_limit(lab) -> None:
 
     assert _levels(lab) == [0.4]
     assert lab.registry.target(SPEAKER).value() == 0.4
-
-
-# -- what this branch does today, pinned ---------------------------------------
-
-
-@pytest.mark.skipif(
-    HAS_MAX_VOLUME, reason="PR #73 is on this branch: the limit exists and is tested"
-)
-def test_observed_without_pr_73_a_limit_setting_is_ignored(lab) -> None:
-    """A stored ``max_volume`` is ignored today: 0.35 + 0.1 goes to 0.45.
-
-    Proves the xfail tests above fail because the feature is absent, not
-    because of the harness. Delete when PR #73 is merged.
-    """
-    wire = _setup(lab, 0.35, max_volume=40)
-    _notch(lab, wire, UP1)
-
-    assert _levels(lab) == [0.45]

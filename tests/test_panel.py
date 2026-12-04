@@ -110,7 +110,7 @@ async def test_panel_ships_every_language_so_it_can_follow_the_user(
     assert await async_setup_panel(hass) is True
 
     config = registrar.await_args.kwargs["config"]
-    assert set(config["labels_by_language"]) == {"en", "cs"}
+    assert set(config["labels_by_language"]) == {"en", "cs", "de"}
     assert (
         config["labels_by_language"]["en"]["add_binding"]
         != (config["labels_by_language"]["cs"]["add_binding"])
@@ -952,9 +952,12 @@ def test_the_accent_and_its_label_have_variables_a_theme_can_set() -> None:
     assert (
         "--_accent: var(--bilresa-accent, var(--state-icon-color, #44739e));" in asset
     )
+    # The panel's own variable first, then the readable colour the panel picks
+    # when the theme's pair is not, then the theme's text colour.
     assert (
-        "--_on-accent: var(--bilresa-on-accent, var(--text-primary-color, #fff));"
-        in asset
+        "--_on-accent: var( --bilresa-on-accent, "
+        "var(--_on-accent-auto, var(--text-primary-color, #fff)) );"
+        in " ".join(asset.split())
     )
 
 

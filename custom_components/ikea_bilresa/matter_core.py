@@ -23,7 +23,9 @@ _LOGGER = logging.getLogger(__name__)
 
 EventCallback = Callable[[str, Any], None]
 UnavailableCallback = Callable[[str], None]
-_CLIENT_CHECK_INTERVAL = timedelta(seconds=5)
+# A lost Matter Server shows only as the core entry leaving the loaded state
+# (it does so within a second); a hold must not keep a cover moving longer.
+_CLIENT_CHECK_INTERVAL = timedelta(seconds=1)
 # The paths of a node's Switch.CurrentPosition values are looked up again at least
 # this often, plus up to this much more per node so that the nodes do not all fall
 # due in one update. A table changed in place with the same number of attributes
@@ -33,7 +35,7 @@ _POSITION_PATH_JITTER = 30
 # A Matter Server app restart temporarily unloads the core Matter config entry.
 # Keep preferring the supported core client for one minute before treating a
 # runtime outage as permanent enough to require the compatibility WebSocket.
-_UNAVAILABLE_CHECKS_BEFORE_FALLBACK = 12
+_UNAVAILABLE_CHECKS_BEFORE_FALLBACK = 60
 _SWITCH_CLUSTER_ID = 0x003B
 _SWITCH_CURRENT_POSITION_ATTRIBUTE_ID = 0
 

@@ -1103,6 +1103,257 @@ test("a channel switch saves the switches and leaves a dial draft alone", async 
   assert.equal(panel._settingsStateFor(wheel).step, 9);
 });
 
+test("an edit made while the saved settings reload is not overwritten", async () => {
+  const panel = newPanel();
+  const wheel = settingsWheel();
+  panel._snapshot = { wheels: [wheel] };
+  let release;
+  const paused = new Promise((resolve) => { release = resolve; });
+  panel._hass = {
+    callWS: async (message) => {
+      if (message.type.endsWith("overview")) {
+        await paused;
+        return panel._snapshot;
+      }
+      return { ok: true };
+    },
+  };
+  panel._updateSettingsDraft(wheel, { channel_enabled: { 1: true, 2: false } });
+
+  const saving = panel._saveSettings(wheel, "channels");
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  panel._updateSettingsDraft(wheel, { step: 7 });
+  release();
+  await saving;
+
+  assert.equal(panel._settingsStateFor(wheel).step, 7);
+});
+
+test("an edit made during the reload keeps the unsaved values outside the saved scope", async () => {
+  for (const [scope, unsaved, during] of [
+    ["channels", { step: 7 }, { acceleration: 25 }],
+    ["channels", { step: 7 }, { step: 9 }],
+    ["dial", { channel_enabled: { 1: true, 2: false } }, { step: 4 }],
+  ]) {
+    const panel = newPanel();
+    const wheel = settingsWheel();
+    panel._snapshot = { wheels: [wheel] };
+    let release;
+    const paused = new Promise((resolve) => { release = resolve; });
+    panel._hass = {
+      callWS: async (message) => {
+        if (message.type.endsWith("overview")) {
+          await paused;
+          return panel._snapshot;
+        }
+        return { ok: true };
+      },
+    };
+    const saved = scope === "channels"
+      ? { channel_enabled: { 1: false, 2: true } }
+      : { step: 5, acceleration: 20 };
+    panel._updateSettingsDraft(wheel, { ...unsaved, ...saved });
+
+    const saving = panel._saveSettings(wheel, scope);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    panel._updateSettingsDraft(wheel, during);
+    release();
+    await saving;
+
+    const state = panel._settingsStateFor(wheel);
+    for (const [name, value] of Object.entries({ ...unsaved, ...during })) {
+      assert.deepEqual(state[name], value, `${scope}: ${name}`);
+    }
+    assert.equal(panel._settingsDraftKey, wheel.key);
+  }
+});
+
+// A backend that behaves like the real one: a save checks the revision, applies
+// the payload and bumps it; an overview returns what is stored now. Either can
+// be held back to edit during the request.
+function settingsBackend(panel, { holdSave = null, holdOverview = null } = {}) {
+  const failures = { overview: false };
+  const server = {
+    revision: 1,
+    step: 2,
+    acceleration: 0,
+    channel_enabled: { 1: true, 2: true },
+    channel_external: {},
+  };
+  const saves = [];
+  const view = () => ({
+    key: "wheel-a",
+    channels: Object.entries(server.channel_enabled).map(([channel, enabled]) => ({
+      channel: Number(channel),
+      enabled,
+    })),
+    settings: {
+      revision: `r${server.revision}`,
+      step: server.step,
+      acceleration: server.acceleration,
+      channel_external: { ...server.channel_external },
+    },
+  });
+  panel._snapshot = { wheels: [view()] };
+  panel._hass = {
+    callWS: async (message) => {
+      if (message.type.endsWith("overview")) {
+        if (holdOverview) await holdOverview;
+        if (failures.overview) throw new Error("offline");
+        return { wheels: [view()] };
+      }
+      if (holdSave) await holdSave;
+      saves.push(message);
+      if (message.expected_revision !== `r${server.revision}`) {
+        return { ok: false, error: "conflict" };
+      }
+      server.revision += 1;
+      server.step = message.step;
+      server.acceleration = message.acceleration;
+      server.channel_enabled = { ...message.channel_enabled };
+      server.channel_external = { ...message.channel_external };
+      return { ok: true };
+    },
+  };
+  return { server, saves, failures, wheel: () => panel._snapshot.wheels[0] };
+}
+
+const gate = () => {
+  let open;
+  const promise = new Promise((resolve) => { open = resolve; });
+  return { promise, open };
+};
+const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+test("a value edited while a save is on its way stays unsaved", async () => {
+  const panel = newPanel();
+  const hold = gate();
+  const backend = settingsBackend(panel, { holdSave: hold.promise });
+  const wheel = backend.wheel();
+  panel._updateSettingsDraft(wheel, { step: 5 });
+
+  const saving = panel._saveSettings(wheel, "dial");
+  await tick();
+  panel._updateSettingsDraft(wheel, { step: 9 });
+  hold.open();
+  await saving;
+
+  assert.equal(backend.server.step, 5);
+  assert.equal(panel._settingsStateFor(backend.wheel()).step, 9);
+  assert.deepEqual([...panel._settingsDirty], ["step"]);
+
+  // The next save carries the 9 on top of the revision the first one returned.
+  await panel._saveSettings(backend.wheel(), "dial");
+  assert.equal(backend.saves[1].step, 9);
+  assert.equal(backend.saves[1].expected_revision, "r2");
+  assert.equal(backend.server.step, 9);
+  assert.equal(panel._settingsDraft, null);
+});
+
+test("unsaved fields of other scopes and an edit during the refresh all stay", async () => {
+  const panel = newPanel();
+  const hold = gate();
+  const backend = settingsBackend(panel, { holdOverview: hold.promise });
+  panel._updateSettingsDraft(backend.wheel(), { step: 7 });
+  panel._updateSettingsDraft(backend.wheel(), { channel_enabled: { 1: false, 2: true } });
+
+  const saving = panel._saveSettings(backend.wheel(), "channels");
+  await tick();
+  panel._updateSettingsDraft(backend.wheel(), { acceleration: 25 });
+  hold.open();
+  await saving;
+
+  assert.deepEqual(backend.server.channel_enabled, { 1: false, 2: true });
+  assert.equal(backend.server.step, 2);
+  const state = panel._settingsStateFor(backend.wheel());
+  assert.equal(state.step, 7);
+  assert.equal(state.acceleration, 25);
+  assert.deepEqual([...panel._settingsDirty].sort(), ["acceleration", "step"]);
+  // Nothing else is carried along as if it were an edit.
+  assert.deepEqual(state.channel_enabled, { 1: false, 2: true });
+});
+
+test("a field the owner did not touch takes another client's change", async () => {
+  const panel = newPanel();
+  const hold = gate();
+  const backend = settingsBackend(panel, { holdOverview: hold.promise });
+  panel._updateSettingsDraft(backend.wheel(), { step: 5, acceleration: 20 });
+
+  const saving = panel._saveSettings(backend.wheel(), "dial");
+  await tick();
+  // Another client changes a channel after this save landed, before the reload.
+  backend.server.channel_enabled = { 1: true, 2: false };
+  backend.server.revision += 1;
+  hold.open();
+  await saving;
+
+  assert.equal(backend.server.step, 5);
+  assert.deepEqual(panel._settingsStateFor(backend.wheel()).channel_enabled, {
+    1: true,
+    2: false,
+  });
+  assert.equal(panel._settingsDraft, null);
+  assert.equal(panel._settingsDirty.size, 0);
+});
+
+test("channel and external switches changed during a save are kept", async () => {
+  const panel = newPanel();
+  const hold = gate();
+  const backend = settingsBackend(panel, { holdSave: hold.promise });
+  panel._updateSettingsDraft(backend.wheel(), { step: 5 });
+
+  const saving = panel._saveSettings(backend.wheel(), "dial");
+  await tick();
+  panel._updateSettingsDraft(backend.wheel(), { channel_enabled: { 1: true, 2: false } });
+  panel._updateSettingsDraft(backend.wheel(), { channel_external: { 2: true } });
+  hold.open();
+  await saving;
+
+  const state = panel._settingsStateFor(backend.wheel());
+  assert.deepEqual(state.channel_enabled, { 1: true, 2: false });
+  assert.deepEqual(state.channel_external, { 2: true });
+  assert.equal(state.step, 5);
+  assert.deepEqual([...panel._settingsDirty].sort(), ["channel_enabled", "channel_external"]);
+  // They were not sent by the save that was running, and go out with the next one.
+  assert.deepEqual(backend.saves[0].channel_enabled, { 1: true, 2: true });
+  await panel._saveSettings(backend.wheel(), "channels");
+  assert.deepEqual(backend.server.channel_enabled, { 1: true, 2: false });
+});
+
+test("a failed save keeps every unsaved change", async () => {
+  for (const failure of [
+    async () => ({ ok: false, error: "invalid" }),
+    async () => { throw new Error("offline"); },
+  ]) {
+    const panel = newPanel();
+    const backend = settingsBackend(panel);
+    panel._updateSettingsDraft(backend.wheel(), { step: 5, acceleration: 20 });
+    panel._hass.callWS = failure;
+
+    await panel._saveSettings(backend.wheel(), "dial");
+
+    const state = panel._settingsStateFor(backend.wheel());
+    assert.equal(state.step, 5);
+    assert.equal(state.acceleration, 20);
+    assert.deepEqual([...panel._settingsDirty].sort(), ["acceleration", "step"]);
+  }
+});
+
+test("a saved scope with no edit during the reload leaves no draft", async () => {
+  const panel = newPanel();
+  const wheel = settingsWheel();
+  panel._snapshot = { wheels: [wheel] };
+  panel._hass = {
+    callWS: async (message) =>
+      message.type.endsWith("overview") ? panel._snapshot : { ok: true },
+  };
+  panel._updateSettingsDraft(wheel, { step: 5, acceleration: 20 });
+
+  await panel._saveSettings(wheel, "dial");
+
+  assert.equal(panel._settingsDraft, null);
+});
+
 test("saving the dial does not carry an unsaved channel switch", async () => {
   const panel = newPanel();
   const wheel = settingsWheel();
@@ -1126,6 +1377,233 @@ test("saving the dial does not carry an unsaved channel switch", async () => {
   assert.equal(calls[0].acceleration, 20);
   assert.deepEqual(calls[0].channel_enabled, { 1: true, 2: true });
   assert.equal(calls[0].expected_revision, "r1");
+});
+
+test("external handling saves independently of unsaved channel and dial settings", async () => {
+  const panel = newPanel();
+  const wheel = settingsWheel();
+  const calls = [];
+  panel._snapshot = { wheels: [wheel] };
+  panel._hass = {
+    callWS: async (message) => {
+      calls.push(message);
+      return message.type.endsWith("overview") ? panel._snapshot : { ok: true };
+    },
+  };
+  panel._updateSettingsDraft(wheel, {
+    step: 9,
+    channel_enabled: { 1: false, 2: true },
+    channel_external: { 1: true },
+  });
+
+  await panel._saveSettings(wheel, "external");
+
+  assert.deepEqual(calls[0].channel_external, { 1: true });
+  assert.deepEqual(calls[0].channel_enabled, { 1: true, 2: true });
+  assert.equal(calls[0].step, 2);
+  assert.equal(panel._settingsStateFor(wheel).step, 9);
+  assert.deepEqual(panel._settingsStateFor(wheel).channel_enabled, { 1: false, 2: true });
+});
+
+for (const scope of ["external", "channels"]) {
+  test(`a dial edit made while a ${scope} save is pending survives it`, async () => {
+    const panel = newPanel();
+    const wheel = settingsWheel();
+    panel._snapshot = { wheels: [wheel] };
+    panel._hass = {
+      callWS: async (message) => {
+        if (message.type.endsWith("overview")) return panel._snapshot;
+        panel._updateSettingsDraft(wheel, { step: 7 });
+        return { ok: true };
+      },
+    };
+    panel._updateSettingsDraft(wheel, { channel_external: { 1: true } });
+
+    await panel._saveSettings(wheel, scope);
+
+    assert.equal(panel._settingsStateFor(wheel).step, 7);
+  });
+}
+
+test("an unbound channel marked as handled elsewhere asks for no binding", () => {
+  const previous = globalThis.document;
+  class Node {
+    constructor(tag) {
+      this.tag = tag;
+      this.children = [];
+      this.dataset = {};
+      this.listeners = {};
+    }
+    appendChild(child) { this.children.push(child); }
+    get childElementCount() { return this.children.length; }
+    addEventListener(name, handler) { this.listeners[name] = handler; }
+    setAttribute() {}
+  }
+  globalThis.document = { createElement: (tag) => new Node(tag) };
+  try {
+    const panel = newPanel();
+    panel._t = (key) => key;
+    const wheel = settingsWheel();
+    const channel = { channel: 1, configured: false };
+    let scope;
+    panel._saveSettings = (_wheel, value) => { scope = value; };
+    // The card is built of a header, then the switch of an unbound wheel channel.
+    const find = (node, match) =>
+      match(node) ? node : (node.children || []).map((c) => find(c, match)).find(Boolean);
+    const card = (number) =>
+      panel._channelDetail(wheel, { channel: number, configured: false });
+    const box = (node) => find(node, (n) => n.type === "checkbox" && n.id?.includes("external"));
+    const button = (node) => find(node, (n) => n.tag === "button");
+
+    const unbound = card(1);
+    assert.ok(button(unbound), "an unbound channel offers a binding");
+    box(unbound).checked = true;
+    box(unbound).listeners.change();
+    assert.equal(scope, "external");
+    assert.deepEqual(panel._settingsDraft.channel_external, { 1: true });
+
+    wheel.settings.channel_external = { 1: true };
+    const handled = card(1);
+    assert.ok(find(handled, (n) => n.textContent === "channel_external"));
+    assert.ok(find(handled, (n) => n.textContent === "channel_external_body"));
+    assert.equal(button(handled), undefined);
+    const checked = box(handled);
+    assert.equal(checked.checked, true);
+    checked.checked = false;
+    checked.listeners.change();
+    assert.deepEqual(panel._settingsDraft.channel_external, { 1: false });
+
+    // A binding added elsewhere must stay editable and not read as external.
+    panel._controlTargetText = () => "light.desk";
+    wheel.settings.channel_external = { 1: true };
+    const bound = panel._channelDetail(wheel, { channel: 1, configured: true, profile: "p" });
+    assert.ok(button(bound), "a bound channel keeps its edit button");
+    assert.equal(find(bound, (n) => n.textContent === "channel_external"), undefined);
+    wheel.settings.channel_external = { 1: true };
+
+    const overview = panel._overviewControl(wheel, channel);
+    assert.equal(overview.children[1].children[0].textContent, "channel_external");
+    assert.equal(overview.children[1].children[1].textContent, "");
+
+    wheel.settings.channel_external = {};
+    const other = box(card(2));
+    panel._updateSettingsDraft(wheel, { channel_external: { 1: true } });
+    other.checked = true;
+    other.listeners.change();
+    // It builds on the draft: a toggle made while another is still unsaved
+    // (or being saved) must not drop that one.
+    assert.deepEqual(panel._settingsDraft.channel_external, { 1: true, 2: true });
+
+    panel._sectionHead = () => new Node("header");
+    panel._statusDot = () => new Node("dot");
+    panel._liveControls = () => new Node("section");
+    panel._testPanel = () => new Node("section");
+    panel._gestureLabel = () => "gesture";
+    panel._formatTime = () => "";
+    panel._activities = [{ channel: 2, gesture: "press", dispatch_status: "not_configured" }];
+    wheel.settings.channel_external = { 2: true };
+    const body = panel._liveView(wheel).children[1].children[0].children[1];
+    assert.equal(body.children[3].children[1].textContent, "channel_external");
+    assert.equal(body.children.some((child) => child.tag === "button"), false);
+    wheel.settings.channel_external = {};
+    const normalBody = panel._liveView(wheel).children[1].children[0].children[1];
+    assert.equal(normalBody.children[3].children[1].textContent, "dispatch_not_configured");
+    assert.equal(normalBody.children.some((child) => child.tag === "button"), true);
+
+  } finally {
+    globalThis.document = previous;
+  }
+});
+
+test("a label the theme leaves unreadable is rewritten in black or white", () => {
+  const previous = { style: globalThis.getComputedStyle, document: globalThis.document };
+  const chosen = (fill, label) => {
+    const set = {};
+    const panel = newPanel();
+    panel.style = {
+      removeProperty: () => undefined,
+      setProperty: (name, value) => { set[name] = value; },
+    };
+    panel.shadowRoot = { appendChild: () => undefined };
+    globalThis.getComputedStyle = () => ({ color: fill, backgroundColor: label });
+    panel._readableLabel();
+    return set["--_on-accent-auto"];
+  };
+  try {
+    globalThis.document = { createElement: () => ({ style: {}, remove: () => undefined }) };
+    const white = "rgb(255, 255, 255)";
+    assert.equal(chosen("rgba(255, 255, 255, 1)", "rgba(255, 255, 255, 1)"), "#000");
+    // A translucent colour shows its backdrop, which is unknown: left alone.
+    assert.equal(chosen("rgba(255, 255, 255, 0.96)", "rgba(255, 255, 255, 0.96)"), undefined);
+    assert.equal(chosen("rgb(255 255 255 / 50%)", "rgb(255, 255, 255)"), undefined);
+    assert.equal(chosen("rgb(20, 20, 20)", "rgb(30, 30, 30)"), "#fff");
+    // The third component is blue, never an alpha: these are opaque colours.
+    assert.equal(chosen("rgb(0, 0, 0)", "rgb(0, 0, 0)"), "#fff");
+    assert.equal(chosen("rgb(255, 0, 0)", "rgb(255, 0, 0)"), "#000");
+    assert.equal(chosen("rgb(0, 255, 0)", "rgb(0, 255, 0)"), "#000");
+    assert.equal(chosen("rgb(0, 0, 255)", "rgb(0, 0, 255)"), "#fff");
+    assert.equal(chosen("rgba(0, 0, 0, 0)", "rgb(0, 0, 0)"), undefined);
+    assert.equal(chosen("rgb(0 0 0 / 0)", "rgb(0, 0, 0)"), undefined);
+    assert.equal(chosen("rgb(0 0 0 / 1)", "rgb(0, 0, 0)"), "#fff");
+    assert.equal(chosen("rgba(0, 0, 0, 100%)", "rgb(0, 0, 0)"), "#fff");
+    // Home Assistant's own pair is readable and is left alone.
+    assert.equal(chosen("rgb(68, 115, 158)", white), undefined);
+    assert.equal(chosen("color(srgb 1 1 1)", white), "#000");
+    // color(srgb ...) is opaque or translucent by the same rule as rgb().
+    assert.equal(chosen("color(srgb 0 0 0)", "rgb(0, 0, 0)"), "#fff");
+    assert.equal(chosen("color(srgb 0 0 0 / 1)", "rgb(0, 0, 0)"), "#fff");
+    assert.equal(chosen("color(srgb 0 0 0 / 100%)", "rgb(0, 0, 0)"), "#fff");
+    assert.equal(chosen("color(srgb 0 0 0 / 0.1)", "rgb(0, 0, 0)"), undefined);
+    assert.equal(chosen("color(srgb 0 0 0 / 10%)", "rgb(0, 0, 0)"), undefined);
+    assert.equal(chosen("color(srgb 0 0 0 / 0)", "rgb(0, 0, 0)"), undefined);
+    assert.equal(chosen("rgb(0, 0, 0)", "color(srgb 0 0 0 / 0.5)"), undefined);
+    // Readable for large text only (about 3.5:1) is not enough for a label.
+    assert.equal(chosen("rgb(136, 136, 136)", white), "#000");
+  } finally {
+    globalThis.getComputedStyle = previous.style;
+    globalThis.document = previous.document;
+  }
+});
+
+test("a button hold on a cover warns when it cannot stop or opens a gate", () => {
+  const panel = newPanel();
+  panel._t = (key) => key;
+  panel._hass = {
+    states: {
+      "cover.blind": { attributes: { supported_features: 15 } },
+      "cover.gate": { attributes: { supported_features: 15, device_class: "gate" } },
+      "cover.garage": { attributes: { supported_features: 3, device_class: "garage" } },
+    },
+  };
+  const help = (hold_target, ramp_direction = "up") => {
+    panel._editorData = { hold_target, ramp_direction };
+    return panel._coverHoldHelp();
+  };
+  assert.equal(help("cover.blind"), undefined);
+  assert.equal(help("light.desk"), undefined);
+  assert.equal(help("cover.gate"), "cover_open_warning");
+  assert.equal(help("cover.gate", "down"), undefined);
+  assert.equal(help("cover.garage"), "cover_cannot_stop");
+});
+
+test("a hold drops a choice the new target cannot follow", () => {
+  const panel = newPanel();
+  panel._t = (key) => key;
+  panel._selectField = () => ({});
+  panel._numberField = () => ({});
+  panel._schema = () => ({
+    mode_domains: { brightness: ["light"], color_temp: ["light"], volume: ["media_player"] },
+    multi_target_modes: ["brightness"],
+  });
+  const hold = { appendChild() {} };
+  const chosen = (target, ramp_mode) => {
+    panel._editorData = { target, ramp_mode };
+    panel._rampFields(hold, false);
+    return panel._editorData.ramp_mode;
+  };
+
+  assert.equal(chosen("light.desk", "color_temp"), "color_temp");
+  assert.equal(chosen("media_player.den", "color_temp"), undefined);
 });
 
 test("the editor replaces the ledger instead of sitting under it", async () => {
@@ -1207,7 +1685,7 @@ test("the panel speaks its user's language, not the instance's", () => {
   assert.equal(panel._t("add_binding"), "Add a control binding");
 
   // A language the panel does not speak falls back to the instance's.
-  panel._hass = { language: "de" };
+  panel._hass = { language: "fr" };
   assert.equal(panel._lang(), "cs");
   assert.equal(panel._t("add_binding"), "Přidat propojení");
 });
@@ -1521,6 +1999,49 @@ test("the actions on offer are the verbs of the chosen kind of target", () => {
   );
 });
 
+test("cover actions offer toggle, movement, stop, and Run", () => {
+  const panel = withVerbs(
+    newPanel(),
+    {
+      cover: [
+        "toggle",
+        "open",
+        "close",
+        "stop",
+        "open_tilt",
+        "close_tilt",
+        "stop_tilt",
+      ],
+    },
+    {
+      click_toggle: "Toggle",
+      click_open: "Open",
+      click_close: "Close",
+      click_stop: "Stop",
+      click_open_tilt: "Open tilt",
+      click_close_tilt: "Close tilt",
+      click_stop_tilt: "Stop tilt",
+      click_run: "Run actions",
+      click_none: "No action",
+    },
+  );
+
+  assert.deepEqual(
+    panel._actionOptions("cover.blind").map(({ value }) => value),
+    [
+      "toggle",
+      "open",
+      "close",
+      "stop",
+      "open_tilt",
+      "close_tilt",
+      "stop_tilt",
+      "run",
+      "none",
+    ],
+  );
+});
+
 test("a backend that sends no verbs still offers toggle, on and off", () => {
   const panel = newPanel();
   panel._panel = { config: { labels: {} } };
@@ -1650,7 +2171,10 @@ const walk = (node, found = []) => {
 
 const withFakeDom = (run) => {
   const previous = globalThis.document;
-  globalThis.document = { createElement: (tag) => new FakeNode(tag) };
+  globalThis.document = {
+    createElement: (tag) => new FakeNode(tag),
+    createElementNS: (_namespace, tag) => new FakeNode(tag),
+  };
   try {
     return run();
   } finally {
@@ -2318,4 +2842,231 @@ test("an answer from Home Assistant's editor after the form was closed does noth
   assert.doesNotThrow(() =>
     panel._setSequence("double_press_sequence", "double_press_action", []),
   );
+});
+
+test("maximum volume survives an editor round trip and reveals validation errors", async () => {
+  const panel = newPanel();
+  panel._loadEditor(false, {
+    mode: "volume",
+    target: "media_player.test",
+    max_volume: 40,
+  });
+  assert.equal(panel._editorData.max_volume, 40);
+  let sent;
+  panel._hass = {
+    callWS: async (message) => {
+      sent = message.data;
+      return {
+        ok: false,
+        error: "validation",
+        fields: { max_volume: "invalid_value" },
+      };
+    },
+  };
+
+  await panel._saveBinding({ key: "wheel-a", variant: "wheel" }, { channel: 1 });
+
+  assert.equal(sent.max_volume, 40);
+  assert.equal(panel._advancedOpen, true);
+  assert.deepEqual(panel._editorErrors, { max_volume: "invalid_value" });
+});
+
+test("maximum volume defaults to 100 for an existing binding", () => {
+  const panel = newPanel();
+  panel._loadEditor(false, { mode: "volume", target: "media_player.test" });
+
+  assert.equal(panel._editorData.max_volume, 100);
+});
+
+test("maximum volume is editable only in expanded volume rotation settings", () => {
+  for (const native of [false, true]) {
+    for (const [mode, expanded, visible] of [
+      ["volume", true, true],
+      ["volume", false, false],
+      ["brightness", true, false],
+    ]) {
+      const { panel } = actionPanel({ mode, max_volume: 0 });
+      panel._advancedOpen = expanded;
+      withFakeDom(() => {
+        if (native) registry.set("ha-selector", class {});
+        const form = panel._bindingForm(
+          { key: "wheel-a", variant: "wheel" },
+          { channel: 1 },
+        );
+        const control = walk(form).find(
+          (node) => node.id === panel._fieldId("max_volume"),
+        );
+        assert.equal(Boolean(control), visible);
+        if (!visible) return;
+        assert.equal(Number(control.value), 0);
+        if (native) {
+          assert.deepEqual(control.selector.number, {
+            min: 0, max: 100, step: 1, mode: "slider", unit_of_measurement: "%",
+          });
+          control.listeners["value-changed"]({
+            detail: { value: 40 }, stopPropagation() {},
+          });
+        } else {
+          assert.equal(control.max, "100");
+          control.value = "40";
+          control.listeners.input();
+        }
+        assert.equal(panel._editorData.max_volume, 40);
+      });
+    }
+  }
+});
+
+test("a save the server confirmed stays shown when the reload after it fails", async () => {
+  const panel = newPanel();
+  const backend = settingsBackend(panel);
+  panel._updateSettingsDraft(backend.wheel(), { step: 9 });
+  backend.failures.overview = true;
+
+  await panel._saveSettings(backend.wheel(), "dial");
+
+  assert.equal(backend.server.step, 9);
+  // Not the old 2 of the snapshot the reload could not replace.
+  assert.equal(panel._settingsStateFor(backend.wheel()).step, 9);
+  assert.equal(panel._settingsMessage, panel._t("settings_saved_refresh_failed"));
+  assert.equal(panel._settingsDirty.size, 0);
+
+  // Another client changes the wheel, and the owner edits again meanwhile.
+  backend.server.acceleration = 40;
+  backend.server.revision += 1;
+  panel._updateSettingsDraft(backend.wheel(), { acceleration: 25 });
+  backend.failures.overview = false;
+  await panel._saveSettings(backend.wheel(), "dial");
+
+  // The stored settings were loaded first: no stale revision went out.
+  assert.equal(backend.saves.length, 2);
+  assert.equal(backend.saves[1].expected_revision, "r3");
+  assert.equal(backend.server.step, 9);
+  assert.equal(backend.server.acceleration, 25);
+  assert.equal(panel._settingsReload, null);
+  assert.equal(panel._settingsDraft, null);
+});
+
+test("a save is not sent while the stored settings cannot be reloaded", async () => {
+  const panel = newPanel();
+  const backend = settingsBackend(panel);
+  panel._updateSettingsDraft(backend.wheel(), { step: 9 });
+  backend.failures.overview = true;
+  await panel._saveSettings(backend.wheel(), "dial");
+  panel._updateSettingsDraft(backend.wheel(), { acceleration: 25 });
+
+  await panel._saveSettings(backend.wheel(), "dial");
+
+  assert.equal(backend.saves.length, 1);
+  assert.equal(panel._settingsReload, "wheel-a");
+  assert.equal(panel._settingsStateFor(backend.wheel()).acceleration, 25);
+  assert.equal(panel._settingsMessage, panel._t("settings_error_generic"));
+});
+
+test("a failed save needs no reload and keeps the draft", async () => {
+  const panel = newPanel();
+  const backend = settingsBackend(panel);
+  panel._updateSettingsDraft(backend.wheel(), { step: 9 });
+  const callWS = panel._hass.callWS;
+  panel._hass.callWS = async (message) => {
+    if (message.type.endsWith("overview")) return callWS(message);
+    return { ok: false, error: "invalid" };
+  };
+
+  await panel._saveSettings(backend.wheel(), "dial");
+
+  assert.equal(backend.server.step, 2);
+  assert.equal(panel._settingsReload, null);
+  assert.equal(panel._settingsStateFor(backend.wheel()).step, 9);
+  assert.deepEqual([...panel._settingsDirty], ["step"]);
+});
+
+test("a save of one external channel keeps another client's change to the other", async () => {
+  const panel = newPanel();
+  const hold = gate();
+  const backend = settingsBackend(panel, { holdOverview: hold.promise });
+  panel._updateSettingsDraft(backend.wheel(), { channel_external: { 1: true } });
+  panel._updateSettingsDraft(backend.wheel(), { step: 5 });
+
+  // The dial save loads the stored settings while channel 1 is still unsaved.
+  const saving = panel._saveSettings(backend.wheel(), "dial");
+  await tick();
+  backend.server.channel_external = { 2: true };
+  backend.server.revision += 1;
+  hold.open();
+  await saving;
+
+  assert.deepEqual(panel._settingsStateFor(backend.wheel()).channel_external, {
+    1: true,
+    2: true,
+  });
+  await panel._saveSettings(backend.wheel(), "external");
+
+  assert.equal(backend.saves[1].expected_revision, "r3");
+  assert.deepEqual(backend.server.channel_external, { 1: true, 2: true });
+  assert.equal(panel._settingsDraft, null);
+  assert.equal(panel._externalDirty.size, 0);
+});
+
+test("both external channels edited here are saved, and a failed save keeps them", async () => {
+  const panel = newPanel();
+  const backend = settingsBackend(panel);
+  backend.server.channel_external = { 2: true };
+  backend.server.revision += 1;
+  panel._snapshot = { wheels: [backend.wheel()] };
+  await panel._refreshSnapshot();
+  panel._updateSettingsDraft(backend.wheel(), { channel_external: { 1: true, 2: false } });
+
+  const callWS = panel._hass.callWS;
+  panel._hass.callWS = async () => ({ ok: false, error: "invalid" });
+  await panel._saveSettings(backend.wheel(), "external");
+  assert.deepEqual([...panel._externalDirty].sort(), ["1", "2"]);
+
+  panel._hass.callWS = callWS;
+  await panel._saveSettings(backend.wheel(), "external");
+  assert.deepEqual(backend.server.channel_external, { 1: true, 2: false });
+  assert.equal(panel._externalDirty.size, 0);
+});
+
+test("the keyboard focus returns to the control a save disabled", async () => {
+  const panel = newPanel();
+  const backend = settingsBackend(panel);
+  const control = { focused: 0, focus() { this.focused += 1; } };
+  const id = "settings-wheel-a-external-1";
+  const root = panel.shadowRoot || (panel.shadowRoot = {});
+  root.getElementById = (wanted) => (wanted === id ? control : null);
+  root.activeElement = { id };
+  // The save disables the control, so the browser takes the focus off it.
+  panel._render = () => { root.activeElement = null; };
+  panel._updateSettingsDraft(backend.wheel(), { channel_external: { 1: true } });
+
+  await panel._saveSettings(backend.wheel(), "external");
+  assert.equal(control.focused, 1);
+
+  // Focus moved elsewhere meanwhile: it stays there.
+  root.activeElement = { id };
+  panel._render = () => { root.activeElement = { id: "somewhere-else" }; };
+  panel._updateSettingsDraft(backend.wheel(), { channel_external: { 1: false } });
+  await panel._saveSettings(backend.wheel(), "external");
+  assert.equal(control.focused, 1);
+});
+
+test("a channel switch saved after a failed reload keeps another client's change to the other channel", async () => {
+  const panel = newPanel();
+  const backend = settingsBackend(panel);
+  panel._updateSettingsDraft(backend.wheel(), { channel_enabled: { 1: false, 2: true } });
+  backend.failures.overview = true;
+  await panel._saveSettings(backend.wheel(), "channels");
+  assert.deepEqual(backend.server.channel_enabled, { 1: false, 2: true });
+
+  // Another client switches channel 2 off; the owner switches channel 1 on.
+  backend.server.channel_enabled = { 1: false, 2: false };
+  backend.server.revision += 1;
+  backend.failures.overview = false;
+  panel._updateSettingsDraft(backend.wheel(), { channel_enabled: { 1: true, 2: true } });
+  await panel._saveSettings(backend.wheel(), "channels");
+
+  assert.deepEqual(backend.server.channel_enabled, { 1: true, 2: false });
+  assert.equal(backend.saves[1].expected_revision, "r3");
+  assert.equal(panel._enabledDirty.size, 0);
 });

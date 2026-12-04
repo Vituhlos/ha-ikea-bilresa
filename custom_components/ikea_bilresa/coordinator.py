@@ -12,10 +12,12 @@ from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.event import async_call_later
+from homeassistant.helpers.storage import Store
 
 from .binding import LightBinding
 from .channel_controls import DEFAULT_SETTINGS, WheelSettings
@@ -90,6 +92,11 @@ class BilresaCoordinator:
         self._event_counts: Counter[str] = Counter()
         self._ignored_counts: Counter[str] = Counter()
         self._recent_events: deque[dict[str, Any]] = deque(maxlen=20)
+        # Per node, the identities of the events seen last, to drop repeats.
+        self._seen_events: dict[Any, deque[tuple[Any, ...]]] = {}
+        # Kept across a reload and a restart: an event re-sent then is still
+        # the same event, and an old hold must not move anything again.
+        self._seen_store: Store[dict[str, list[list[Any]]]] | None = None
         self._actions_dispatched = 0
         self._actions_suppressed = 0
         self._connection_count = 0
@@ -128,6 +135,25 @@ class BilresaCoordinator:
 
     async def async_start(self) -> None:
         self._stopping = False
+        self._seen_store = Store(self.hass, 1, f"{DOMAIN}.seen_events")
+        try:
+            try:
+                stored = await self._seen_store.async_load()
+            except KeyError as err:
+                if err.args not in (("data",), ("version",)):
+                    raise
+                # Store envelopes with a missing version or data key are damaged.
+                _LOGGER.warning("Ignoring the stored Matter event history: %s", err)
+                stored = None
+            stored = stored or {}
+            for node, identities in stored.items():
+                self._seen_events[int(node) if node.isdigit() else node] = deque(
+                    (tuple(identity) for identity in identities), maxlen=512
+                )
+        except (AttributeError, TypeError, ValueError) as err:
+            # A safety aid only: a damaged file must not stop the integration.
+            _LOGGER.warning("Ignoring the stored Matter event history: %s", err)
+            self._seen_events.clear()
         try:
             await self._client.start()
         except CoreMatterUnavailable as err:
@@ -150,6 +176,12 @@ class BilresaCoordinator:
             self._disconnect_timer()
             self._disconnect_timer = None
         await self._client.stop()
+        if self._seen_store is not None:
+            try:
+                # Replaces a pending delayed save.
+                await self._seen_store.async_save(self._seen_data())
+            except (HomeAssistantError, OSError) as err:
+                _LOGGER.warning("Could not store the Matter event history: %s", err)
 
     @callback
     def _core_matter_unavailable(self, reason: str) -> None:
@@ -239,6 +271,7 @@ class BilresaCoordinator:
                 dict(subentry.data),
                 trace=self.rotation_trace,
                 device_name=self._device_name_for(subentry.data.get(CONF_NODE_ID)),
+                is_connected=lambda: self.connected,
             )
             self._binding_unsubs.append(binding.async_attach())
             key = binding.binding_key
@@ -294,6 +327,9 @@ class BilresaCoordinator:
         elif event_type == "server_shutdown":
             self._set_connected(False)
         elif event_type == "node_event" and isinstance(data, dict):
+            if self._is_repeated_event(data):
+                self._ignored_counts["repeated_event"] += 1
+                return
             self._last_event_at = datetime.now(UTC)
             self._recent_events.append(
                 {
@@ -306,6 +342,40 @@ class BilresaCoordinator:
             self._handle_node_event(data)
         else:
             self._ignored_counts["unsupported_event"] += 1
+
+    @callback
+    def _is_repeated_event(self, data: dict) -> bool:
+        """Whether this very event was delivered before.
+
+        Matter numbers a node's events, so one delivered again (after a
+        resubscription, say) must not press a button or turn a wheel twice. The
+        timestamp is part of the identity: a node that starts numbering anew
+        sends new events, not repeats. An event without both cannot be told
+        apart and is let through.
+        """
+        number, stamp = data.get("event_number"), data.get("timestamp")
+        if not isinstance(number, int) or not stamp:
+            return False
+        identity = (
+            data.get("endpoint_id"),
+            data.get("cluster_id"),
+            data.get("event_id"),
+            number,
+            stamp,
+        )
+        seen = self._seen_events.setdefault(data.get("node_id"), deque(maxlen=512))
+        if identity in seen:
+            return True
+        seen.append(identity)
+        if self._seen_store is not None:
+            self._seen_store.async_delay_save(self._seen_data, 10)
+        return False
+
+    def _seen_data(self) -> dict[str, list[list[Any]]]:
+        return {
+            str(node): [list(identity) for identity in seen]
+            for node, seen in self._seen_events.items()
+        }
 
     @callback
     def _handle_attribute_updated(self, data: Any) -> None:
@@ -469,6 +539,11 @@ class BilresaCoordinator:
     @callback
     def _remove_node(self, data) -> None:
         node_id = data if isinstance(data, int) else (data or {}).get("node_id")
+        if (
+            self._seen_events.pop(node_id, None) is not None
+            and self._seen_store is not None
+        ):
+            self._seen_store.async_delay_save(self._seen_data, 10)
         if node_id in self.wheels:
             wheel = self.wheels.pop(node_id)
             if self._device_links is not None:
@@ -482,6 +557,10 @@ class BilresaCoordinator:
     def _set_connected(self, connected: bool) -> None:
         if connected and not self.connected:
             self._connection_count += 1
+        if not connected and self.connected:
+            # A press begun before the link dropped cannot be told from one
+            # delivered late once it is back: start from nothing.
+            self._engine.reset()
         self.connected = connected
         if connected:
             if self._disconnect_timer is not None:

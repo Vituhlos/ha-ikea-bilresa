@@ -59,8 +59,8 @@ nebo `script.turn_on`, na zvolené entitě. Přes Matter integrace nic neposíl�
   neodstraní. Pocitu DIRIGERA se to *blíží*, ale není to úplně analogově spojité.
   - Přechod mezeru skrývá, neodstraňuje ji: každá dávka se pošle s *Přechodem*
     propojení, takže světlo do další hodnoty plynule dojede místo skoku. První
-    dávka otáčení dostane málo přechodu nebo žádný (jedno cvaknutí žádný), takže
-    první cvaknutí reaguje hned.
+    dávka otáčení dostane málo přechodu nebo žádný (jedno cvaknutí žádný, pokud
+    není nastaveno *Prolnutí prvního cvaknutí*), takže první cvaknutí reaguje hned.
     Přechod mnohem kratší než mezera vypadá schodovitě, delší než mezera ho další
     dávka přeruší.
   - Strop 8 cvaknutí patří vlastní Matter integraci Home Assistantu, která po
@@ -87,7 +87,7 @@ scén a plynulou změnou při podržení, dvoutlačítko, panel BILRESA, využit
 Matter klienta Home Assistantu s WebSocketem jen pro čtení jako zálohou, česky a
 anglicky.
 
-**V předběžném vydání, bez ověření na hardwaru** (až `v0.7.0-rc.7`). Přepracovaný
+**V předběžném vydání, bez ověření na hardwaru** (až `v0.7.0-rc.8`). Přepracovaný
 panel a jeho editor propojení, událost `short_release`, opravy světelných skupin
 Zigbee2MQTT, vypnuté kanály, které mlčí, scény a skripty jako cíle gest, vlastní
 akce pro každé gesto (skripty se dozvědí, které gesto je spustilo) a oprava

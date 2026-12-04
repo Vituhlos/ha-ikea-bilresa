@@ -39,8 +39,9 @@ logger:
 - **Tlačítko v panelu nemá v mém tématu čitelný popisek** — panel vyplňuje
   hlavní tlačítka akcentní barvou, tedy `state-icon-color` tématu, a píše na ně
   barvou `text-primary-color`. Téma, které obě nastaví na stejnou barvu (některá
-  světlá na tmavém to dělají), udělá popisek stejně světlý jako výplň. Nastavte
-  v tématu vlastní proměnné panelu, které nic jiného v Home Assistantu nemění:
+  světlá na tmavém to dělají), by udělalo popisek stejně světlý jako výplň; panel
+  pak píše černě nebo bíle. Chcete-li barvy zvolit sami, nastavte v tématu vlastní
+  proměnné panelu, které nic jiného v Home Assistantu nemění:
 
   ```yaml
   # ve vašem tématu
@@ -49,4 +50,17 @@ logger:
   ```
 
   Obě jsou volitelné a bez nich se použije `state-icon-color` a
-  `text-primary-color`, takže téma, které je nenastaví, vypadá jako dřív.
+  `text-primary-color`, takže téma, které je nenastaví, vypadá jako dřív, pokud
+  jeho vlastní barvy nejsou příliš blízko k přečtení (kontrast pod 4,5:1); v tom
+  případě se oprava použije i bez proměnných BILRESA.
+
+  Oprava nemůže zaručit čitelnost každého popisku. Průhledná výplň nebo barva
+  popisku (alfa pod 1 v `rgba()`, `rgb(… / …)` nebo `color(srgb … / …)`) ukazuje
+  to, co je za ní, a to panel nezná, takže takovou dvojici nechá, jak ji téma
+  nastavilo.
+
+## Upozornění na chybějící cíl
+
+*Nastavení → Opravy* uvádí propojení, které používá už neexistující entitu,
+například po jejím smazání. V panelu BILRESA vyberte jiný cíl, nebo propojení
+odstraňte. Entita, která je jen nedostupná, upozornění nevyvolá.
