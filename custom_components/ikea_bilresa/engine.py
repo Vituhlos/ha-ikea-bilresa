@@ -93,8 +93,8 @@ class GestureEngine:
         # The unfinished press each node last started, as (endpoint, start): after
         # a group change the E2490 reports a hold on another endpoint than its
         # press (emulated original firmware), and that hold is still live. Only
-        # an event that finishes that endpoint's press, or a hold that adopts
-        # it, ends the evidence.
+        # an event that finishes that endpoint's press, or a hold admitted
+        # from that press, ends the evidence.
         self._node_press_started: dict[int, tuple[int, float]] = {}
         # Holds admitted and not yet released, on their own press or another
         # endpoint's; a repeat of such a hold is not a second hold.
@@ -274,6 +274,10 @@ class GestureEngine:
                     None if since is None else round(since, 2),
                 )
                 return None
+            # A same-endpoint hold consumes only its own adoption evidence.
+            # Keep the endpoint start for the observed release duration.
+            if node_press is not None and node_press[0] == endpoint_id:
+                self._node_press_started.pop(wheel.node_id, None)
             self._stale_holds.discard(key)
             self._cross_holds.add(key)
             return WheelAction(

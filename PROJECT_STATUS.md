@@ -1,9 +1,22 @@
 # Project status and agent handoff
 
-Last updated: **2026-12-03 by Copilot** (PR #93 last rc.8 stabilization round, 12 findings, see the first section); before that **2026-12-03 by Copilot** (PR #93 final rc.8 stabilization); before that **2026-12-03 by Copilot** (PR #93 second review round); before that **2026-12-03 by Copilot** (PR #93 CodeRabbit full-review fixes, see the first section); before that **2026-12-03 by Copilot** (PR #93 retry and switch-order review follow-up; see the first section); before that **2026-12-03 by Copilot** (PR #93 release-readiness follow-up); before that **2026-12-03 by Claude Code** (stable 0.7.0 work branch); before that **2026-11-16 by Claude Code** (branch `agent/panel-0.6.1`: PR #11 merged; `0.7.0-rc.2` released and deployed; `0.7.0-rc.3` released and deployed; PR #19 merged: scene and script gesture targets; `0.7.0-rc.4` released and deployed; PR #25 and PR #20 merged on 2026-10-29: the theme variables and an action per gesture, BILRESA-21; `0.7.0-rc.5` released and deployed on 2026-10-29; AI-BOOT-00 (BILRESA-61): pull request #78 is open, see `## Done`).
+Last updated: **2026-12-04 by ChatGPT** (PR #93 hold adoption evidence follow-up); before that **2026-12-04 by Copilot** (PR #93 CodeRabbit follow-up); before that **2026-12-03 by Copilot** (PR #93 last rc.8 stabilization round, 12 findings, see the first section); before that **2026-12-03 by Copilot** (PR #93 final rc.8 stabilization); before that **2026-12-03 by Copilot** (PR #93 second review round); before that **2026-12-03 by Copilot** (PR #93 CodeRabbit full-review fixes, see the first section); before that **2026-12-03 by Copilot** (PR #93 retry and switch-order review follow-up; see the first section); before that **2026-12-03 by Copilot** (PR #93 release-readiness follow-up); before that **2026-12-03 by Claude Code** (stable 0.7.0 work branch); before that **2026-11-16 by Claude Code** (branch `agent/panel-0.6.1`: PR #11 merged; `0.7.0-rc.2` released and deployed; `0.7.0-rc.3` released and deployed; PR #19 merged: scene and script gesture targets; `0.7.0-rc.4` released and deployed; PR #25 and PR #20 merged on 2026-10-29: the theme variables and an action per gesture, BILRESA-21; `0.7.0-rc.5` released and deployed on 2026-10-29; AI-BOOT-00 (BILRESA-61): pull request #78 is open, see `## Done`).
 The dated log up to the first handoff, and the entries `main` wrote on 2026-10-25
 (PR #16, Issue #9 / PRs #14 and #15, PR #13, the 0.6.1 language release), are in
 [docs/archive/PROJECT_STATUS_HISTORY_2026-10-25.md](docs/archive/PROJECT_STATUS_HISTORY_2026-10-25.md).
+
+## Stable 0.7.0 work branch — 2026-12-04, hold adoption evidence follow-up
+
+CodeRabbit review of `b16ca01`: a same-endpoint hold could leave its
+node-level press evidence available to a second endpoint. Consume only
+the matching node-level evidence when admitting a hold, retaining the
+endpoint's start for release duration and preserving another endpoint's
+newer press. Added regression tests for both endpoint orders and the
+independent newer-press case. Isolated Python harness using the fetched
+engine button logic: 2 expected failures and 13 passes before the fix;
+15 passes after. Full repository suite and HA matrix left to CI (local
+GitHub clone unavailable). Updated the handoff header; replay Minor
+remains deferred. No hardware validation, Gate D or P1 status change.
 
 ## Stable 0.7.0 work branch — 2026-12-04, CodeRabbit follow-up (2 Major, 1 Minor)
 

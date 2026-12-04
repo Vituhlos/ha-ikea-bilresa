@@ -575,6 +575,59 @@ def test_a_repeated_same_endpoint_hold_keeps_its_release(wheel: BilresaWheel) ->
     assert engine.stale_holds_dropped == 0
 
 
+@pytest.mark.parametrize(("first", "second"), [(3, 6), (6, 3)])
+def test_a_same_endpoint_hold_uses_up_its_cross_group_press_evidence(
+    wheel: BilresaWheel, first: int, second: int
+) -> None:
+    now = [5.0]
+    engine = GestureEngine(clock=lambda: now[0])
+    engine.process(wheel, _decoded(first, ROLE_BUTTON, "initial_press"))
+    now[0] += 0.7
+    hold = engine.process(wheel, _decoded(first, ROLE_BUTTON, "long_press"))
+    assert hold is not None and hold.type == ACTION_HOLD
+    assert hold.observed_duration_ms == 700
+    now[0] += 0.3
+
+    assert engine.process(wheel, _decoded(second, ROLE_BUTTON, "long_press")) is None
+    assert engine.process(wheel, _decoded(second, ROLE_BUTTON, "long_release")) is None
+    assert engine.stale_holds_dropped == 1
+    release = engine.process(wheel, _decoded(first, ROLE_BUTTON, "long_release"))
+    assert release is not None and release.type == ACTION_RELEASE
+    assert release.observed_duration_ms == 1000
+
+    # A fresh press can still admit a hold, including a group change.
+    engine.process(wheel, _decoded(second, ROLE_BUTTON, "initial_press"))
+    now[0] += 0.7
+    hold = engine.process(wheel, _decoded(first, ROLE_BUTTON, "long_press"))
+    release = engine.process(wheel, _decoded(first, ROLE_BUTTON, "long_release"))
+    assert hold is not None and hold.type == ACTION_HOLD
+    assert release is not None and release.type == ACTION_RELEASE
+    assert engine.stale_holds_dropped == 1
+
+
+def test_a_same_endpoint_hold_preserves_another_endpoints_newer_press(
+    wheel: BilresaWheel,
+) -> None:
+    now = [5.0]
+    engine = GestureEngine(clock=lambda: now[0])
+    engine.process(wheel, _decoded(3, ROLE_BUTTON, "initial_press"))
+    now[0] += 0.2
+    engine.process(wheel, _decoded(6, ROLE_BUTTON, "initial_press"))
+    now[0] += 0.5
+    first_hold = engine.process(wheel, _decoded(3, ROLE_BUTTON, "long_press"))
+    assert first_hold is not None and first_hold.type == ACTION_HOLD
+    now[0] += 0.2
+
+    # Admitting endpoint 3 must not consume the newer press of endpoint 6.
+    second_hold = engine.process(wheel, _decoded(9, ROLE_BUTTON, "long_press"))
+    assert second_hold is not None and second_hold.type == ACTION_HOLD
+    assert second_hold.observed_duration_ms is None
+    for endpoint in (3, 9):
+        release = engine.process(wheel, _decoded(endpoint, ROLE_BUTTON, "long_release"))
+        assert release is not None and release.type == ACTION_RELEASE
+    assert engine.stale_holds_dropped == 0
+
+
 def test_an_endpoints_own_start_older_than_the_guard_is_still_a_stale_hold(
     wheel: BilresaWheel,
 ) -> None:
