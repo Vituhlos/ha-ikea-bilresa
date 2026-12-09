@@ -783,3 +783,53 @@ with the same trace.
 
 Physical gestures, a forced Matter Server outage, and a live build from the
 stable branch remain untested.
+
+### 2026-12-09 — filtered CurrentPosition subscriptions
+
+- A contributor tested branch `fix/filtered-switch-position-subscriptions`
+  (commit `1f64c1b`) on Home Assistant Core `2026.12.1`, which ships
+  `matter-python-client` `1.6.1`, with one BILRESA scroll wheel (E2490) and
+  one BILRESA dual button (E2489). The build was installed from a fork through
+  the Home Assistant Marketplace. Uninstalling the previous installation there
+  removed the config entry with all bindings, so the integration was set up
+  again before the run. HAOS, Matter Server app, firmware and SDK versions were
+  not recorded.
+- Diagnostics showed `event_source` = `core_matter_client`, so the changed
+  code path was in use.
+- Button presses raised `event_counts.attribute_updated`: Switch
+  CurrentPosition reached the coordinator through the filtered subscriptions.
+- A held button reported `observed_duration_ms` = 1217 on `release`.
+- Rotation and presses drove the configured bindings as expected.
+- After reloading the core Matter integration, position updates arrived
+  again.
+- No errors in the log and no stalls were observed.
+
+**PASS WITH LIMITATIONS**
+
+Reported as a summary by the contributor; per-variant results were not given
+separately. Not tested: a Matter Server app restart, an install with many
+Matter devices under load (the case this change targets), and a re-interview
+that changes a BILRESA's endpoints.
+
+### 2026-12-09 — filtered subscriptions, review follow-up
+
+- The same contributor repeated the checks on the review follow-up (branch
+  head `31a0ece`, code from `8d0ca27`), which replaces the catch-all
+  subscription with one subscription per node and server event type. The
+  build was installed as an update from the fork through the Home Assistant
+  Marketplace, without uninstalling. Devices and Home Assistant version were
+  not restated for this run.
+- Diagnostics showed `event_source` = `core_matter_client`.
+- Button presses raised `event_counts.attribute_updated`.
+- A held button reported `observed_duration_ms` = 2297 on `release`.
+- Rotation and single and double presses drove the configured bindings, so
+  gesture `node_event`s arrive through the per-event-type subscription.
+- After reloading the core Matter integration, position updates arrived
+  again.
+- No errors in the log and no stalls were observed.
+
+**PASS WITH LIMITATIONS**
+
+Reported as a summary; per-variant results were not given separately. Not
+tested: a Matter Server app restart and an install with many Matter devices
+under load.

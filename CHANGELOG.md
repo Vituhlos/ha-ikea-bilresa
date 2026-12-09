@@ -27,11 +27,16 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
   node, on the Home Assistant event loop, to find the BILRESA switch positions.
   On an install with 63 nodes and about 15,000 attributes, fading a dozen lights
   at once stalled Home Assistant for one to two minutes and the Supervisor
-  watchdog restarted Core (GitHub issue #21). The attribute paths are now found
-  once per node and read again only when a node's attribute table is replaced or
-  changes size; an update reads the few position values it needs. The same
-  events are forwarded as before. The dedicated WebSocket source was not
-  affected.
+  watchdog restarted Core (GitHub issue #21). The integration now subscribes to
+  the core client's events by type (node added, updated and removed, node
+  events, server shutdown). For `Switch.CurrentPosition` it adds one
+  subscription per endpoint of each discovered BILRESA, scroll wheel and dual
+  button alike, filtered by node and attribute path. No subscription receives
+  attribute updates of any other Matter device, so the work per update no longer
+  grows with the number of Matter devices in the house. BILRESA events are
+  forwarded as before. Switch positions of other Matter devices no longer reach
+  the coordinator, so its diagnostics counter `unknown_attribute_node` no longer
+  counts them. The dedicated WebSocket source was not affected.
 
 ## [0.6.2-rc.2] - 2026-10-25
 

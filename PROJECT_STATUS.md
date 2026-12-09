@@ -1,5 +1,98 @@
 # Project status and agent handoff
 
+## Filtered CurrentPosition subscriptions on the core Matter client (2026-12-09)
+
+Status: **pull request [#98](https://github.com/Vituhlos/ha-ikea-bilresa/pull/98)
+from the fork `ThomasRitter75/ha-ikea-bilresa`, branch
+`fix/filtered-switch-position-subscriptions`; open, not merged, not
+released.** The contributor's account cannot push to
+`Vituhlos/ha-ikea-bilresa`. CI has not run yet: workflows of a first-time
+fork contribution wait for maintainer approval. Follow-up to issue #21 from an
+efficiency review. The issue #21 fix cached the position paths but still
+walked every Matter node on every attribute update of any device.
+
+What changed:
+
+- `matter_core.py` `CoreMatterEventSource` no longer has a catch-all
+  subscription. It subscribes to `node_added`, `node_updated`,
+  `node_removed`, `node_event` and `server_shutdown` one by one, with an event
+  filter each, so no subscription receives `attribute_updated` of other
+  devices. For each BILRESA node that `parse_node` recognizes (scroll wheel and
+  dual button), it adds one subscription per switch endpoint, with
+  `event_filter=attribute_updated`, `node_filter=<node>` and
+  `attr_path_filter="<endpoint>/59/0"`. That callback is a `functools.partial`
+  bound to the node and path, because the client passes only
+  `(event, new_value)`. Position subscriptions follow `__nodes__`,
+  `node_added`, `node_updated`, `node_removed`, a reattach and `stop()`. The
+  value at discovery is the baseline, and only a changed value is forwarded,
+  as before. The old path cache (`_position_paths`,
+  `_current_switch_positions`, `_node_fields`, `_is_switch_position_path`) is
+  removed.
+- Event filters are local stand-in objects with a `.value` such as
+  `"attribute_updated"`. The client reads only `.value`, and this avoids
+  importing `matter_server` (installed by core Matter, not by this integration).
+- Evidence for the API: the wheel sources of matter-python-client 1.3.0
+  (HA 2026.8.0), 1.4.0 (HA 2026.10.4), 1.5.5 (HA 2026.11.0) and 1.6.1
+  (HA 2026.12.1) have the same
+  `subscribe_events(callback, event_filter, node_filter, attr_path_filter)`
+  signature and the same exact-match key lookup. HA core's own
+  `matter/entity.py` subscribes the same way. Recorded in
+  `docs/MATTERJS_COMPATIBILITY.md`.
+- `tests/test_matter_core.py`: the fake client reproduces the client's keyed
+  subscription lookup and counts the callbacks it invokes. Tests cover: no
+  subscription without an event filter, only BILRESA position paths
+  subscribed, the dual button, updates of other devices invoking no callback
+  at all, a repeated value not forwarded, node updates adding and dropping
+  endpoints, a wheel added at runtime, a removed node, a reattach.
+  `tests/test_coordinator.py` uses the fake's `signal()`.
+- `CHANGELOG.md` `[Unreleased]` / Fixed: the issue #21 entry now describes
+  the final implementation.
+
+Review follow-up (Sourcery and CodeRabbit on PR #98): the first version kept a
+catch-all subscription that still received, and then ignored, every
+`attribute_updated`, so the changelog claim was wrong. It is replaced by the
+per-event subscriptions above; two new tests fail on that first version. The
+conversion test now also asserts that the BILRESA updates are forwarded.
+
+Behavior note: with the core client, switch positions of non-BILRESA devices
+no longer reach the coordinator, so its diagnostics counter
+`unknown_attribute_node` no longer counts them. The dedicated WebSocket
+fallback is unchanged and still receives every attribute update.
+
+Validation, run locally on Linux with Python 3.14.10 and Home Assistant
+2026.10.4 (`requirements-test.txt`, in an ignored `.venv`):
+
+- `python -m pytest -q -p no:cacheprovider --cov=custom_components/ikea_bilresa`: 548 passed; `matter_core.py` 90% coverage.
+- `ruff format --check custom_components tests`, `ruff check custom_components tests`: clean.
+- `mypy custom_components/ikea_bilresa` (full environment): the known 39 errors in 4 files, the same count as on `main`, none in `matter_core.py`.
+- `python -m compileall -q custom_components tests`, `python -m json.tool` on `strings.json` and both translations, `git diff --check`: clean.
+- `node --check` on the panel and `node --test tests/panel_frontend.test.mjs tests/iconset_frontend.test.mjs`: 47 passed, on Node 18 (CI uses 22; no frontend file changed).
+
+Not run: CI (waiting for approval) and the HA 2026.11 pre-release test job.
+
+Hardware validation: **PASS WITH LIMITATIONS for both versions.** The first
+version (`1f64c1b`) was tested on Home Assistant `2026.12.1`
+(matter-python-client `1.6.1`) with a scroll wheel and a dual button. The
+review follow-up (`8d0ca27`, branch head `31a0ece`) was tested again by the
+same contributor; versions were not restated. See the two 2026-12-09 entries
+in `docs/HARDWARE_TEST.md`. Both runs: `event_source` was
+`core_matter_client`, `attribute_updated` counts rose, a hold reported
+`observed_duration_ms` (1217 and 2297), rotation and presses drove the
+bindings, and updates resumed after a core Matter reload, with no errors or
+stalls. Not tested on either version: a large Matter install under load, a
+Matter Server app restart.
+
+Test-install lesson: uninstalling the integration through the Home Assistant
+Marketplace removed its config entry with all bindings, and no backup
+existed. Swap code for a test by overwriting the files in
+`/config/custom_components` and then restarting Home Assistant, never by
+uninstalling. The Marketplace's "install another version" does not offer
+branches; the branch was installed by making it the fork's default branch.
+The fork's default branch stays on the test branch until the contributor
+decides otherwise.
+
+Single best next action: ask the maintainer to approve the CI run of PR #98.
+
 ## False Matter Server repair after reload (2026-11-18)
 
 Issue [#84](https://github.com/Vituhlos/ha-ikea-bilresa/issues/84). The

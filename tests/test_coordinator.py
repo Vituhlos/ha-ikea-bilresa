@@ -231,7 +231,7 @@ async def test_reload_does_not_raise_disconnect_repair(
         await hass.async_block_till_done()
         reload_repair = registry.async_get_issue(DOMAIN, ISSUE_CANNOT_CONNECT)
 
-        client.callback("server_shutdown", None)
+        client.signal("server_shutdown")
         assert not replacement.connected
         repair_during_grace = registry.async_get_issue(DOMAIN, ISSUE_CANNOT_CONNECT)
         async_fire_time_changed(hass, dt_util.utcnow() + grace)

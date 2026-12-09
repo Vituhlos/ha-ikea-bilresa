@@ -12,11 +12,15 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import asdict, is_dataclass
 from datetime import timedelta
+from functools import partial
 import logging
 from typing import Any
 
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.event import async_track_time_interval
+
+from .const import ATTR_SWITCH_CURRENT_POSITION, CLUSTER_SWITCH
+from .model import parse_node
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -27,8 +31,46 @@ _CLIENT_CHECK_INTERVAL = timedelta(seconds=5)
 # Keep preferring the supported core client for one minute before treating a
 # runtime outage as permanent enough to require the compatibility WebSocket.
 _UNAVAILABLE_CHECKS_BEFORE_FALLBACK = 12
-_SWITCH_CLUSTER_ID = 0x003B
-_SWITCH_CURRENT_POSITION_ATTRIBUTE_ID = 0
+
+PositionKey = tuple[int, str]
+
+
+class _EventFilter:
+    """Stand-in for one member of the client's ``EventType`` enum.
+
+    ``subscribe_events`` reads only ``event_filter.value`` to build its
+    subscription key. That holds for matter-python-client 1.3.0 (Home Assistant
+    2026.8), 1.4.0 (2026.10), 1.5.5 (2026.11) and 1.6.1 (2026.12). Using the
+    value directly keeps this module free of an import from a package that core
+    Matter, not this integration, installs.
+    """
+
+    __slots__ = ("value",)
+
+    def __init__(self, value: str) -> None:
+        self.value = value
+
+
+_ATTRIBUTE_UPDATED = _EventFilter("attribute_updated")
+# The node and server events this source consumes, each subscribed on its own.
+# A subscription without an event filter would also receive every
+# attribute_updated of every Matter device; CurrentPosition comes through the
+# filtered subscriptions of _sync_position_subscriptions instead.
+_NODE_AND_SERVER_EVENTS = tuple(
+    _EventFilter(value)
+    for value in (
+        "node_added",
+        "node_updated",
+        "node_removed",
+        "node_event",
+        "server_shutdown",
+    )
+)
+
+
+def _position_path(endpoint_id: int) -> str:
+    """The client's attribute path of one endpoint's Switch.CurrentPosition."""
+    return f"{endpoint_id}/{CLUSTER_SWITCH}/{ATTR_SWITCH_CURRENT_POSITION}"
 
 
 class CoreMatterUnavailable(RuntimeError):
@@ -66,18 +108,15 @@ class CoreMatterEventSource:
         self._on_event = on_event
         self._on_unavailable = on_unavailable
         self._matter_client: Any = None
-        self._unsubscribe: Callable[[], None] | None = None
+        self._event_unsubs: list[Callable[[], None]] = []
         self._monitor_unsubscribe: Callable[[], None] | None = None
         self._connected = False
         self._unavailable_checks = 0
-        self._switch_positions: dict[tuple[int, str], Any] = {}
-        # Where each node keeps its Switch.CurrentPosition values, found once.
-        # The key is the node id; the value is the attribute table the paths
-        # were read from, its length then, and the paths. See
-        # _current_switch_positions for when it is read again.
-        self._position_paths: dict[
-            int, tuple[dict[str, Any], int, tuple[str, ...]]
-        ] = {}
+        # Last forwarded Switch.CurrentPosition per BILRESA node and path.
+        self._switch_positions: dict[PositionKey, Any] = {}
+        # One filtered client subscription per BILRESA switch endpoint. See
+        # _sync_position_subscriptions.
+        self._position_unsubs: dict[PositionKey, Callable[[], None]] = {}
 
     @property
     def server_info(self) -> dict[str, Any] | None:
@@ -110,8 +149,6 @@ class CoreMatterEventSource:
             self._monitor_unsubscribe = None
         self._unsubscribe_safely()
         self._matter_client = None
-        self._switch_positions.clear()
-        self._position_paths.clear()
         self._set_connected(False)
 
     def _get_loaded_client(self) -> Any:
@@ -136,10 +173,15 @@ class CoreMatterEventSource:
     @callback
     def _attach_client(self, matter_client: Any) -> None:
         self._matter_client = matter_client
-        self._unsubscribe = matter_client.subscribe_events(callback=self._handle_event)
+        for event_filter in _NODE_AND_SERVER_EVENTS:
+            self._event_unsubs.append(
+                matter_client.subscribe_events(
+                    callback=self._handle_event, event_filter=event_filter
+                )
+            )
         nodes = [self._node_to_mapping(node) for node in matter_client.get_nodes()]
-        self._position_paths.clear()
-        self._switch_positions = self._current_switch_positions()
+        for node in nodes:
+            self._sync_position_subscriptions(node)
         self._set_connected(True)
         self._unavailable_checks = 0
         self._on_event("__nodes__", nodes)
@@ -179,106 +221,83 @@ class CoreMatterEventSource:
     def _handle_event(self, event_type: Any, data: Any) -> None:
         event_name = getattr(event_type, "value", event_type)
         if event_name in ("node_added", "node_updated"):
-            self._on_event("node_added", self._node_to_mapping(data))
+            node = self._node_to_mapping(data)
+            self._sync_position_subscriptions(node)
+            self._on_event("node_added", node)
         elif event_name == "node_removed":
+            node_id = data if isinstance(data, int) else (data or {}).get("node_id")
+            if isinstance(node_id, int):
+                self._drop_position_subscriptions(node_id)
             self._on_event("node_removed", data)
         elif event_name == "node_event":
             self._on_event("node_event", _as_mapping(data))
-        elif event_name == "attribute_updated":
-            # The Python client's catch-all callback intentionally supplies
-            # only the new value. Its node cache is updated before callbacks,
-            # so compare the cached Switch.CurrentPosition paths and restore
-            # the full wire tuple expected by the local listener interface.
-            self._forward_switch_position_updates()
         elif event_name == "server_shutdown":
             self._set_connected(False)
 
-    @staticmethod
-    def _is_switch_position_path(path: Any) -> bool:
-        """Whether an attribute path is endpoint/0x3B/0, Switch.CurrentPosition."""
-        if not isinstance(path, str):
-            return False
-        parts = path.split("/")
-        if len(parts) != 3:
-            return False
-        try:
-            _endpoint, cluster, attribute = (int(part) for part in parts)
-        except ValueError:
-            return False
-        return (
-            cluster == _SWITCH_CLUSTER_ID
-            and attribute == _SWITCH_CURRENT_POSITION_ATTRIBUTE_ID
-        )
-
-    @staticmethod
-    def _node_fields(node: Any) -> tuple[int, dict[str, Any]] | None:
-        """A node's id and its live attribute table, without copying either.
-
-        The table is read as it is: converting a node to a mapping copies every
-        attribute recursively, and a house with many Matter devices has tens of
-        thousands of them.
-        """
-        node_data = getattr(node, "node_data", node)
-        if isinstance(node_data, dict):
-            node_id = node_data.get("node_id")
-            attributes = node_data.get("attributes")
-        else:
-            node_id = getattr(node_data, "node_id", None)
-            attributes = getattr(node_data, "attributes", None)
-        if not isinstance(node_id, int) or not isinstance(attributes, dict):
-            return None
-        return node_id, attributes
-
     @callback
-    def _current_switch_positions(self) -> dict[tuple[int, str], Any]:
-        """Read every node's Switch.CurrentPosition values from the live cache.
+    def _sync_position_subscriptions(self, node: dict[str, Any]) -> None:
+        """Subscribe to Switch.CurrentPosition of one node's BILRESA endpoints.
 
-        An attribute update names only its new value, not the node or the path
-        it belongs to, so every node's positions have to be read after each one.
-        What must not be repeated is finding them: walking every attribute of
-        every node took a minute or two of the Home Assistant event loop on an
-        install with 63 nodes. The paths are found once per attribute table and
-        read again only when the table is another object or has another size,
-        which is when a node was interviewed again or gained an attribute.
+        The client calls an attribute_updated callback with only the new value,
+        naming neither the node nor the path. A subscription filtered to one
+        node and one path does not need to: the client calls it only for that
+        pair, so the callback is bound to both when it is registered. No
+        subscription of this source receives attribute updates of any other
+        Matter device.
+
+        Covers every BILRESA variant `parse_node` recognizes, the scroll wheel
+        and the dual button alike. A node that is not, or no longer, a BILRESA
+        keeps no subscription.
         """
-        positions: dict[tuple[int, str], Any] = {}
-        seen: set[int] = set()
-        for node in self._matter_client.get_nodes():
-            fields = self._node_fields(node)
-            if fields is None:
-                continue
-            node_id, attributes = fields
-            seen.add(node_id)
-            cached = self._position_paths.get(node_id)
-            if (
-                cached is None
-                or cached[0] is not attributes
-                or cached[1] != len(attributes)
-            ):
-                paths = tuple(
-                    path for path in attributes if self._is_switch_position_path(path)
-                )
-                cached = (attributes, len(attributes), paths)
-                self._position_paths[node_id] = cached
-            for path in cached[2]:
-                if path in attributes:
-                    positions[(node_id, path)] = attributes[path]
-        for node_id in self._position_paths.keys() - seen:
-            del self._position_paths[node_id]
-        return positions
-
-    @callback
-    def _forward_switch_position_updates(self) -> None:
-        """Forward changed CurrentPosition values with node and path context."""
-        if self._matter_client is None:
+        node_id = node.get("node_id")
+        if not isinstance(node_id, int) or self._matter_client is None:
             return
-        current = self._current_switch_positions()
-        for key, value in current.items():
-            if self._switch_positions.get(key) == value:
-                continue
-            node_id, path = key
-            self._on_event("attribute_updated", [node_id, path, value])
-        self._switch_positions = current
+        wheel = parse_node(node)
+        wanted = (
+            {_position_path(endpoint_id) for endpoint_id in wheel.endpoints}
+            if wheel is not None
+            else set()
+        )
+        current = {path for owner, path in self._position_unsubs if owner == node_id}
+        for path in current - wanted:
+            self._drop_position_subscription((node_id, path))
+        attributes = node.get("attributes")
+        if not isinstance(attributes, dict):
+            attributes = {}
+        for path in wanted - current:
+            key = (node_id, path)
+            # The value at discovery is the baseline, not an update: only a
+            # later change is forwarded, as before.
+            self._switch_positions[key] = attributes.get(path)
+            self._position_unsubs[key] = self._matter_client.subscribe_events(
+                callback=partial(self._handle_switch_position, node_id, path),
+                event_filter=_ATTRIBUTE_UPDATED,
+                node_filter=node_id,
+                attr_path_filter=path,
+            )
+
+    @callback
+    def _handle_switch_position(
+        self, node_id: int, path: str, _event_type: Any, value: Any
+    ) -> None:
+        """Forward one changed CurrentPosition with its node and path context."""
+        key = (node_id, path)
+        if self._switch_positions.get(key) == value:
+            return
+        self._switch_positions[key] = value
+        self._on_event("attribute_updated", [node_id, path, value])
+
+    @callback
+    def _drop_position_subscriptions(self, node_id: int) -> None:
+        for key in [key for key in self._position_unsubs if key[0] == node_id]:
+            self._drop_position_subscription(key)
+
+    @callback
+    def _drop_position_subscription(self, key: PositionKey) -> None:
+        unsubscribe = self._position_unsubs.pop(key, None)
+        self._switch_positions.pop(key, None)
+        if unsubscribe is not None:
+            unsubscribe()
 
     @staticmethod
     def _node_to_mapping(node: Any) -> dict[str, Any]:
@@ -287,9 +306,11 @@ class CoreMatterEventSource:
 
     @callback
     def _unsubscribe_safely(self) -> None:
-        if self._unsubscribe is not None:
-            self._unsubscribe()
-            self._unsubscribe = None
+        for key in list(self._position_unsubs):
+            self._drop_position_subscription(key)
+        for unsubscribe in self._event_unsubs:
+            unsubscribe()
+        self._event_unsubs.clear()
 
     @callback
     def _set_connected(self, connected: bool) -> None:
