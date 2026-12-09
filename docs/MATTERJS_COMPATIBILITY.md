@@ -133,6 +133,16 @@ still open for these versions.
   invalid switch position); node data gains `endpoint_parents`, which the parser
   ignores. The Switch cluster events are unchanged in the changelogs, but no
   runtime capture from 1.4.0 or 1.5.5 exists yet.
+- Through the core client, `Switch.CurrentPosition` is received through
+  `subscribe_events(callback, event_filter, node_filter, attr_path_filter)`, with
+  one subscription per BILRESA node and switch endpoint (path
+  `<endpoint>/59/0`). The callback is called only with `(event, new_value)`, so
+  node and path are bound to it when it is registered. matter-python-client
+  1.3.0 (Home Assistant 2026.8), 1.4.0 (2026.10) and 1.5.5 (2026.11) have the
+  same signature and the same exact-match key lookup. The client reads only
+  `event_filter.value`. The catch-all subscription still receives every
+  `attribute_updated` and ignores it. Checked against the wheel sources of
+  1.3.0, 1.4.0 and 1.5.5 on 2026-12-09, not on a real instance.
 - The tests run against 2026.11 need Home Assistant's own test package
   (`pytest-homeassistant`); the community package stopped at 2026.10.4. The tests
   import the helpers through `tests/ha_common.py` and `tests/ha_typing.py`.

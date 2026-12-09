@@ -1,5 +1,72 @@
 # Project status and agent handoff
 
+## Filtered CurrentPosition subscriptions on the core Matter client (2026-12-09)
+
+Status: **on branch `fix/filtered-switch-position-subscriptions`, not
+committed, not merged, not released.** Follow-up to issue #21 from an
+efficiency review. The issue #21 fix cached the position paths but still
+walked every Matter node on every attribute update of any device.
+
+What changed:
+
+- `matter_core.py` `CoreMatterEventSource` no longer reads
+  `attribute_updated` from the catch-all subscription. For each BILRESA node
+  that `parse_node` recognizes (scroll wheel and dual button), it registers one
+  `subscribe_events` subscription per switch endpoint, with
+  `event_filter=attribute_updated`, `node_filter=<node>` and
+  `attr_path_filter="<endpoint>/59/0"`. The callback is a `functools.partial`
+  bound to the node and path, because the client passes only
+  `(event, new_value)`. Subscriptions follow `__nodes__`, `node_added`,
+  `node_updated`, `node_removed`, a reattach and `stop()`. The value at
+  discovery is the baseline, and only a changed value is forwarded, as before.
+  The old path cache (`_position_paths`, `_current_switch_positions`,
+  `_node_fields`, `_is_switch_position_path`) is removed.
+- The event filter is a local stand-in object with `.value =
+  "attribute_updated"`. The client reads only `.value`, and this avoids
+  importing `matter_server` (installed by core Matter, not by this integration).
+- Evidence for the API: the wheel sources of matter-python-client 1.3.0
+  (HA 2026.8.0), 1.4.0 (HA 2026.10.4) and 1.5.5 (HA 2026.11.0) have the same
+  `subscribe_events(callback, event_filter, node_filter, attr_path_filter)`
+  signature and the same exact-match key lookup. HA core's own
+  `matter/entity.py` subscribes the same way. Recorded in
+  `docs/MATTERJS_COMPATIBILITY.md`.
+- `tests/test_matter_core.py`: the fake client now reproduces the client's
+  keyed subscription lookup. New tests: only BILRESA position paths are
+  subscribed, the dual button too, updates of other devices produce no events
+  and no table walks, a repeated value is not forwarded, node updates add and
+  drop endpoints, a wheel added at runtime is subscribed, a removed node
+  leaves nothing behind, a reattach moves the subscriptions. 7 of them fail on
+  the previous `matter_core.py` (checked with `git stash`).
+  `tests/test_coordinator.py` uses the fake's `signal()` instead of the removed
+  `callback` attribute.
+- `CHANGELOG.md` `[Unreleased]` / Fixed.
+
+Behavior note: with the core client, switch positions of non-BILRESA devices
+no longer reach the coordinator, so its diagnostics counter
+`unknown_attribute_node` no longer counts them. The dedicated WebSocket
+fallback is unchanged and still receives every attribute update.
+
+Validation, run locally on Linux with Python 3.14.10 and Home Assistant
+2026.10.4 (`requirements-test.txt`, in an ignored `.venv`):
+
+- `python -m pytest -q -p no:cacheprovider --cov=custom_components/ikea_bilresa`: 547 passed; `matter_core.py` 90% coverage.
+- `ruff format --check custom_components tests`, `ruff check custom_components tests`: clean.
+- `mypy custom_components/ikea_bilresa` (full environment): the known 39 errors in 4 files, the same count as on `main`, none in `matter_core.py`.
+- `python -m compileall -q custom_components tests`, `python -m json.tool` on `strings.json` and both translations, `git diff --check`: clean.
+- `node --check` on the panel and `node --test tests/panel_frontend.test.mjs tests/iconset_frontend.test.mjs`: 47 passed, on Node 18 (CI uses 22; no frontend file changed).
+
+Not run: CI; the HA 2026.11 pre-release test job; a real Home Assistant with
+the core Matter client; hardware.
+
+Hardware validation: **not performed.** Needs a check that a BILRESA button
+hold still reports `observed_duration_ms` and that `CurrentPosition` still
+reaches the coordinator (diagnostics `event_counts.attribute_updated`) with
+the core client as the event source, on both device variants.
+
+Single best next action: the owner reviews the diff and decides whether to
+commit and open a pull request to `main`. Then install a test candidate on a
+Home Assistant with several Matter devices and run the check above.
+
 ## False Matter Server repair after reload (2026-11-18)
 
 Issue [#84](https://github.com/Vituhlos/ha-ikea-bilresa/issues/84). The

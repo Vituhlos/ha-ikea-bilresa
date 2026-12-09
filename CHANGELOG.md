@@ -32,6 +32,14 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
   changes size; an update reads the few position values it needs. The same
   events are forwarded as before. The dedicated WebSocket source was not
   affected.
+- **Attribute updates from other Matter devices no longer reach the
+  integration at all.** It used to receive every attribute update from Home
+  Assistant's core Matter client and then go through every Matter node to find
+  the one that had changed. Now it subscribes to `Switch.CurrentPosition` only,
+  filtered by node and endpoint, for each discovered BILRESA, both the scroll
+  wheel and the dual button. The work per update no longer grows with the
+  number of Matter devices in the house. The forwarded events are the same as
+  before.
 
 ## [0.6.2-rc.2] - 2026-10-25
 
