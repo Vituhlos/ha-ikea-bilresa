@@ -999,3 +999,75 @@ async def test_native_volume_form_preserves_ceiling(operation, maximum) -> None:
 
     assert result["type"] == ("abort" if operation == "reconfigure" else "create_entry")
     assert result["data"][CONF_MAX_VOLUME] == (100 if maximum is None else maximum)
+
+
+def _serialized(schema) -> dict[str, dict]:
+    """The form as the frontend receives it (HA's own schema serializer)."""
+    from homeassistant.helpers import config_validation as cv
+    from probatio import to_field_list
+
+    fields = to_field_list(schema, custom_serializer=cv.custom_serializer)
+    return {field["name"]: field for field in fields}
+
+
+@pytest.mark.parametrize(
+    "mode", [MODE_BRIGHTNESS, MODE_COLOR_TEMP, MODE_COLOR, MODE_VOLUME, MODE_COVER]
+)
+def test_a_new_binding_sends_no_target_default(mode: str) -> None:
+    """#94: `default: null` on the picker hid it and failed with "should be a list"."""
+    schema = _device_flow()._schema({CONF_NODE_ID: "303", CONF_MODE: mode})
+
+    target = _serialized(schema)[CONF_TARGET]
+
+    assert target["required"] is True
+    assert "default" not in target
+
+
+def test_no_serialized_field_of_the_native_form_defaults_to_null() -> None:
+    flow = _device_flow()
+    for node_id in ("101", "303"):
+        for mode in (MODE_BRIGHTNESS, MODE_VOLUME, MODE_COVER):
+            schema = flow._schema({CONF_NODE_ID: node_id, CONF_MODE: mode})
+            nulls = [
+                name
+                for name, field in _serialized(schema).items()
+                if "default" in field and field["default"] is None
+            ]
+            assert nulls == [], (node_id, mode, nulls)
+
+
+def test_the_unfilled_new_form_asks_for_a_target_instead_of_a_bad_list() -> None:
+    import voluptuous as vol
+
+    schema = _device_flow()._schema({CONF_NODE_ID: "303", CONF_MODE: MODE_BRIGHTNESS})
+    base = {CONF_CHANNEL: "1", CONF_MODE: MODE_BRIGHTNESS}
+
+    with pytest.raises(vol.Invalid) as missing:
+        schema(base)
+    assert CONF_TARGET in str(missing.value)
+    assert "Value should be a list" not in str(missing.value)
+    assert schema({**base, CONF_TARGET: ["light.a"]})[CONF_TARGET] == ["light.a"]
+    assert schema({**base, CONF_TARGET: ["light.a", "light.b"]})[CONF_TARGET] == [
+        "light.a",
+        "light.b",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("stored", "expected"),
+    [("light.a", ["light.a"]), (["light.a", "light.b"], ["light.a", "light.b"])],
+)
+def test_the_form_keeps_the_stored_targets_of_a_light_binding(stored, expected) -> None:
+    schema = _device_flow()._schema(
+        {CONF_NODE_ID: "303", CONF_MODE: MODE_BRIGHTNESS, CONF_TARGET: stored}
+    )
+
+    assert _serialized(schema)[CONF_TARGET]["default"] == expected
+
+
+def test_the_form_keeps_the_stored_target_of_a_single_target_binding() -> None:
+    schema = _device_flow()._schema(
+        {CONF_NODE_ID: "303", CONF_MODE: MODE_COVER, CONF_TARGET: "cover.blind"}
+    )
+
+    assert _serialized(schema)[CONF_TARGET]["default"] == "cover.blind"

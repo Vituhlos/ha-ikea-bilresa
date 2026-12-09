@@ -554,10 +554,13 @@ class BindingSubentryFlowHandler(ConfigSubentryFlow):
 
     @staticmethod
     def _target_default(defaults: dict[str, Any], multiple: bool) -> Any:
+        # No target yet: leave the default out. A `None` default is serialized
+        # as `default: null`, which the frontend feeds to a multi-entity picker
+        # (the backend then rejects it with "Value should be a list", #94).
         targets = binding_targets(defaults.get(CONF_TARGET))
         if multiple:
-            return targets or None
-        return targets[0] if targets else None
+            return targets or vol.UNDEFINED
+        return targets[0] if targets else vol.UNDEFINED
 
     @callback
     def _wheel_schema(
