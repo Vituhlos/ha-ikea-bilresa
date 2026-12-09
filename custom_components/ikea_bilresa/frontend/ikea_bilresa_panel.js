@@ -990,6 +990,12 @@ const STYLES = `
     font-size: var(--ha-font-size-l, 16px);
     font-weight: var(--ha-font-weight-medium, 500);
   }
+  /* A running trace must not look like a stopped one. */
+  .facts dd[data-state="recording"] {
+    color: var(--error-color, #db4437);
+    font-weight: 600;
+  }
+  .facts dd[data-state="recording"]::before { content: "\\25CF\\00a0"; }
   .facts {
     margin: 0;
     padding: 0;
@@ -5601,7 +5607,7 @@ class IkeaBilresaPanel extends HTMLElement {
     const facts = el("dl", "facts");
     facts.appendChild(this._fact(this._t("trace_status"), this._t(
       !ready ? "trace_unknown" : status.enabled ? "trace_recording" : "trace_idle",
-    )));
+    ), ready && status.enabled ? "recording" : undefined));
     facts.appendChild(this._fact(this._t("trace_rows"), ready ? String(status.row_count) : "—"));
     section.appendChild(facts);
     if (ready && status.truncated) {

@@ -3167,6 +3167,19 @@ test("rotation trace buttons reflect unknown, recording and stopped states", () 
   });
 });
 
+test("a running trace is marked as recording and a stopped one is not", () => {
+  const panel = newPanel();
+  panel._panel = { config: { labels: {} } };
+  const states = () => withFakeDom(() => walk(panel._rotationTraceSection())
+    .filter((node) => node.tag === "dd").map((node) => node.dataset?.state));
+  panel._traceStatus = { enabled: true, row_count: 1, truncated: false };
+  assert.ok(states().includes("recording"));
+  panel._traceStatus = { enabled: false, row_count: 1, truncated: false };
+  assert.ok(!states().includes("recording"));
+  panel._traceStatus = null;
+  assert.ok(!states().includes("recording"));
+});
+
 test("leaving rotation diagnostics clears the polling timer but never stops recording", async () => {
   const panel = newPanel();
   panel.isConnected = true;

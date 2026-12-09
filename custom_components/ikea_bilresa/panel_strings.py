@@ -601,9 +601,9 @@ STRINGS: dict[str, dict[str, str]] = {
             "The trace request failed. Refresh the status before trying again."
         ),
         "trace_privacy": (
-            "Recording stays local. The JSON replaces node and entity identifiers "
-            "with aliases; review it before sharing. Nothing is uploaded "
-            "automatically."
+            "The recording stays in your Home Assistant until you download it. The "
+            "downloaded JSON file replaces node and entity identifiers with "
+            "aliases; review it before sharing. Nothing is uploaded automatically."
         ),
         "diagnostic_contract": "Panel contract",
         "source_core": "Home Assistant Matter client",
@@ -1170,7 +1170,7 @@ STRINGS: dict[str, dict[str, str]] = {
         "diagnostic_technical_details": "Technické podrobnosti",
         "trace_heading": "Záznam otáčení",
         "trace_intro": (
-            "Zaznamenejte otáčení libovolného nastaveného kolečka, nejvýše pět "
+            "Zaznamenejte otáčení kteréhokoli nastaveného kolečka, nejdéle na pět "
             "minut. Nový záznam nahradí předchozí. Před změnou nastavení propojení "
             "záznam zastavte."
         ),
@@ -1180,8 +1180,8 @@ STRINGS: dict[str, dict[str, str]] = {
         "trace_idle": "Zastaveno",
         "trace_rows": "Zaznamenané řádky",
         "trace_truncated": (
-            "Paměť je plná. Starší řádky byly zahozeny; pokud možno pořiďte kratší "
-            "záznam."
+            "Paměť záznamu je plná. Nejstarší řádky byly vyřazeny; pokud to jde, "
+            "pořiďte kratší záznam."
         ),
         "trace_start": "Spustit záznam",
         "trace_stop": "Zastavit záznam",
@@ -1189,9 +1189,10 @@ STRINGS: dict[str, dict[str, str]] = {
         "trace_refresh": "Obnovit stav",
         "trace_error": "Požadavek na záznam selhal. Před dalším pokusem obnovte stav.",
         "trace_privacy": (
-            "Záznam zůstává místní. JSON nahrazuje identifikátory uzlů a entit "
-            "zástupnými hodnotami; před sdílením jej zkontrolujte. Nic se "
-            "automaticky neodesílá."
+            "Záznam zůstává ve vašem Home Assistantu, dokud jej nestáhnete. "
+            "Stažený soubor JSON nahrazuje identifikátory uzlů a entit zástupnými "
+            "hodnotami; před sdílením jej zkontrolujte. Nic se neodesílá "
+            "automaticky."
         ),
         "diagnostic_contract": "Kontrakt panelu",
         "source_core": "Matter klient Home Assistantu",
@@ -1795,21 +1796,21 @@ STRINGS: dict[str, dict[str, str]] = {
         "diagnostic_technical_details": "Technische Details",
         "trace_heading": "Drehaufzeichnung",
         "trace_intro": (
-            "Zeichne die Drehbewegungen eines beliebigen konfigurierten Drehrads "
+            "Zeichne die Drehbewegungen eines beliebigen eingerichteten Drehrads "
             "bis zu fünf Minuten auf. Eine neue Aufzeichnung ersetzt die vorherige. "
             "Beende sie vor Änderungen der Zuordnung."
         ),
-        "trace_status": "Aufnahmestatus",
+        "trace_status": "Aufzeichnungsstatus",
         "trace_unknown": "Unbekannt — Status aktualisieren",
-        "trace_recording": "Aufnahme läuft",
+        "trace_recording": "Aufzeichnung läuft",
         "trace_idle": "Beendet",
         "trace_rows": "Aufgezeichnete Zeilen",
         "trace_truncated": (
             "Der Puffer ist voll. Ältere Zeilen wurden verworfen; erstelle "
-            "möglichst eine kürzere Aufnahme."
+            "möglichst eine kürzere Aufzeichnung."
         ),
-        "trace_start": "Aufnahme starten",
-        "trace_stop": "Aufnahme beenden",
+        "trace_start": "Aufzeichnung starten",
+        "trace_stop": "Aufzeichnung beenden",
         "trace_download": "Aufzeichnung herunterladen",
         "trace_refresh": "Status aktualisieren",
         "trace_error": (
@@ -1817,9 +1818,10 @@ STRINGS: dict[str, dict[str, str]] = {
             "erneuten Versuch."
         ),
         "trace_privacy": (
-            "Die Aufzeichnung bleibt lokal. Die JSON-Datei ersetzt Knoten- und "
-            "Entitätskennungen durch Platzhalter; prüfe sie vor dem Teilen. Es wird "
-            "nichts automatisch hochgeladen."
+            "Die Aufzeichnung bleibt in deinem Home Assistant, bis du sie "
+            "herunterlädst. Die heruntergeladene JSON-Datei ersetzt Knoten- und "
+            "Entitätskennungen durch Platzhalter; prüfe sie vor dem Teilen. Es "
+            "wird nichts automatisch hochgeladen."
         ),
         "diagnostic_contract": "Panel-Vertrag",
         "source_core": "Home Assistant Matter-Client",

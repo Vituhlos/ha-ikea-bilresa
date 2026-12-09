@@ -21,18 +21,18 @@ everything without YAML.
   it is recognised and the action it sent to its target, but only while the tab
   is open. *Diagnostics* is a read-only view of availability, the Matter
   connection, the event source in use and the device link; private Matter
-  identifiers are not shown. In the next development version, wheel diagnostics
-  also offer **Rotation trace**. Start recording, reproduce the problem, stop
-  and download the JSON. The shared recorder stops accepting rows after five
-  minutes, even if you leave the panel; a new recording replaces the old one.
-  It records activity across configured bindings, not only the selected wheel. Stop before
-  changing settings; use separate files for different settings. The download
-  replaces entity and node identifiers with aliases, but review it before
-  sharing. No data are uploaded automatically. A restart or reload of the
-  integration discards the in-memory recording. Each `command` row gives the
-  requested target and transition. `service_dispatch` and `service_accepted`
-  use `command_seq` to identify the original request. A `state` row records
-  what Home Assistant received from the entity.
+  identifiers are not shown. Wheel diagnostics also offer **Rotation trace**.
+  Start recording, reproduce the problem, stop and download the JSON. The
+  shared recorder stops accepting rows after five minutes, even if you leave
+  the panel; a new recording replaces the old one. It records activity across
+  configured bindings, not only the selected wheel. Stop before changing
+  settings; use separate files for different settings. The download replaces
+  entity and node identifiers with aliases, but review it before sharing. No
+  data are uploaded automatically. A restart or reload of the integration
+  discards the in-memory recording. Each `command` row gives the requested
+  target and transition. `service_dispatch` and `service_accepted` use
+  `command_seq` to identify the original request. A `state` row records what
+  Home Assistant received from the entity.
 - **The editor** has one section for each gesture: rotation (a wheel only),
   short press, double press, triple press (a wheel only) and hold. Each shows its
   action and its target. The short press also holds the **response**: wait for
