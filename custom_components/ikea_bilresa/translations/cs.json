@@ -34,7 +34,7 @@
       "step": {
         "user": {
           "title": "Nastavit ovládání BILRESA",
-          "description": "Vyberte zařízení BILRESA nebo zkopírujte existující propojení. U kanálu kolečka se zobrazí otáčení i akce tlačítka; u tlačítka dvoutlačítka jen akce, které jeho hardware podporuje.",
+          "description": "Vyberte zařízení BILRESA nebo zkopírujte existující propojení. U kanálu kolečka se zobrazí otáčení i akce tlačítka; u dvoutlačítka jen akce, které jeho hardware podporuje.",
           "data": {
             "binding_profile": "Výchozí profil",
             "copy_from": "Kopírovat nastavení z existujícího propojení (volitelné)",
@@ -83,7 +83,7 @@
         },
         "reconfigure": {
           "title": "Upravit ovládací propojení",
-          "description": "Upravte tento kanál kolečka nebo tlačítko dvoutlačítka. Zobrazují se jen volby podporované vybraným hardwarem.",
+          "description": "Upravte tento kanál kolečka nebo jedno z tlačítek dvoutlačítka. Zobrazují se jen volby podporované vybraným hardwarem.",
           "data": {
             "node_id": "Zařízení BILRESA",
             "channel": "Kanál",
