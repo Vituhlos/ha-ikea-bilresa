@@ -79,6 +79,9 @@ class FakeMatterClient:
             SimpleNamespace(node_data=FakeNodeData(node_id, wheel_attributes()))
         ]
         self._subscribers: dict[str, list[Any]] = {}
+        # Callbacks invoked by `signal`, so a test can show that an event
+        # reached no subscriber of the integration at all.
+        self.deliveries = 0
 
     def subscribe_events(
         self,
@@ -127,6 +130,7 @@ class FakeMatterClient:
                         continue
                     key = f"{event_key}/{node_key}/{path_key}"
                     for callback in list(self._subscribers.get(key, ())):
+                        self.deliveries += 1
                         callback(event_type, data)
 
     def node(self, node_id: int) -> FakeNodeData:
@@ -436,26 +440,46 @@ async def test_dual_button_positions_are_subscribed(monkeypatch) -> None:
 
 
 @pytest.mark.asyncio
-async def test_updates_from_other_devices_do_no_work(monkeypatch) -> None:
+async def test_no_subscription_receives_every_event(monkeypatch) -> None:
+    """Each node and server event is subscribed on its own, never as `*`."""
+    client = BusyMatterClient()
+    await _started(monkeypatch, client)
+
+    assert not any(key.startswith("*/") for key in client.subscription_keys())
+    assert {key for key in client.subscription_keys() if key.endswith("/*/*")} == {
+        "node_added/*/*",
+        "node_updated/*/*",
+        "node_removed/*/*",
+        "node_event/*/*",
+        "server_shutdown/*/*",
+    }
+
+
+@pytest.mark.asyncio
+async def test_updates_from_other_devices_reach_no_callback(monkeypatch) -> None:
     """Issue #21: every attribute update used to look at every Matter node."""
     client = BusyMatterClient()
     _source, events = await _started(monkeypatch, client)
     events.clear()
     walks_after_start = client.walks()
+    deliveries_after_start = client.deliveries
 
     for node_id in (1, 2, 40):
         for _ in range(20):
             client.update_attribute(node_id, "1/59/0", 1)
             client.update_attribute(node_id, "1/60/0", 7)
+    # Other attributes of the BILRESA itself are not subscribed either.
+    client.update_attribute(12, "0/40/3", "BILRESA scroll wheel")
 
     assert events == []
+    assert client.deliveries == deliveries_after_start
     assert client.walks() == walks_after_start
 
 
 @pytest.mark.asyncio
 async def test_updates_convert_no_node_to_a_mapping(monkeypatch) -> None:
     client = BusyMatterClient()
-    source, _events = await _started(monkeypatch, client)
+    source, events = await _started(monkeypatch, client)
     converted = []
     real = source._node_to_mapping
     monkeypatch.setattr(
@@ -464,11 +488,15 @@ async def test_updates_convert_no_node_to_a_mapping(monkeypatch) -> None:
         staticmethod(lambda node: converted.append(node) or real(node)),
     )
 
-    for _ in range(20):
-        client.update_attribute(12, "1/59/0", 1)
-        client.update_attribute(3, "1/60/0", 1)
+    events.clear()
+    for value in (1, 0) * 10:
+        client.update_attribute(12, "1/59/0", value)
+        client.update_attribute(3, "1/60/0", value)
 
     assert converted == []
+    assert events == [
+        ("attribute_updated", [12, "1/59/0", value]) for value in (1, 0) * 10
+    ]
 
 
 @pytest.mark.asyncio

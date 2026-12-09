@@ -140,8 +140,10 @@ still open for these versions.
   node and path are bound to it when it is registered. matter-python-client
   1.3.0 (Home Assistant 2026.8), 1.4.0 (2026.10) and 1.5.5 (2026.11) have the
   same signature and the same exact-match key lookup. The client reads only
-  `event_filter.value`. The catch-all subscription still receives every
-  `attribute_updated` and ignores it. Checked against the wheel sources of
+  `event_filter.value`. Node and server events (`node_added`, `node_updated`,
+  `node_removed`, `node_event`, `server_shutdown`) are subscribed one by one
+  with an event filter each, so no subscription receives the
+  `attribute_updated` events of other devices. Checked against the wheel sources of
   1.3.0, 1.4.0, 1.5.5 and 1.6.1 (Home Assistant 2026.12.1) on 2026-12-09, and
   on a real Home Assistant 2026.12.1 with a scroll wheel and a dual button.
 - The tests run against 2026.11 need Home Assistant's own test package
