@@ -634,3 +634,14 @@ def test_issue70_rc8_capture_replays_large_batch_and_turn_on(monkeypatch) -> Non
     assert [
         rows[seq]["value"] for seq in range(154, 165) if rows[seq]["kind"] == "state"
     ] == [13, 0, 3, 13]
+
+
+def test_tracing_does_not_change_the_replayed_service_calls(monkeypatch) -> None:
+    capture = _capture("issue70-rc8-smoothing.json")
+    kwargs = {"binding_key": "1:channel:1", "initial_value": 76}
+    traced = replay(capture, monkeypatch, **kwargs)
+    untraced = replay(capture, monkeypatch, trace_enabled=False, **kwargs)
+
+    assert traced.rows and not untraced.rows
+    assert untraced.calls == traced.calls
+    assert untraced.final_value == traced.final_value

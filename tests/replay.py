@@ -87,6 +87,8 @@ class ReplayResult:
     """What a replayed capture produced, ready to assert on or to score."""
 
     sent: list[float] = field(default_factory=list)
+    # Every service call as (domain, service, payload), for exact comparison.
+    calls: list[tuple[str, str, dict[str, Any]]] = field(default_factory=list)
     rows: list[dict[str, Any]] = field(default_factory=list)
     final_value: float | None = None
     initial_value: float = 255
@@ -307,6 +309,7 @@ def replay(
     *,
     binding_key: str | None = None,
     initial_value: float | None = None,
+    trace_enabled: bool = True,
 ) -> ReplayResult:
     """Replay one binding's rows from a capture and report what it sent.
 
@@ -314,6 +317,10 @@ def replay(
     brightness replay starts at 255 and a volume replay at the first volume the
     capture reported before its first action; a volume capture without one needs
     an explicit 0..1 level (255 is a brightness, never a volume).
+
+    ``trace_enabled=False`` runs the same input with the trace switched off, so
+    a test can show that recording changes nothing the binding sends. The
+    result then carries no rows.
     """
     rows = capture["rows"]
     key = binding_key or next(
@@ -377,6 +384,7 @@ def replay(
                     target.state = "on"
                     break
         result.sent.append(target.applied)
+        result.calls.append((domain, service, dict(payload)))
         return object()
 
     def _close(coro):
@@ -392,7 +400,7 @@ def replay(
     from custom_components.ikea_bilresa.trace import RotationTrace
 
     trace = RotationTrace(clock=clock)
-    trace.set_enabled(True)
+    trace.set_enabled(trace_enabled)
     binding = LightBinding(
         hass, _binding_data(config, int(node_id), int(address), rows), trace=trace
     )

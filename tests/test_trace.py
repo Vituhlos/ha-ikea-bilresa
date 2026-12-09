@@ -382,3 +382,18 @@ async def test_service_acceptance_precedes_device_report_in_isolated_ha(hass) ->
         < kinds.index("service_accepted")
         < kinds.index("state")
     )
+
+
+def test_repeated_start_and_stop_never_leaks_rows_between_recordings() -> None:
+    now = [0.0]
+    trace = RotationTrace(clock=lambda: now[0])
+    for cycle in range(5):
+        trace.set_enabled(True, duration=300)
+        trace.record("rotate", binding="1:channel:1", notches=cycle)
+        trace.record("rotate", binding="1:channel:1", notches=cycle)
+        assert [row["notches"] for row in trace.dump()] == [cycle, cycle]
+        assert trace.dump()[0]["seq"] == 1 and trace.dump()[0]["t"] == 0
+        trace.set_enabled(False)
+        assert trace.record("rotate", binding="1:channel:1") is None
+        assert len(trace.dump()) == 2
+        now[0] += 1000
