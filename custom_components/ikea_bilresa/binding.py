@@ -923,13 +923,14 @@ class LightBinding:
             self._rejoining.discard(entity_id)
             if observed is not None:
                 self._last_reported[entity_id] = observed
-            self._trace.record(
-                "member_rejoined",
-                node_id=self._node_id,
-                channel=self._channel,
-                endpoint=self._endpoint_id,
-                reported=observed,
-            )
+            if self._trace.enabled:
+                self._trace.record(
+                    "member_rejoined",
+                    node_id=self._node_id,
+                    channel=self._channel,
+                    endpoint=self._endpoint_id,
+                    reported=observed,
+                )
             return
         if self._multi and new_state.state == "on":
             self._off_intent_until = 0.0
@@ -976,16 +977,17 @@ class LightBinding:
             ):
                 self._forget_target("unrecognized_value_during_scroll", observed)
             else:
-                self._trace.record(
-                    "echo_ignored" if own_echo else "scroll_report_ignored",
-                    node_id=self._node_id,
-                    channel=self._channel,
-                    endpoint=self._endpoint_id,
-                    reported=observed,
-                    tracked=(
-                        None if self._tracked is None else round(self._tracked, 2)
-                    ),
-                )
+                if self._trace.enabled:
+                    self._trace.record(
+                        "echo_ignored" if own_echo else "scroll_report_ignored",
+                        node_id=self._node_id,
+                        channel=self._channel,
+                        endpoint=self._endpoint_id,
+                        reported=observed,
+                        tracked=(
+                            None if self._tracked is None else round(self._tracked, 2)
+                        ),
+                    )
             return
         # Outside a scroll, ignore only state echoes covered by the configured
         # service transition. A later external update invalidates the desired
@@ -998,16 +1000,17 @@ class LightBinding:
                 # way to the value we sent is that bulb catching up, not
                 # somebody changing it. Rebasing onto it is what made a
                 # multi-light binding jump to one lagging bulb's level.
-                self._trace.record(
-                    "echo_ignored",
-                    node_id=self._node_id,
-                    channel=self._channel,
-                    endpoint=self._endpoint_id,
-                    reported=observed,
-                    tracked=(
-                        None if self._tracked is None else round(self._tracked, 2)
-                    ),
-                )
+                if self._trace.enabled:
+                    self._trace.record(
+                        "echo_ignored",
+                        node_id=self._node_id,
+                        channel=self._channel,
+                        endpoint=self._endpoint_id,
+                        reported=observed,
+                        tracked=(
+                            None if self._tracked is None else round(self._tracked, 2)
+                        ),
+                    )
                 return
             self._forget_target("outside_scroll_authority", observed)
 
@@ -1131,7 +1134,7 @@ class LightBinding:
         them here, and the reason plus the value that triggered it is what
         turns "steps went missing" into a specific defect.
         """
-        if self._tracked is not None:
+        if self._tracked is not None and self._trace.enabled:
             self._trace.record(
                 "forget",
                 node_id=self._node_id,
@@ -2908,13 +2911,14 @@ class LightBinding:
                 self._ramp_active and self._active_action is self._ramp_action,
                 self._effective_epoch(),
             )
-            self._trace.record(
-                "coalesced",
-                binding=self.trace_key,
-                domain=domain,
-                service=service,
-                waited=round(self._min_command_interval - elapsed, 3),
-            )
+            if self._trace.enabled:
+                self._trace.record(
+                    "coalesced",
+                    binding=self.trace_key,
+                    domain=domain,
+                    service=service,
+                    waited=round(self._min_command_interval - elapsed, 3),
+                )
             if self._pending_unsub is None:
                 self._pending_unsub = async_call_later(
                     self.hass,
