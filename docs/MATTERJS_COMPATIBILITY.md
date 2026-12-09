@@ -137,15 +137,19 @@ still open for these versions.
   `subscribe_events(callback, event_filter, node_filter, attr_path_filter)`, with
   one subscription per BILRESA node and switch endpoint (path
   `<endpoint>/59/0`). The callback is called only with `(event, new_value)`, so
-  node and path are bound to it when it is registered. matter-python-client
-  1.3.0 (Home Assistant 2026.8), 1.4.0 (2026.10) and 1.5.5 (2026.11) have the
-  same signature and the same exact-match key lookup. The client reads only
-  `event_filter.value`. Node and server events (`node_added`, `node_updated`,
-  `node_removed`, `node_event`, `server_shutdown`) are subscribed one by one
-  with an event filter each, so no subscription receives the
-  `attribute_updated` events of other devices. Checked against the wheel sources of
-  1.3.0, 1.4.0, 1.5.5 and 1.6.1 (Home Assistant 2026.12.1) on 2026-12-09, and
-  on a real Home Assistant 2026.12.1 with a scroll wheel and a dual button.
+  node and path are bound to it when it is registered. Node and server events
+  (`node_added`, `node_updated`, `node_removed`, `node_event`,
+  `server_shutdown`) are subscribed one by one with an event filter each, so no
+  subscription receives the `attribute_updated` events of other devices.
+- matter-python-client 1.3.0 (Home Assistant 2026.8), 1.4.0 (2026.10), 1.5.5
+  (2026.11) and 1.6.1 (2026.12.1) have the same signature and the same
+  exact-match key lookup, and read only `event_filter.value`. Checked against
+  their wheel sources on 2026-12-09.
+- Hardware: only the first version of this change (commit `1f64c1b`, which
+  still kept a catch-all subscription for node and server events) was tested,
+  on Home Assistant 2026.12.1 with a scroll wheel and a dual button. The
+  per-event-type subscriptions are not hardware-tested yet. See
+  `PROJECT_STATUS.md` and `docs/HARDWARE_TEST.md`.
 - The tests run against 2026.11 need Home Assistant's own test package
   (`pytest-homeassistant`); the community package stopped at 2026.10.4. The tests
   import the helpers through `tests/ha_common.py` and `tests/ha_typing.py`.
