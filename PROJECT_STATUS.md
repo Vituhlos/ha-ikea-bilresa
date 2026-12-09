@@ -2,8 +2,11 @@
 
 ## Filtered CurrentPosition subscriptions on the core Matter client (2026-12-09)
 
-Status: **on branch `fix/filtered-switch-position-subscriptions`, not
-committed, not merged, not released.** Follow-up to issue #21 from an
+Status: **committed on branch `fix/filtered-switch-position-subscriptions`
+(code commit `1f64c1b`), pushed to the fork `ThomasRitter75/ha-ikea-bilresa`,
+no pull request yet, not merged, not released.** The contributor's account
+cannot push to `Vituhlos/ha-ikea-bilresa`, so the pull request goes from the
+fork. Follow-up to issue #21 from an
 efficiency review. The issue #21 fix cached the position paths but still
 walked every Matter node on every attribute update of any device.
 
@@ -58,14 +61,24 @@ Validation, run locally on Linux with Python 3.14.10 and Home Assistant
 Not run: CI; the HA 2026.11 pre-release test job; a real Home Assistant with
 the core Matter client; hardware.
 
-Hardware validation: **not performed.** Needs a check that a BILRESA button
-hold still reports `observed_duration_ms` and that `CurrentPosition` still
-reaches the coordinator (diagnostics `event_counts.attribute_updated`) with
-the core client as the event source, on both device variants.
+Hardware validation: **PASS WITH LIMITATIONS** on Home Assistant
+`2026.12.1` (matter-python-client `1.6.1`, also checked from its wheel source)
+with a scroll wheel and a dual button; see the
+[2026-12-09 entry](docs/HARDWARE_TEST.md#2026-12-09--filtered-currentposition-subscriptions).
+`event_source` was `core_matter_client`, `attribute_updated` counts rose, a
+hold reported `observed_duration_ms` = 1217, bindings worked, and updates
+resumed after a core Matter reload. Not tested: a large Matter install under
+load, a Matter Server app restart.
 
-Single best next action: the owner reviews the diff and decides whether to
-commit and open a pull request to `main`. Then install a test candidate on a
-Home Assistant with several Matter devices and run the check above.
+Test-install lesson: uninstalling the integration through the Home Assistant
+Marketplace removed its config entry with all bindings, and no backup
+existed. Swap code for a test by overwriting the files in
+`/config/custom_components`, never by uninstalling. The Marketplace's
+"install another version" does not offer branches; the branch was installed
+by making it the fork's default branch, which is back on `main` now.
+
+Single best next action: open the pull request from the fork to
+`Vituhlos/ha-ikea-bilresa:main`.
 
 ## False Matter Server repair after reload (2026-11-18)
 

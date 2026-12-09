@@ -142,7 +142,8 @@ still open for these versions.
   same signature and the same exact-match key lookup. The client reads only
   `event_filter.value`. The catch-all subscription still receives every
   `attribute_updated` and ignores it. Checked against the wheel sources of
-  1.3.0, 1.4.0 and 1.5.5 on 2026-12-09, not on a real instance.
+  1.3.0, 1.4.0, 1.5.5 and 1.6.1 (Home Assistant 2026.12.1) on 2026-12-09, and
+  on a real Home Assistant 2026.12.1 with a scroll wheel and a dual button.
 - The tests run against 2026.11 need Home Assistant's own test package
   (`pytest-homeassistant`); the community package stopped at 2026.10.4. The tests
   import the helpers through `tests/ha_common.py` and `tests/ha_typing.py`.
