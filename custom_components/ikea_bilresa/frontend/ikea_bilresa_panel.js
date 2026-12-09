@@ -23,6 +23,7 @@ const BINDING_SAVE = "ikea_bilresa/binding/save";
 const BINDING_DELETE = "ikea_bilresa/binding/delete";
 const BINDING_TEST = "ikea_bilresa/binding/test";
 const SETTINGS_SAVE = "ikea_bilresa/settings/save";
+const TRACE = "ikea_bilresa/trace";
 const ACTIVITY_LIMIT = 8;
 
 const MODE_DOMAINS = {
@@ -1944,6 +1945,12 @@ class IkeaBilresaPanel extends HTMLElement {
     this._settingsMessageChannel = null;
     this._testBusy = false;
     this._testMessage = null;
+    this._traceStatus = null;
+    this._traceBusy = false;
+    this._traceReadPending = null;
+    this._traceEpoch = 0;
+    this._traceError = false;
+    this._traceTimer = null;
   }
 
   set hass(hass) {
@@ -2049,6 +2056,7 @@ class IkeaBilresaPanel extends HTMLElement {
       if (stale()) return;
       this._snapshot = snapshot;
       this._render();
+      if (this._view === "diagnostics" && this._open) this._startTraceStatus();
     } catch (err) {
       if (!stale()) this._fail(err);
       return;
@@ -2062,6 +2070,7 @@ class IkeaBilresaPanel extends HTMLElement {
             !snapshot.wheels.some((wheel) => wheel.key === this._open)
           ) {
             this._stopActivity();
+            this._stopTraceStatus();
           }
           if (this._editingChannel !== null && this._formHasFocus()) {
             this._renderDeferred = true;
@@ -2131,6 +2140,7 @@ class IkeaBilresaPanel extends HTMLElement {
       this._unsub = null;
     }
     this._stopActivity();
+    this._stopTraceStatus();
     this._started = false;
   }
 
@@ -2217,10 +2227,12 @@ class IkeaBilresaPanel extends HTMLElement {
   _setView(view) {
     if (view === this._view) return;
     if (this._view === "live") this._stopActivity();
+    this._stopTraceStatus();
     this._view = view;
     this._activityError = false;
     this._render();
     if (view === "live") this._startActivity();
+    if (view === "diagnostics") this._startTraceStatus();
   }
 
   _openWheel(key) {
@@ -2236,9 +2248,11 @@ class IkeaBilresaPanel extends HTMLElement {
     }
     this._open = key;
     this._render();
+    if (this._view === "diagnostics") this._startTraceStatus();
   }
 
   _backToOverview() {
+    this._stopTraceStatus();
     this._stopActivity();
     this._view = "channels";
     this._open = null;
@@ -5471,6 +5485,152 @@ class IkeaBilresaPanel extends HTMLElement {
     return "recovery_ok";
   }
 
+  _stopTraceStatus() {
+    if (this._traceTimer !== null) clearInterval(this._traceTimer);
+    this._traceTimer = null;
+    // Ignore a response from an earlier view or disconnected browser.
+    this._traceReadPending = null;
+  }
+
+  _startTraceStatus() {
+    this._stopTraceStatus();
+    const wheel = this._snapshot?.wheels?.find((item) => item.key === this._open);
+    if (wheel?.variant !== "wheel") return;
+    if (!this._traceBusy) {
+      this._traceStatus = null;
+      this._render();
+    }
+    void this._traceRequest();
+    // Only poll while the diagnostics tab is visible. Recording lives on
+    // the server and is not tied to this tab or browser.
+    if (this.isConnected && this._open) {
+      this._traceTimer = setInterval(() => {
+        if (!this.isConnected || this._view !== "diagnostics" || !this._open) {
+          this._stopTraceStatus();
+          return;
+        }
+        void this._traceRequest();
+      }, 3000);
+    }
+  }
+
+  async _traceRequest(action = "status") {
+    const reading = action === "status";
+    if (this._traceBusy || (reading && this._traceReadPending)) return;
+    const epoch = reading ? this._traceEpoch : ++this._traceEpoch;
+    const request = {};
+    if (reading) this._traceReadPending = request;
+    else {
+      this._traceReadPending = null;
+      this._traceBusy = true;
+      this._render();
+    }
+    const isCurrent = () => epoch === this._traceEpoch &&
+      (!reading || this._traceReadPending === request);
+    const before = this._traceStatus;
+    const hadError = this._traceError;
+    try {
+      const message = { type: TRACE, summary: true };
+      if (action === "start") Object.assign(message, { enabled: true, timed: true });
+      if (action === "stop") message.enabled = false;
+      let status;
+      if (action === "download") {
+        // Never stop or clear someone else's session just to export.
+        const capture = await this._hass.callWS({ type: TRACE, anonymize: true });
+        if (capture.enabled !== false || capture.capture_version !== 1 ||
+            !Array.isArray(capture.rows) || !capture.rows.length || !capture.bindings) {
+          throw new Error("Trace is running, empty or invalid");
+        }
+        if (this.isConnected === false || this._view !== "diagnostics") return;
+        this._downloadTrace(capture);
+        status = {
+          enabled: false,
+          row_count: capture.rows.length,
+          truncated: capture.truncated === true,
+        };
+      } else {
+        status = await this._hass.callWS(message);
+      }
+      if (!isCurrent()) return;
+      if (typeof status.enabled !== "boolean" ||
+          !Number.isInteger(status.row_count) || status.row_count < 0 ||
+          typeof status.truncated !== "boolean") {
+        throw new Error("Invalid trace status");
+      }
+      this._traceStatus = status;
+      this._traceError = false;
+    } catch {
+      if (isCurrent()) this._traceError = true;
+    } finally {
+      const current = isCurrent();
+      if (reading) {
+        if (this._traceReadPending === request) this._traceReadPending = null;
+      } else this._traceBusy = false;
+      if (current &&
+          (!reading || hadError !== this._traceError ||
+           JSON.stringify(before) !== JSON.stringify(this._traceStatus))) {
+        if (this._view === "diagnostics") this._render();
+      }
+    }
+  }
+
+  _downloadTrace(capture) {
+    const blob = new Blob([JSON.stringify(capture, null, 2)], {
+      type: "application/json",
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "bilresa-rotation-trace.json";
+    try {
+      document.body.appendChild(link);
+      link.click();
+    } finally {
+      link.remove();
+      // Some browsers consume the object URL after the click returns.
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+  }
+
+  _rotationTraceSection() {
+    const section = el("section", "diagnostic-section");
+    section.appendChild(el("h4", null, this._t("trace_heading")));
+    section.appendChild(el("p", null, this._t("trace_intro")));
+    const status = this._traceStatus;
+    const ready = Boolean(status) && !this._traceError;
+    const facts = el("dl", "facts");
+    facts.appendChild(this._fact(this._t("trace_status"), this._t(
+      !ready ? "trace_unknown" : status.enabled ? "trace_recording" : "trace_idle",
+    )));
+    facts.appendChild(this._fact(this._t("trace_rows"), ready ? String(status.row_count) : "—"));
+    section.appendChild(facts);
+    if (ready && status.truncated) {
+      section.appendChild(el("p", null, this._t("trace_truncated")));
+    }
+    const actions = el("div", "test-actions");
+    const add = (key, action, disabled, primary = false) => {
+      const button = el("button", "action-button", this._t(key));
+      button.type = "button";
+      button.id = "rotation-trace-" + action;
+      button.disabled = disabled || this._traceBusy;
+      if (primary) button.dataset.primary = "true";
+      button.addEventListener("click", () => void this._traceRequest(action));
+      actions.appendChild(button);
+    };
+    add("trace_start", "start", !ready || status.enabled, true);
+    add("trace_stop", "stop", !ready || !status.enabled);
+    add("trace_download", "download", !ready || status.enabled || !status.row_count);
+    add("trace_refresh", "status", false);
+    section.appendChild(actions);
+    if (this._traceError) {
+      const error = el("p", null, this._t("trace_error"));
+      error.setAttribute("role", "alert");
+      section.appendChild(error);
+    }
+    section.appendChild(el("p", null, this._t("trace_privacy")));
+    return section;
+  }
+
   _diagnosticsView(wheel) {
     const wrap = el("div");
     wrap.appendChild(this._sectionHead(this._t("diagnostics_intro")));
@@ -5584,6 +5744,7 @@ class IkeaBilresaPanel extends HTMLElement {
     );
     technical.appendChild(technicalFacts);
     grid.appendChild(technical);
+    if (wheel.variant === "wheel") grid.appendChild(this._rotationTraceSection());
 
     wrap.appendChild(grid);
     return wrap;

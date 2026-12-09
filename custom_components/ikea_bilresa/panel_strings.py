@@ -578,6 +578,33 @@ STRINGS: dict[str, dict[str, str]] = {
         "diagnostic_connection_heading": "Connection",
         "diagnostic_activity_heading": "Activity",
         "diagnostic_technical_details": "Technical details",
+        "trace_heading": "Rotation trace",
+        "trace_intro": (
+            "Record rotation on any configured wheel for up to five minutes. A new "
+            "recording replaces the previous one. Stop before changing binding "
+            "settings."
+        ),
+        "trace_status": "Recording status",
+        "trace_unknown": "Unknown — refresh status",
+        "trace_recording": "Recording",
+        "trace_idle": "Stopped",
+        "trace_rows": "Recorded rows",
+        "trace_truncated": (
+            "The buffer is full. Older rows were discarded; make a shorter "
+            "recording if possible."
+        ),
+        "trace_start": "Start recording",
+        "trace_stop": "Stop recording",
+        "trace_download": "Download trace",
+        "trace_refresh": "Refresh status",
+        "trace_error": (
+            "The trace request failed. Refresh the status before trying again."
+        ),
+        "trace_privacy": (
+            "Recording stays local. The JSON replaces node and entity identifiers "
+            "with aliases; review it before sharing. Nothing is uploaded "
+            "automatically."
+        ),
         "diagnostic_contract": "Panel contract",
         "source_core": "Home Assistant Matter client",
         "source_fallback": "Passive WebSocket fallback",
@@ -1141,6 +1168,31 @@ STRINGS: dict[str, dict[str, str]] = {
         "diagnostic_connection_heading": "Připojení",
         "diagnostic_activity_heading": "Aktivita",
         "diagnostic_technical_details": "Technické podrobnosti",
+        "trace_heading": "Záznam otáčení",
+        "trace_intro": (
+            "Zaznamenejte otáčení libovolného nastaveného kolečka, nejvýše pět "
+            "minut. Nový záznam nahradí předchozí. Před změnou nastavení propojení "
+            "záznam zastavte."
+        ),
+        "trace_status": "Stav záznamu",
+        "trace_unknown": "Neznámý — obnovte stav",
+        "trace_recording": "Nahrává se",
+        "trace_idle": "Zastaveno",
+        "trace_rows": "Zaznamenané řádky",
+        "trace_truncated": (
+            "Paměť je plná. Starší řádky byly zahozeny; pokud možno pořiďte kratší "
+            "záznam."
+        ),
+        "trace_start": "Spustit záznam",
+        "trace_stop": "Zastavit záznam",
+        "trace_download": "Stáhnout záznam",
+        "trace_refresh": "Obnovit stav",
+        "trace_error": "Požadavek na záznam selhal. Před dalším pokusem obnovte stav.",
+        "trace_privacy": (
+            "Záznam zůstává místní. JSON nahrazuje identifikátory uzlů a entit "
+            "zástupnými hodnotami; před sdílením jej zkontrolujte. Nic se "
+            "automaticky neodesílá."
+        ),
         "diagnostic_contract": "Kontrakt panelu",
         "source_core": "Matter klient Home Assistantu",
         "source_fallback": "Pasivní záložní WebSocket",
@@ -1741,6 +1793,34 @@ STRINGS: dict[str, dict[str, str]] = {
         "diagnostic_connection_heading": "Verbindung",
         "diagnostic_activity_heading": "Aktivität",
         "diagnostic_technical_details": "Technische Details",
+        "trace_heading": "Drehaufzeichnung",
+        "trace_intro": (
+            "Zeichne die Drehbewegungen eines beliebigen konfigurierten Drehrads "
+            "bis zu fünf Minuten auf. Eine neue Aufzeichnung ersetzt die vorherige. "
+            "Beende sie vor Änderungen der Zuordnung."
+        ),
+        "trace_status": "Aufnahmestatus",
+        "trace_unknown": "Unbekannt — Status aktualisieren",
+        "trace_recording": "Aufnahme läuft",
+        "trace_idle": "Beendet",
+        "trace_rows": "Aufgezeichnete Zeilen",
+        "trace_truncated": (
+            "Der Puffer ist voll. Ältere Zeilen wurden verworfen; erstelle "
+            "möglichst eine kürzere Aufnahme."
+        ),
+        "trace_start": "Aufnahme starten",
+        "trace_stop": "Aufnahme beenden",
+        "trace_download": "Aufzeichnung herunterladen",
+        "trace_refresh": "Status aktualisieren",
+        "trace_error": (
+            "Die Anfrage ist fehlgeschlagen. Aktualisiere den Status vor einem "
+            "erneuten Versuch."
+        ),
+        "trace_privacy": (
+            "Die Aufzeichnung bleibt lokal. Die JSON-Datei ersetzt Knoten- und "
+            "Entitätskennungen durch Platzhalter; prüfe sie vor dem Teilen. Es wird "
+            "nichts automatisch hochgeladen."
+        ),
         "diagnostic_contract": "Panel-Vertrag",
         "source_core": "Home Assistant Matter-Client",
         "source_fallback": "Passiver WebSocket-Fallback",

@@ -77,6 +77,7 @@ from .panel_models import (
 )
 from .panel_schema import SETTINGS_NUMBERS
 from .presentation import generated_binding_title, generated_button_binding_title
+from .trace import PANEL_TRACE_SECONDS
 
 TYPE_OVERVIEW = f"{DOMAIN}/overview"
 TYPE_OVERVIEW_SUBSCRIBE = f"{DOMAIN}/overview/subscribe"
@@ -279,6 +280,9 @@ def ws_overview(
         vol.Required("type"): TYPE_TRACE,
         vol.Optional("enabled"): bool,
         vol.Optional("clear"): bool,
+        vol.Optional("timed"): bool,
+        vol.Optional("summary"): bool,
+        vol.Optional("anonymize"): bool,
     }
 )
 @websocket_api.require_admin
@@ -290,9 +294,9 @@ def ws_trace(
 ) -> None:
     """Read, arm or clear the rotation trace.
 
-    Without arguments this only reads, so a capture can be fetched without
-    disturbing it. Rows carry no household identifiers beyond the node id and
-    channel already present throughout diagnostics.
+    Without arguments this reads the original developer capture, including
+    real identifiers. The panel asks for a small summary or pseudonymized
+    capture explicitly; timed starts expire without a connected browser.
     """
     entry = _loaded_entry(hass)
     if entry is None:
@@ -300,12 +304,19 @@ def ws_trace(
         return
     trace = entry.runtime_data.rotation_trace
     if "enabled" in msg:
-        trace.set_enabled(msg["enabled"])
+        trace.set_enabled(
+            msg["enabled"],
+            duration=PANEL_TRACE_SECONDS if msg.get("timed") else None,
+        )
     if msg.get("clear"):
         trace.clear()
     # The whole capture, not just the rows: `tests/replay.py` needs the binding
     # settings alongside them to reconstruct the run offline.
-    connection.send_result(msg["id"], {"enabled": trace.enabled, **trace.capture()})
+    if msg.get("summary"):
+        connection.send_result(msg["id"], trace.status())
+        return
+    capture = trace.shareable_capture() if msg.get("anonymize") else trace.capture()
+    connection.send_result(msg["id"], {"enabled": trace.enabled, **capture})
 
 
 @websocket_api.websocket_command(

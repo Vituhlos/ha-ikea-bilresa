@@ -21,6 +21,17 @@ YAML.
   kterou poslalo svému cíli, ale jen dokud je záložka otevřená. *Diagnostika* je
   pohled jen pro čtení na dostupnost, spojení s Matterem, použitý zdroj událostí
   a propojení se zařízením; soukromé identifikátory Matteru se neukazují.
+  V další vývojové verzi nabízí diagnostika kolečka také **Záznam otáčení**.
+  Spusťte záznam, zopakujte problém, zastavte jej a stáhněte JSON. Sdílený
+  záznam po pěti minutách přestane přijímat řádky i po opuštění panelu; nový
+  záznam nahradí starý. Zaznamenává aktivitu napříč propojeními, nejen vybrané
+  kolečko. Před změnou nastavení jej zastavte; různá nastavení zaznamenejte
+  do samostatných souborů. Stažený soubor nahrazuje identifikátory uzlů a entit
+  zástupnými hodnotami; před sdílením jej zkontrolujte. Nic se automaticky
+  neodesílá. Restart nebo opětovné načtení integrace záznam z paměti odstraní.
+  Řádek `command` uvádí požadovaný cíl a přechod. Řádky `service_dispatch` a
+  `service_accepted` odkazují na původní požadavek přes `command_seq`. Řádek
+  `state` zachycuje stav, který Home Assistant obdržel od entity.
 - **Editor** má pro každé gesto jednu část: otáčení (jen kolečko), krátký stisk,
   dvojitý stisk, trojitý stisk (jen kolečko) a podržení. Každá ukazuje akci a
   cíl. Krátký stisk navíc obsahuje **odezvu**: počkat na jednoduchý, dvojitý či

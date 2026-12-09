@@ -43,6 +43,7 @@ from custom_components.ikea_bilresa.panel_api import (
     TYPE_OVERVIEW,
     TYPE_OVERVIEW_SUBSCRIBE,
     TYPE_SETTINGS_SAVE,
+    TYPE_TRACE,
     async_register_commands,
     ws_activity_subscribe,
     ws_binding_delete,
@@ -50,8 +51,10 @@ from custom_components.ikea_bilresa.panel_api import (
     ws_overview,
     ws_overview_subscribe,
     ws_settings_save,
+    ws_trace,
 )
 from custom_components.ikea_bilresa.panel_models import wheel_key
+from custom_components.ikea_bilresa.trace import RotationTrace
 
 NODE_A = 13
 SNAPSHOT = {
@@ -991,3 +994,50 @@ def test_the_panel_refuses_an_action_sequence_that_is_not_valid(monkeypatch) -> 
 
     assert result["ok"] is False
     assert "item" not in created
+
+
+def test_trace_panel_summary_and_shareable_export_preserve_raw_api() -> None:
+    hass = _hass()
+    trace = RotationTrace()
+    hass.config_entries.async_loaded_entries(DOMAIN)[
+        0
+    ].runtime_data.rotation_trace = trace
+    connection = _connection()
+    ws_trace(
+        hass,
+        connection,
+        {"id": 1, "type": TYPE_TRACE, "enabled": True, "timed": True, "summary": True},
+    )
+    assert connection.send_result.call_args.args[1] == {
+        "enabled": True,
+        "row_count": 0,
+        "truncated": False,
+    }
+    trace.describe_binding("55:channel:1", {"target": "light.private"})
+    trace.record("rotate", binding="55:channel:1", node_id=55, notches=1)
+    ws_trace(
+        hass,
+        connection,
+        {"id": 2, "type": TYPE_TRACE, "enabled": False, "summary": True},
+    )
+    assert connection.send_result.call_args.args[1]["row_count"] == 1
+    assert not trace.enabled
+    ws_trace(hass, connection, {"id": 3, "type": TYPE_TRACE, "anonymize": True})
+    exported = connection.send_result.call_args.args[1]
+    assert exported["bindings"]["1:channel:1"]["target"] == "light.trace_1"
+    ws_trace(hass, connection, {"id": 4, "type": TYPE_TRACE})
+    raw = connection.send_result.call_args.args[1]
+    assert raw["bindings"]["55:channel:1"]["target"] == "light.private"
+    assert not raw["enabled"]
+
+
+def test_trace_when_unloaded_has_no_mutation() -> None:
+    connection = _connection()
+    ws_trace(
+        _hass(loaded=False),
+        connection,
+        {"id": 1, "type": TYPE_TRACE, "enabled": True, "timed": True},
+    )
+    connection.send_error.assert_called_once_with(
+        1, "not_loaded", "Integration is not loaded"
+    )

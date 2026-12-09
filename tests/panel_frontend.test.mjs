@@ -3080,3 +3080,162 @@ test("a channel switch saved after a failed reload keeps another client's change
   assert.equal(backend.saves[1].expected_revision, "r3");
   assert.equal(panel._enabledDirty.size, 0);
 });
+
+test("rotation trace starts and stops through the bounded summary API", async () => {
+  const panel = newPanel();
+  panel._view = "diagnostics";
+  const requests = [];
+  panel._hass = { callWS: async (message) => {
+    requests.push(message);
+    return { enabled: message.enabled === true, row_count: message.enabled ? 0 : 7, truncated: false };
+  }};
+  await panel._traceRequest("start");
+  assert.equal(panel._traceStatus.enabled, true);
+  await panel._traceRequest("stop");
+  assert.deepEqual(requests, [
+    { type: "ikea_bilresa/trace", summary: true, enabled: true, timed: true },
+    { type: "ikea_bilresa/trace", summary: true, enabled: false },
+  ]);
+  assert.equal(panel._traceStatus.row_count, 7);
+});
+
+test("rotation trace export requests only anonymized capture and never clears or stops it", async () => {
+  const panel = newPanel();
+  panel._view = "diagnostics";
+  const capture = { enabled: false, capture_version: 1, rows: [{ seq: 1 }], bindings: {}, truncated: false };
+  let saved;
+  panel._downloadTrace = (value) => { saved = value; };
+  panel._hass = { callWS: async (message) => {
+    assert.deepEqual(message, { type: "ikea_bilresa/trace", anonymize: true });
+    return capture;
+  }};
+  await panel._traceRequest("download");
+  assert.equal(saved, capture);
+  assert.equal(panel._traceStatus.row_count, 1);
+  capture.enabled = true;
+  saved = null;
+  await panel._traceRequest("download");
+  assert.equal(saved, null);
+  assert.equal(panel._traceError, true);
+});
+
+test("late trace status cannot replace the result of a start request", async () => {
+  const panel = newPanel();
+  panel._view = "diagnostics";
+  let release;
+  panel._hass = { callWS: (message) => message.enabled
+    ? Promise.resolve({ enabled: true, row_count: 0, truncated: false })
+    : new Promise((resolve) => { release = resolve; }) };
+  const old = panel._traceRequest();
+  await panel._traceRequest("start");
+  release({ enabled: false, row_count: 7, truncated: false });
+  await old;
+  assert.equal(panel._traceStatus.enabled, true);
+  assert.equal(panel._traceStatus.row_count, 0);
+});
+
+test("rotation trace failed request clears busy and can recover by refreshing", async () => {
+  const panel = newPanel();
+  panel._view = "diagnostics";
+  panel._hass = { callWS: async () => { throw new Error("offline"); } };
+  await panel._traceRequest("start");
+  assert.equal(panel._traceError, true);
+  assert.equal(panel._traceBusy, false);
+  panel._hass.callWS = async () => ({ enabled: true, row_count: 9, truncated: false });
+  await panel._traceRequest();
+  assert.equal(panel._traceError, false);
+  assert.equal(panel._traceStatus.enabled, true);
+});
+
+test("rotation trace buttons reflect unknown, recording and stopped states", () => {
+  const panel = newPanel();
+  panel._panel = { config: { labels: {} } };
+  const buttons = () => withFakeDom(() => Object.fromEntries(
+    walk(panel._rotationTraceSection()).filter((node) => node.tag === "button")
+      .map((node) => [node.id, node.disabled])
+  ));
+  assert.equal(buttons()["rotation-trace-start"], true);
+  panel._traceStatus = { enabled: true, row_count: 3, truncated: false };
+  assert.deepEqual(buttons(), {
+    "rotation-trace-start": true, "rotation-trace-stop": false,
+    "rotation-trace-download": true, "rotation-trace-status": false,
+  });
+  panel._traceStatus = { enabled: false, row_count: 3, truncated: true };
+  assert.deepEqual(buttons(), {
+    "rotation-trace-start": false, "rotation-trace-stop": true,
+    "rotation-trace-download": false, "rotation-trace-status": false,
+  });
+});
+
+test("leaving rotation diagnostics clears the polling timer but never stops recording", async () => {
+  const panel = newPanel();
+  panel.isConnected = true;
+  panel._view = "diagnostics";
+  panel._snapshot = { wheels: [{ key: "wheel-a", variant: "wheel" }] };
+  const requests = [];
+  panel._hass = { callWS: async (message) => {
+    requests.push(message);
+    return { enabled: true, row_count: 1, truncated: false };
+  }};
+  panel._startTraceStatus();
+  assert.notEqual(panel._traceTimer, null);
+  panel._setView("channels");
+  assert.equal(panel._traceTimer, null);
+  assert.deepEqual(requests, [{ type: "ikea_bilresa/trace", summary: true }]);
+});
+
+test("a stale trace status from a previous view is ignored and cannot block a fresh read", async () => {
+  const panel = newPanel();
+  panel._view = "diagnostics";
+  let release;
+  panel._hass = { callWS: () => new Promise((resolve) => { release = resolve; }) };
+  const old = panel._traceRequest();
+  panel._stopTraceStatus();
+  panel._hass.callWS = async () => ({ enabled: true, row_count: 2, truncated: false });
+  await panel._traceRequest();
+  release({ enabled: false, row_count: 0, truncated: false });
+  await old;
+  assert.equal(panel._traceStatus.enabled, true);
+  assert.equal(panel._traceStatus.row_count, 2);
+});
+
+test("trace export is not downloaded after navigation away", async () => {
+  const panel = newPanel();
+  panel._view = "diagnostics";
+  let release;
+  let downloads = 0;
+  panel._downloadTrace = () => { downloads += 1; };
+  panel._hass = { callWS: () => new Promise((resolve) => { release = resolve; }) };
+  const pending = panel._traceRequest("download");
+  panel._backToOverview();
+  release({ enabled: false, capture_version: 1, bindings: {}, rows: [{ seq: 1 }] });
+  await pending;
+  assert.equal(downloads, 0);
+  assert.equal(panel._traceBusy, false);
+});
+
+test("diagnostic health and recovery are shared by wheels and dual buttons", () => {
+  const panel = newPanel();
+  panel._snapshot = { matter_connected: true };
+  panel._panel = { config: { labels: {
+    diagnostic_health_ok: "Device is ready",
+    diagnostic_health_attention: "Device needs attention",
+    recovery_unavailable: "Check the device battery",
+    recovery_unknown: "Check that the device is present",
+  } } };
+  for (const variant of ["wheel", "dual_button"]) {
+    for (const [availability, title, recovery] of [
+      ["available", "Device is ready", null],
+      ["unavailable", "Device needs attention", "Check the device battery"],
+      ["unknown", "Device needs attention", "Check that the device is present"],
+    ]) {
+      const nodes = withFakeDom(() => walk(panel._diagnosticsView({
+        variant, availability, linked_to_matter: true,
+      })));
+      assert.equal(nodes.find((node) => node.className === "health-title").textContent, title);
+      if (recovery) {
+        assert.equal(nodes.find((node) => node.className === "health-body").textContent, recovery);
+      }
+    }
+  }
+});

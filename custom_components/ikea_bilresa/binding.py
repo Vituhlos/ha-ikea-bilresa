@@ -3035,6 +3035,18 @@ class LightBinding:
         if service != "turn_off":
             self._off_intent_until = 0.0
         self._command_seq += 1
+        trace_command = None
+        if self._trace.enabled:
+            trace_command = self._trace.record(
+                "command",
+                binding=self.trace_key,
+                domain=domain,
+                service=service,
+                transition=transition,
+                target=result.get("after"),
+                unit=result.get("unit"),
+                brightness=data.get(ATTR_BRIGHTNESS),
+            )
         payload = {ATTR_ENTITY_ID: entity_ids, **data}
         self._report_activity("pending", result=result, action=action)
         service_call = self.hass.services.async_call(
@@ -3048,6 +3060,7 @@ class LightBinding:
                 result=result,
                 action=action,
                 seq=self._command_seq,
+                trace_command=trace_command,
             )
         )
 
@@ -3134,6 +3147,7 @@ class LightBinding:
         result: dict[str, Any],
         action: WheelAction | None,
         seq: int | None = None,
+        trace_command: tuple[int, int] | None = None,
         on_failure: Callable[[], None] | None = None,
         on_success: Callable[[], None] | None = None,
     ) -> None:
@@ -3143,13 +3157,19 @@ class LightBinding:
         for the entity service result so failed Matter commands can be retried;
         neither result proves the target physically stopped.
         """
+        if trace_command is not None:
+            self._trace.record_service("service_dispatch", trace_command)
         try:
             await service_call
         except asyncio.CancelledError:
+            if trace_command is not None:
+                self._trace.record_service("service_cancelled", trace_command)
             if on_failure is not None:
                 on_failure()
             raise
         except Exception as err:
+            if trace_command is not None:
+                self._trace.record_service("service_failed", trace_command)
             _LOGGER.warning(
                 "BILRESA service dispatch failed: %s.%s (%s)",
                 domain,
@@ -3174,6 +3194,8 @@ class LightBinding:
             if on_failure is not None:
                 on_failure()
             return
+        if trace_command is not None:
+            self._trace.record_service("service_accepted", trace_command)
         self._report_activity("accepted", result=result, action=action)
         if on_success is not None:
             on_success()

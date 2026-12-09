@@ -171,6 +171,7 @@ class BilresaCoordinator:
 
     async def async_stop(self) -> None:
         self._stopping = True
+        self.rotation_trace.set_enabled(False)
         self._detach_bindings()
         if self._disconnect_timer is not None:
             self._disconnect_timer()

@@ -14,7 +14,7 @@ from pathlib import Path
 import pytest
 
 from custom_components.ikea_bilresa.const import CONF_MAX_VOLUME, CONF_MODE, CONF_TARGET
-from custom_components.ikea_bilresa.trace import CAPTURE_VERSION
+from custom_components.ikea_bilresa.trace import CAPTURE_VERSION, RotationTrace
 
 from .replay import ReplayResult, perceptual, replay, simulate_target
 
@@ -593,3 +593,44 @@ def test_volume_replay_ignores_a_report_that_comes_after_the_first_rotation(
     with pytest.raises(ValueError, match="0..1"):
         replay(capture, monkeypatch, initial_value=1.5)
     assert replay(capture, monkeypatch, initial_value=0.1).sent == [0.13]
+
+
+def test_shareable_rotation_capture_replays_the_same_command_values(
+    monkeypatch,
+) -> None:
+    trace = RotationTrace()
+    trace.set_enabled(True)
+    key = "45:channel:1"
+    trace.describe_binding(
+        key,
+        {"mode": "brightness", "target": "light.private", "step": 3, "transition": 0.4},
+    )
+    trace.record(
+        "raw", binding=key, role="scroll_down", event_type="initial_press", endpoint=2
+    )
+    trace.record("rotate", binding=key, notches=1, direction="down")
+    trace.record("rotate", binding=key, notches=3, direction="down")
+    raw = replay(trace.capture(), monkeypatch, initial_value=255)
+    exported = replay(trace.shareable_capture(), monkeypatch, initial_value=255)
+    assert raw.sent == exported.sent
+    assert raw.final_value == exported.final_value
+    assert raw.notches == exported.notches == 4
+
+
+def test_issue70_rc8_capture_replays_large_batch_and_turn_on(monkeypatch) -> None:
+    capture = _capture("issue70-rc8-smoothing.json")
+    rows = {row["seq"]: row for row in capture["rows"]}
+    result = replay(capture, monkeypatch, binding_key="1:channel:1", initial_value=76)
+
+    assert result.notches == 110
+    assert result.final_value == 242
+    commands = [row for row in result.rows if row["kind"] == "command"]
+    for seq, expected_brightness in [(91, 255), (154, 13)]:
+        elapsed = rows[seq]["t"]
+        command = next(row for row in commands if row["t"] == elapsed)
+        assert command["brightness"] == expected_brightness
+        assert command["transition"] == 0.4
+
+    assert [
+        rows[seq]["value"] for seq in range(154, 165) if rows[seq]["kind"] == "state"
+    ] == [13, 0, 3, 13]

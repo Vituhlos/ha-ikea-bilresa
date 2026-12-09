@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ## [Unreleased]
 
+### Added
+
+- **Rotation trace in the panel.** Start, stop and download a bounded,
+  pseudonymized diagnostic capture from wheel Diagnostics. Panel recordings
+  expire after five minutes. The capture records requested transitions and
+  correlates when Home Assistant is called and accepts the service. State
+  reports appear as separate observations. Nothing is uploaded automatically.
+
 ### Fixed
 
 - A new light binding made in Home Assistant's own form (Settings, Devices &

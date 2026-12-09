@@ -459,6 +459,10 @@ const frame = document.getElementById("frame");
 if (params.get("inset")) frame.style.padding = `${Number(params.get("inset"))}px`;
 const calls = [];
 window.__calls = calls;
+let traceEnabled = false;
+let traceRows = [];
+let traceStarted = 0;
+
 const hass = {
   language: lang,
   dockedSidebar: narrow ? "always_hidden" : "docked",
@@ -467,6 +471,22 @@ const hass = {
     calls.push(message);
     if (message.type === "ikea_bilresa/overview") {
       return structuredClone(SNAPSHOTS[message.language || instance]);
+    }
+    if (message.type === "ikea_bilresa/trace") {
+      if (message.enabled === true && !traceEnabled) {
+        traceEnabled = true;
+        traceStarted = performance.now();
+        traceRows = [];
+      }
+      if (message.enabled === false ||
+          (traceEnabled && performance.now() - traceStarted >= 300000)) {
+        traceEnabled = false;
+      }
+      if (message.summary) {
+        return { enabled: traceEnabled, row_count: traceRows.length, truncated: false };
+      }
+      return { enabled: traceEnabled, capture_version: 1, bindings: {},
+               rows: traceRows, truncated: false };
     }
     return { ok: true };
   },
@@ -495,6 +515,12 @@ if (params.get("open")) {
 frame.appendChild(panel);
 panel.hass = hass;
 window.__panel = panel;
+window.__sampleTrace = () => {
+  if (traceEnabled) traceRows.push({
+    seq: traceRows.length + 1, t: 0, kind: "rotate",
+    binding: "1:channel:1", notches: 1, direction: "up",
+  });
+};
 const edit = Number(params.get("edit"));
 if (edit && params.get("open")) {
   const started = Date.now();
