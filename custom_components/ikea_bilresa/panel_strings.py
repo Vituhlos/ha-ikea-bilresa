@@ -160,7 +160,8 @@ STRINGS: dict[str, dict[str, str]] = {
         "channel_external_body": (
             "This is a note only. Automations, scripts and events work as before."
         ),
-        "channel_external_switch": "Handled outside this panel",
+        "channel_external_switch": "Mark as handled outside this panel",
+        "channel_switch_label": "Active",
         "channel_title": "Channel {channel}",
         "channel_binding": "Binding",
         "button_title": "Button {button}",
@@ -721,7 +722,8 @@ STRINGS: dict[str, dict[str, str]] = {
         "channel_external_body": (
             "Jde pouze o poznámku. Automatizace, skripty a události fungují jako dříve."
         ),
-        "channel_external_switch": "Ovládáno mimo tento panel",
+        "channel_external_switch": "Označit jako ovládané mimo tento panel",
+        "channel_switch_label": "Aktivní",
         "channel_title": "Kanál {channel}",
         "channel_binding": "Propojení",
         "button_title": "Tlačítko {button}",
@@ -1290,7 +1292,8 @@ STRINGS: dict[str, dict[str, str]] = {
             "Das ist nur ein Hinweis. Automationen, Skripte und Ereignisse "
             "funktionieren wie bisher."
         ),
-        "channel_external_switch": "Außerhalb dieses Panels gesteuert",
+        "channel_external_switch": "Als außerhalb dieses Panels gesteuert markieren",
+        "channel_switch_label": "Aktiv",
         "channel_title": "Kanal {channel}",
         "channel_binding": "Zuweisung",
         "button_title": "Taste {button}",

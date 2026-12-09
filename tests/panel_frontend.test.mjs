@@ -1435,6 +1435,7 @@ test("an unbound channel marked as handled elsewhere asks for no binding", () =>
       this.listeners = {};
     }
     appendChild(child) { this.children.push(child); }
+    prepend(child) { this.children.unshift(child); }
     get childElementCount() { return this.children.length; }
     addEventListener(name, handler) { this.listeners[name] = handler; }
     setAttribute() {}
@@ -1466,6 +1467,15 @@ test("an unbound channel marked as handled elsewhere asks for no binding", () =>
     const handled = card(1);
     assert.ok(find(handled, (n) => n.textContent === "channel_external"));
     assert.ok(find(handled, (n) => n.textContent === "channel_external_body"));
+    // The note is a setting of its own: an action label that names the switch,
+    // and its help right beside it, tied to the switch by id (#67).
+    assert.ok(find(handled, (n) => n.textContent === "channel_external_switch"));
+    assert.equal(
+      find(handled, (n) => n.textContent === "channel_external_body").id,
+      `${box(handled).id}-help`,
+    );
+    const switched = panel._channelDetail(wheel, { channel: 1, configured: false, enabled: true });
+    assert.ok(find(switched, (n) => n.textContent === "channel_switch_label"));
     assert.equal(button(handled), undefined);
     const checked = box(handled);
     assert.equal(checked.checked, true);

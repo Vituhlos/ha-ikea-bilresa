@@ -795,8 +795,30 @@ const STYLES = `
     accent-color: var(--_accent);
     cursor: pointer;
   }
-  .channel-external { margin-block-start: var(--_space-4); }
-  .channel-external .field-help { margin-block: var(--_space-1) 0; }
+  /* A setting of its own, below the channel's facts: the switch sits beside
+     its action label and the explanation directly under it, left-aligned, so
+     it reads as one control and not as another status line. */
+  .channel-external {
+    margin-block-start: var(--_space-4);
+    padding-block-start: var(--_space-4);
+    border-block-start: 1px solid var(--_border);
+  }
+  .channel-external-row {
+    display: flex;
+    align-items: center;
+    gap: var(--_space-3);
+    min-block-size: 44px;
+  }
+  .channel-external-label {
+    color: var(--_ink);
+    font-size: var(--ha-font-size-m, 14px);
+    cursor: pointer;
+  }
+  .channel-external .field-help { margin-block: 0; }
+  .channel-switch-label {
+    color: var(--_ink-dim);
+    font-size: var(--ha-font-size-m, 14px);
+  }
   .settings-toggle input:focus-visible {
     outline: 2px solid var(--_accent);
     outline-offset: 2px;
@@ -1533,7 +1555,8 @@ const STYLES = `
     .live-layout,
     .form-grid { grid-template-columns: minmax(0, 1fr); }
     .field[data-wide="true"] { grid-column: auto; }
-    .channel-detail-head { display: grid; }
+    .channel-detail-head { display: grid; grid-template-columns: minmax(0, 1fr); }
+    .channel-detail-tools { justify-content: flex-start; }
     .channel-action {
       grid-template-columns: minmax(0, 0.8fr) 1.5em minmax(0, 1fr);
       row-gap: var(--_space-2);
@@ -4760,6 +4783,8 @@ class IkeaBilresaPanel extends HTMLElement {
       row.appendChild(box);
       wrap.appendChild(row);
     }
+    // Names the switch, so it is not mistaken for the note switch below.
+    wrap.prepend(el("span", "channel-switch-label", this._t("channel_switch_label")));
     if (this._settingsMessageChannel === key) {
       // Left of the switch, so a failure message does not push it aside.
       const status = this._settingsStatus("channels");
@@ -4785,30 +4810,42 @@ class IkeaBilresaPanel extends HTMLElement {
     };
     const id = `settings-${wheel.key}-external-${key}`;
     const label = this._t("channel_external_switch");
+    const helpId = `${id}-help`;
+    // The label is ours, not the selector's: the selector would push it to
+    // one edge and its switch to the other.
     const control = this._haSelector({
       id,
       selector: { boolean: {} },
       value: external,
-      label,
       required: false,
       onChange: apply,
     });
+    const row = el("div", "channel-external-row");
     if (control) {
       control.disabled = this._settingsBusy;
-      wrap.appendChild(control);
+      control.setAttribute("aria-label", label);
+      control.setAttribute("aria-describedby", helpId);
+      row.appendChild(control);
+      const text = el("label", "channel-external-label", label);
+      text.setAttribute("for", id);
+      row.appendChild(text);
     } else {
-      const row = el("label", "settings-toggle");
       const box = el("input");
       box.id = id;
       box.type = "checkbox";
       box.checked = external;
       box.disabled = this._settingsBusy;
+      box.setAttribute("aria-describedby", helpId);
       box.addEventListener("change", () => apply(box.checked));
+      const text = el("label", "channel-external-label", label);
+      text.setAttribute("for", id);
       row.appendChild(box);
-      row.appendChild(el("span", null, label));
-      wrap.appendChild(row);
+      row.appendChild(text);
     }
-    wrap.appendChild(el("p", "field-help", this._t("channel_external_body")));
+    wrap.appendChild(row);
+    const help = el("p", "field-help", this._t("channel_external_body"));
+    help.id = helpId;
+    wrap.appendChild(help);
     if (this._settingsMessageChannel === key) {
       const status = this._settingsStatus("external");
       if (status) wrap.appendChild(status);
