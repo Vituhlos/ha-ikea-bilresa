@@ -70,30 +70,28 @@ Validation, run locally on Linux with Python 3.14.10 and Home Assistant
 
 Not run: CI (waiting for approval) and the HA 2026.11 pre-release test job.
 
-Hardware validation: **PASS WITH LIMITATIONS for the first version
-(`1f64c1b`)** on Home Assistant `2026.12.1` (matter-python-client `1.6.1`)
-with a scroll wheel and a dual button; see the
-[2026-12-09 entry](docs/HARDWARE_TEST.md#2026-12-09--filtered-currentposition-subscriptions).
-`event_source` was `core_matter_client`, `attribute_updated` counts rose, a
-hold reported `observed_duration_ms` = 1217, bindings worked, and updates
-resumed after a core Matter reload. **The review follow-up, which replaces
-the catch-all subscription, is not hardware-tested.** It changes how node
-lifecycle events, gesture `node_event`s and server shutdown are subscribed,
-so the same checks, including rotation and presses, need to be repeated on
-it. Not tested on
-either version: a large Matter install under load, a Matter Server app
-restart.
+Hardware validation: **PASS WITH LIMITATIONS for both versions.** The first
+version (`1f64c1b`) was tested on Home Assistant `2026.12.1`
+(matter-python-client `1.6.1`) with a scroll wheel and a dual button. The
+review follow-up (`8d0ca27`, branch head `31a0ece`) was tested again by the
+same contributor; versions were not restated. See the two 2026-12-09 entries
+in `docs/HARDWARE_TEST.md`. Both runs: `event_source` was
+`core_matter_client`, `attribute_updated` counts rose, a hold reported
+`observed_duration_ms` (1217 and 2297), rotation and presses drove the
+bindings, and updates resumed after a core Matter reload, with no errors or
+stalls. Not tested on either version: a large Matter install under load, a
+Matter Server app restart.
 
 Test-install lesson: uninstalling the integration through the Home Assistant
 Marketplace removed its config entry with all bindings, and no backup
 existed. Swap code for a test by overwriting the files in
 `/config/custom_components` and then restarting Home Assistant, never by
 uninstalling. The Marketplace's "install another version" does not offer
-branches; the branch was installed by making it the fork's default branch,
-which is back on `main` now.
+branches; the branch was installed by making it the fork's default branch.
+The fork's default branch stays on the test branch until the contributor
+decides otherwise.
 
-Single best next action: repeat the hardware checks on the review follow-up,
-then ask the maintainer to approve the CI run of PR #98.
+Single best next action: ask the maintainer to approve the CI run of PR #98.
 
 ## False Matter Server repair after reload (2026-11-18)
 

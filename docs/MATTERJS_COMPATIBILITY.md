@@ -145,11 +145,12 @@ still open for these versions.
   (2026.11) and 1.6.1 (2026.12.1) have the same signature and the same
   exact-match key lookup, and read only `event_filter.value`. Checked against
   their wheel sources on 2026-12-09.
-- Hardware: only the first version of this change (commit `1f64c1b`, which
-  still kept a catch-all subscription for node and server events) was tested,
-  on Home Assistant 2026.12.1 with a scroll wheel and a dual button. The
-  per-event-type subscriptions are not hardware-tested yet. See
-  `PROJECT_STATUS.md` and `docs/HARDWARE_TEST.md`.
+- Hardware: the first version of this change (commit `1f64c1b`, which still
+  kept a catch-all subscription for node and server events) was tested on Home
+  Assistant 2026.12.1 with a scroll wheel and a dual button. The
+  per-event-type subscriptions (`8d0ca27`) were tested afterwards by the same
+  contributor, including rotation and presses. See `PROJECT_STATUS.md` and the
+  two 2026-12-09 entries in `docs/HARDWARE_TEST.md`.
 - The tests run against 2026.11 need Home Assistant's own test package
   (`pytest-homeassistant`); the community package stopped at 2026.10.4. The tests
   import the helpers through `tests/ha_common.py` and `tests/ha_typing.py`.
