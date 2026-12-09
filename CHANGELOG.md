@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ## [Unreleased]
 
+### Fixed
+
+- A new light binding made in Home Assistant's own form (Settings, Devices &
+  services) shows the target picker again instead of failing with "Value should
+  be a list". The form no longer sends an empty default for the target; the
+  panel was not affected. Reported by @cnrd ([#94](https://github.com/Vituhlos/ha-ikea-bilresa/issues/94)).
+- Panel: the switch that turns a channel on and off is labelled, and "Mark as
+  handled outside this panel" is a separate setting with its explanation right
+  under it. Below about 700 px the switch and Edit binding sit at the card's edge
+  instead of the middle. Wording and layout only. Suggested by @cassus
+  ([#67](https://github.com/Vituhlos/ha-ikea-bilresa/issues/67)).
+- Czech: the dual-button wording in the binding form no longer reads "u tlačítka
+  dvoutlačítka"; it now says what the control is ("u dvoutlačítka").
+
 ## [0.7.0-rc.8] - 2026-12-03
 
 Last release candidate before stable 0.7.0, for the hardware tests of
