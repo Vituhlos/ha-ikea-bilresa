@@ -1,5 +1,21 @@
 # Project status and agent handoff
 
+## CI repair: cap habluetooth below 10 (2026-12-21)
+
+**Status: prepared on branch `fix/ci-habluetooth-pin` (worktree `../ha-ikea-bilresa-ci-fix`); pull request to `main`, not merged.**
+The scheduled CI run on `main` (2026-12-21, run 50805686081) failed in both unit-test jobs with 544 setup errors:
+`habluetooth` 10.0.0/10.0.1 (released 2026-12-20/21) removed `habluetooth.util.recover_adapter`, which the
+`mock_bluetooth_adapters` fixture of the test plugin patches. The last green run (2026-12-14) used `habluetooth` 9.0.0.
+No integration code is involved. Changed: `requirements-test.txt` (`habluetooth<10`) and the pre-release job in
+`.github/workflows/ci.yml` (`pip install ... "habluetooth<10"`).
+
+Validated locally (uv, Python 3.14): pinned requirements -> `habluetooth` 9.0.0, `pytest -q` 544 passed;
+`pytest-homeassistant` pre-release (HA 2026.12.3) + `habluetooth<10` -> `pytest -q -p no:respx` 544 passed;
+reproduction with `habluetooth` 10.0.1 -> 544 errors. Not run: the GitHub workflow itself, ruff/mypy/frontend
+(no code changed). Hardware: not applicable. Risk: the cap hides a real upstream change until the plugin follows.
+**Single best next action:** merge the PR once its checks pass, then remove the cap when a plugin release supports `habluetooth` 10.
+
+
 ## False Matter Server repair after reload (2026-11-18)
 
 Issue [#84](https://github.com/Vituhlos/ha-ikea-bilresa/issues/84). The
