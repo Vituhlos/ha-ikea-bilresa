@@ -94,6 +94,8 @@ jobs:
       # newest release brings the newest Home Assistant (pre-)release together
       # with matching pytest plugins. The older community package stopped at
       # 2026.10.4 and is what the pinned job above still uses.
-      - run: pip install --upgrade --pre pytest-homeassistant
+      # habluetooth 10 (2026-12-20) removed recover_adapter, which the test
+      # plugin patches; keep the previous major until the plugin follows.
+      - run: pip install --upgrade --pre pytest-homeassistant "habluetooth<10"
       - run: pip list | grep -i -E "^homeassistant |pytest-homeassistant"
       - run: pytest -q -p no:respx

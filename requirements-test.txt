@@ -3,3 +3,6 @@ pytest
 pytest-asyncio
 pytest-cov==7.1.0
 pytest-homeassistant-custom-component==0.13.375
+# habluetooth 10 removed recover_adapter, which the test plugin above patches;
+# remove this cap once a matching pytest-homeassistant-custom-component exists.
+habluetooth<10
