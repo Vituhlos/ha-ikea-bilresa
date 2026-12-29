@@ -389,7 +389,7 @@ async def test_concurrent_sidebar_updates_are_serialized(monkeypatch) -> None:
     _patch(monkeypatch, hass, register=AsyncMock(side_effect=slow_register))
 
     first = asyncio.create_task(async_sync_panel(hass, show_in_sidebar=False))
-    await started.wait()
+    await asyncio.wait_for(started.wait(), timeout=5)
     second = asyncio.create_task(async_sync_panel(hass, show_in_sidebar=True))
     await asyncio.sleep(0)
     release.set()

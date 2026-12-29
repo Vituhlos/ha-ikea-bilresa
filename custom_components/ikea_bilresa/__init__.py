@@ -50,12 +50,23 @@ type BilresaConfigEntry = ConfigEntry[BilresaCoordinator]
 
 def _subentries_snapshot(
     entry: BilresaConfigEntry,
-) -> dict[str, tuple[str, dict[str, Any]]]:
-    """Snapshot subentries so options-only updates do not reset active bindings."""
-    return {
+) -> tuple[dict[str, tuple[str, dict[str, Any]]], dict[str, str | None]]:
+    """Snapshot subentry payloads and titles separately.
+
+    Options-only updates skip both binding re-attachment and repair refreshes;
+    title-only binding renames refresh Repairs notices without detaching active
+    bindings.
+    """
+    subentries = getattr(entry, "subentries", {})
+    data_snapshot = {
         subentry_id: (subentry.subentry_type, dict(subentry.data))
-        for subentry_id, subentry in getattr(entry, "subentries", {}).items()
+        for subentry_id, subentry in subentries.items()
     }
+    title_snapshot = {
+        subentry_id: getattr(subentry, "title", None)
+        for subentry_id, subentry in subentries.items()
+    }
+    return data_snapshot, title_snapshot
 
 
 async def async_migrate_entry(hass: HomeAssistant, entry: BilresaConfigEntry) -> bool:
@@ -157,11 +168,15 @@ async def _async_update_listener(
     await async_sync_panel(hass, show_in_sidebar=_show_in_sidebar(entry))
 
     snapshots = hass.data.setdefault(_SUBENTRIES_SNAPSHOT, {})
-    current_subentries = _subentries_snapshot(entry)
-    previous_subentries = snapshots.get(entry.entry_id)
-    if previous_subentries is not None and current_subentries == previous_subentries:
-        return
-    snapshots[entry.entry_id] = current_subentries
+    current_data, current_titles = _subentries_snapshot(entry)
+    previous = snapshots.get(entry.entry_id)
+    snapshots[entry.entry_id] = (current_data, current_titles)
+    if previous is not None:
+        previous_data, previous_titles = previous
+        if current_data == previous_data:
+            if current_titles != previous_titles and hass.is_running:
+                async_refresh_binding_notices(hass, entry)
+            return
 
     entry.runtime_data.async_setup_settings(entry)
     entry.runtime_data.async_setup_bindings(entry)

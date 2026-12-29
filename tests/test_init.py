@@ -180,6 +180,7 @@ async def test_update_listener_options_only_change_does_not_reset_bindings(
 
     binding = SimpleNamespace(
         subentry_type=SUBENTRY_BINDING,
+        title="Wheel · CH 1",
         data={"node_id": "1", "channel": "1"},
     )
     hass = SimpleNamespace(
@@ -214,10 +215,26 @@ async def test_update_listener_options_only_change_does_not_reset_bindings(
     coordinator.async_setup_bindings.assert_not_called()
     refresh_notices.assert_not_called()
 
-    # Subentry change: bindings and settings are re-synced in place.
+    # Title-only binding rename: refreshes repair notices without detaching bindings.
     entry.subentries = {
         "b1": SimpleNamespace(
             subentry_type=SUBENTRY_BINDING,
+            title="Kitchen wheel · CH 1",
+            data={"node_id": "1", "channel": "1"},
+        )
+    }
+    await _async_update_listener(hass, entry)
+
+    coordinator.async_setup_settings.assert_not_called()
+    coordinator.async_setup_bindings.assert_not_called()
+    refresh_notices.assert_called_once_with(hass, entry)
+    refresh_notices.reset_mock()
+
+    # Subentry data change: bindings, settings, and repair notices re-sync in place.
+    entry.subentries = {
+        "b1": SimpleNamespace(
+            subentry_type=SUBENTRY_BINDING,
+            title="Kitchen wheel · CH 1",
             data={"node_id": "1", "channel": "2"},
         )
     }
