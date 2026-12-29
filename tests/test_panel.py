@@ -306,6 +306,99 @@ async def test_toggling_sidebar_replaces_existing_panel_in_frontend(
     assert panel.sidebar_icon == PANEL_ICON
 
 
+async def test_failed_setup_does_not_cache_sidebar_option(monkeypatch) -> None:
+    """After a failed setup, syncing the same visibility must retry."""
+    hass = _hass(asset_exists=False)
+    registrar = _patch(monkeypatch, hass)
+
+    assert await async_setup_panel(hass, show_in_sidebar=True) is False
+    registrar.assert_not_awaited()
+
+    hass._asset_exists = True
+    assert await async_sync_panel(hass, show_in_sidebar=True) is True
+    registrar.assert_awaited_once()
+
+
+async def test_failed_replacement_restores_previous_panel_and_allows_retry(
+    monkeypatch,
+) -> None:
+    """A failed replacement must keep the old panel alive and retryable."""
+    from homeassistant.components import frontend
+
+    hass = _hass()
+    hass.bus = SimpleNamespace(async_fire=MagicMock())
+    monkeypatch.setattr(
+        "custom_components.ikea_bilresa.panel.Path.is_file",
+        lambda _self: True,
+    )
+    monkeypatch.setattr(
+        "custom_components.ikea_bilresa.panel.async_get_integration",
+        AsyncMock(return_value=SimpleNamespace(version="9.9.9")),
+    )
+    add_extra = MagicMock()
+    remove_extra = MagicMock()
+    monkeypatch.setattr(
+        "custom_components.ikea_bilresa.panel.frontend.add_extra_js_url",
+        add_extra,
+    )
+    monkeypatch.setattr(
+        "custom_components.ikea_bilresa.panel.frontend.remove_extra_js_url",
+        remove_extra,
+    )
+
+    assert await async_setup_panel(hass, show_in_sidebar=True) is True
+    original_panel = hass.data[frontend.DATA_PANELS][PANEL_URL_PATH]
+
+    real_register = __import__(
+        "homeassistant.components.panel_custom", fromlist=["async_register_panel"]
+    ).async_register_panel
+    monkeypatch.setattr(
+        "custom_components.ikea_bilresa.panel.panel_custom.async_register_panel",
+        AsyncMock(side_effect=RuntimeError("boom")),
+    )
+
+    assert await async_sync_panel(hass, show_in_sidebar=False) is False
+    assert hass.data[frontend.DATA_PANELS][PANEL_URL_PATH] is original_panel
+    remove_extra.assert_not_called()
+
+    monkeypatch.setattr(
+        "custom_components.ikea_bilresa.panel.panel_custom.async_register_panel",
+        real_register,
+    )
+    assert await async_sync_panel(hass, show_in_sidebar=False) is True
+    updated = hass.data[frontend.DATA_PANELS][PANEL_URL_PATH]
+    assert updated.sidebar_title is None
+    assert updated.sidebar_icon is None
+
+
+async def test_concurrent_sidebar_updates_are_serialized(monkeypatch) -> None:
+    """Overlapping visibility updates must not let an older call win."""
+    import asyncio
+
+    hass = _hass()
+    started = asyncio.Event()
+    release = asyncio.Event()
+    recorded: list[str | None] = []
+
+    async def slow_register(*_args, **kwargs) -> None:
+        if not recorded:
+            started.set()
+            await release.wait()
+        recorded.append(kwargs["sidebar_title"])
+
+    _patch(monkeypatch, hass, register=AsyncMock(side_effect=slow_register))
+
+    first = asyncio.create_task(async_sync_panel(hass, show_in_sidebar=False))
+    await started.wait()
+    second = asyncio.create_task(async_sync_panel(hass, show_in_sidebar=True))
+    await asyncio.sleep(0)
+    release.set()
+
+    assert await first is True
+    assert await second is True
+    assert recorded == [None, PANEL_TITLE]
+
+
 def test_panel_asset_has_an_accessible_mobile_exit() -> None:
     """The custom viewport must never trap companion-app users."""
     asset = (

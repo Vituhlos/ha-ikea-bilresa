@@ -14,6 +14,7 @@ Two Home Assistant constraints shaped this module, and both are easy to trip on:
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from pathlib import Path
 
@@ -41,6 +42,16 @@ ICONSET_FILENAME = "bilresa_icons.js"
 _STATIC_REGISTERED = f"{DOMAIN}_static_registered"
 _ICONSET_URL = f"{DOMAIN}_iconset_url"
 _PANEL_SIDEBAR_CONFIGURED = f"{DOMAIN}_panel_sidebar_configured"
+_PANEL_LOCK = f"{DOMAIN}_panel_lock"
+
+
+def _panel_lock(hass: HomeAssistant) -> asyncio.Lock:
+    """Serialize panel setup and replacement for a Home Assistant instance."""
+    lock: asyncio.Lock | None = hass.data.get(_PANEL_LOCK)
+    if lock is None:
+        lock = asyncio.Lock()
+        hass.data[_PANEL_LOCK] = lock
+    return lock
 
 
 def _frontend_asset_path(hass: HomeAssistant, filename: str) -> Path:
@@ -70,7 +81,20 @@ async def async_setup_panel(
     cannot be served must degrade to "no panel", never to a failed integration
     setup. Gesture processing and bindings do not depend on any of this.
     """
-    hass.data[_PANEL_SIDEBAR_CONFIGURED] = show_in_sidebar
+    async with _panel_lock(hass):
+        return await _async_setup_panel_locked(hass, show_in_sidebar=show_in_sidebar)
+
+
+async def _async_setup_panel_locked(
+    hass: HomeAssistant, *, show_in_sidebar: bool
+) -> bool:
+    """Register or replace the panel while holding ``_panel_lock``."""
+    previous_panel = (
+        hass.data.get(frontend.DATA_PANELS, {}).get(PANEL_URL_PATH)
+        if frontend.async_panel_exists(hass, PANEL_URL_PATH)
+        else None
+    )
+    panel_removed = False
     try:
         panel_asset = _frontend_asset_path(hass, PANEL_FILENAME)
         iconset_asset = _frontend_asset_path(hass, ICONSET_FILENAME)
@@ -119,8 +143,9 @@ async def async_setup_panel(
         # panel_custom.async_register_panel registers with update=False, so an
         # existing registration must be removed first when toggling visibility
         # in place without unloading the integration.
-        if frontend.async_panel_exists(hass, PANEL_URL_PATH):
+        if previous_panel is not None:
             frontend.async_remove_panel(hass, PANEL_URL_PATH, warn_if_unknown=False)
+            panel_removed = True
 
         await panel_custom.async_register_panel(
             hass,
@@ -154,10 +179,18 @@ async def async_setup_panel(
             },
         )
     except Exception:  # noqa: BLE001 - a panel must never break setup
-        _remove_iconset_url(hass)
+        if panel_removed and previous_panel is not None:
+            hass.data.setdefault(frontend.DATA_PANELS, {})[PANEL_URL_PATH] = (
+                previous_panel
+            )
+            hass.bus.async_fire(frontend.EVENT_PANELS_UPDATED)
+        elif previous_panel is None:
+            hass.data.pop(_PANEL_SIDEBAR_CONFIGURED, None)
+            _remove_iconset_url(hass)
         _LOGGER.exception("Failed to register the BILRESA panel; continuing without it")
         return False
 
+    hass.data[_PANEL_SIDEBAR_CONFIGURED] = show_in_sidebar
     _LOGGER.debug(
         "Registered the BILRESA panel at /%s (show_in_sidebar=%s)",
         PANEL_URL_PATH,
@@ -170,12 +203,13 @@ async def async_sync_panel(
     hass: HomeAssistant, *, show_in_sidebar: bool = True
 ) -> bool:
     """Update the panel registration only when its sidebar option changed."""
-    if (
-        _PANEL_SIDEBAR_CONFIGURED in hass.data
-        and hass.data[_PANEL_SIDEBAR_CONFIGURED] is show_in_sidebar
-    ):
-        return True
-    return await async_setup_panel(hass, show_in_sidebar=show_in_sidebar)
+    async with _panel_lock(hass):
+        if (
+            _PANEL_SIDEBAR_CONFIGURED in hass.data
+            and hass.data[_PANEL_SIDEBAR_CONFIGURED] is show_in_sidebar
+        ):
+            return True
+        return await _async_setup_panel_locked(hass, show_in_sidebar=show_in_sidebar)
 
 
 def async_remove_panel(hass: HomeAssistant) -> None:

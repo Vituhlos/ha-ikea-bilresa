@@ -9,6 +9,7 @@ clean, per-gesture actions — exposed as ``event`` entities, a bus event, and
 from __future__ import annotations
 
 import logging
+from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
@@ -42,8 +43,19 @@ from .presentation import migrate_generated_binding_title
 _LOGGER = logging.getLogger(__name__)
 
 PLATFORMS: list[Platform] = [Platform.EVENT, Platform.NUMBER, Platform.SWITCH]
+_SUBENTRIES_SNAPSHOT = f"{DOMAIN}_subentries_snapshot"
 
 type BilresaConfigEntry = ConfigEntry[BilresaCoordinator]
+
+
+def _subentries_snapshot(
+    entry: BilresaConfigEntry,
+) -> dict[str, tuple[str, dict[str, Any]]]:
+    """Snapshot subentries so options-only updates do not reset active bindings."""
+    return {
+        subentry_id: (subentry.subentry_type, dict(subentry.data))
+        for subentry_id, subentry in getattr(entry, "subentries", {}).items()
+    }
 
 
 async def async_migrate_entry(hass: HomeAssistant, entry: BilresaConfigEntry) -> bool:
@@ -126,6 +138,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: BilresaConfigEntry) -> b
     # depend on it. See panel.py — this is still the Phase 0 spike.
     async_register_commands(hass)
     await async_setup_panel(hass, show_in_sidebar=_show_in_sidebar(entry))
+    hass.data.setdefault(_SUBENTRIES_SNAPSHOT, {})[entry.entry_id] = (
+        _subentries_snapshot(entry)
+    )
 
     # Re-sync bindings in place when a subentry changes — no reload / reconnect.
     entry.async_on_unload(entry.add_update_listener(_async_update_listener))
@@ -140,6 +155,14 @@ async def _async_update_listener(
         await hass.config_entries.async_reload(entry.entry_id)
         return
     await async_sync_panel(hass, show_in_sidebar=_show_in_sidebar(entry))
+
+    snapshots = hass.data.setdefault(_SUBENTRIES_SNAPSHOT, {})
+    current_subentries = _subentries_snapshot(entry)
+    previous_subentries = snapshots.get(entry.entry_id)
+    if previous_subentries is not None and current_subentries == previous_subentries:
+        return
+    snapshots[entry.entry_id] = current_subentries
+
     entry.runtime_data.async_setup_settings(entry)
     entry.runtime_data.async_setup_bindings(entry)
     if hass.is_running:
@@ -150,6 +173,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: BilresaConfigEntry) -> 
     """Unload a config entry."""
     unloaded = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if unloaded:
+        hass.data.get(_SUBENTRIES_SNAPSHOT, {}).pop(entry.entry_id, None)
         # Before stopping the coordinator: a sidebar entry pointing at an
         # unloaded integration is worse than no sidebar entry.
         async_remove_panel(hass)

@@ -1005,31 +1005,36 @@ async def test_native_volume_form_preserves_ceiling(operation, maximum) -> None:
     assert result["data"][CONF_MAX_VOLUME] == (100 if maximum is None else maximum)
 
 
-async def test_options_flow_configures_sidebar_visibility(hass) -> None:
+async def test_options_flow_configures_sidebar_visibility(hass, monkeypatch) -> None:
     """The options flow defaults to showing the sidebar item and persists edits."""
     from tests.ha_common import MockConfigEntry
 
     entry = MockConfigEntry(domain=DOMAIN, data={"url": "ws://matter/ws"})
     entry.add_to_hass(hass)
+    listener = AsyncMock()
+    entry.add_update_listener(listener)
 
-    flow = BilresaConfigFlow.async_get_options_flow(entry)
-    assert isinstance(flow, BilresaOptionsFlow)
-    flow.hass = hass
-    flow.handler = entry.entry_id
+    assert isinstance(
+        BilresaConfigFlow.async_get_options_flow(entry), BilresaOptionsFlow
+    )
+    monkeypatch.setattr(
+        "homeassistant.config_entries._async_get_flow_handler",
+        AsyncMock(return_value=BilresaConfigFlow),
+    )
 
-    result = await flow.async_step_init()
+    result = await hass.config_entries.options.async_init(entry.entry_id)
     assert result["type"] == "form"
     assert result["step_id"] == "init"
     assert result["data_schema"]({}) == {CONF_SHOW_IN_SIDEBAR: True}
 
-    saved = await flow.async_step_init({CONF_SHOW_IN_SIDEBAR: False})
+    saved = await hass.config_entries.options.async_configure(
+        result["flow_id"], user_input={CONF_SHOW_IN_SIDEBAR: False}
+    )
     assert saved["type"] == "create_entry"
     assert saved["data"] == {CONF_SHOW_IN_SIDEBAR: False}
+    assert entry.options == {CONF_SHOW_IN_SIDEBAR: False}
+    listener.assert_awaited_once_with(hass, entry)
 
-    hass.config_entries.async_update_entry(entry, options=saved["data"])
-    reopened = BilresaConfigFlow.async_get_options_flow(entry)
-    reopened.hass = hass
-    reopened.handler = entry.entry_id
-    form = await reopened.async_step_init()
-    assert form["type"] == "form"
-    assert form["data_schema"]({}) == {CONF_SHOW_IN_SIDEBAR: False}
+    reopened = await hass.config_entries.options.async_init(entry.entry_id)
+    assert reopened["type"] == "form"
+    assert reopened["data_schema"]({}) == {CONF_SHOW_IN_SIDEBAR: False}
