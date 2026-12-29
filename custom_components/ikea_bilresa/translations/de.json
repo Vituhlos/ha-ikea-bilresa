@@ -23,6 +23,20 @@
       "already_configured": "IKEA BILRESA ist bereits eingerichtet."
     }
   },
+  "options": {
+    "step": {
+      "init": {
+        "title": "BILRESA-Optionen",
+        "description": "Lege fest, wie das BILRESA-Panel in Home Assistant angezeigt wird.",
+        "data": {
+          "show_in_sidebar": "Panel in der Seitenleiste anzeigen"
+        },
+        "data_description": {
+          "show_in_sidebar": "Fügt IKEA BILRESA für Administratoren zur Home Assistant-Seitenleiste hinzu. Wenn deaktiviert, bleibt das Panel direkt unter /ikea-bilresa erreichbar."
+        }
+      }
+    }
+  },
   "config_subentries": {
     "binding": {
       "title": "Fernbedienung verbinden",

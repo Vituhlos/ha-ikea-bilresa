@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ## [Unreleased]
 
+### Added
+- **Configurable sidebar visibility for the BILRESA panel.** An integration
+  option (**Settings → Devices & Services → IKEA BILRESA → Configure**) lets
+  you turn off the **IKEA BILRESA** sidebar entry while keeping the panel
+  accessible directly at `/ikea-bilresa`.
+
 ## [0.7.0-rc.8] - 2026-12-03
 
 Last release candidate before stable 0.7.0, for the hardware tests of

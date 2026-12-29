@@ -10,10 +10,12 @@ from unittest.mock import AsyncMock, MagicMock
 from custom_components.ikea_bilresa.panel import (
     ICONSET_FILENAME,
     PANEL_ICON,
+    PANEL_TITLE,
     PANEL_URL_PATH,
     STATIC_URL_PATH,
     async_remove_panel,
     async_setup_panel,
+    async_sync_panel,
 )
 
 
@@ -197,6 +199,111 @@ async def test_remove_stops_advertising_the_icon_provider(monkeypatch) -> None:
         hass,
         f"{STATIC_URL_PATH}/{ICONSET_FILENAME}?v=9.9.9",
     )
+
+
+async def test_registers_panel_without_sidebar_entry_when_hidden(monkeypatch) -> None:
+    """Turning off the sidebar keeps /ikea-bilresa reachable without a menu item."""
+    hass = _hass()
+    registrar = _patch(monkeypatch, hass)
+
+    assert await async_setup_panel(hass, show_in_sidebar=False) is True
+
+    kwargs = registrar.await_args.kwargs
+    assert kwargs["frontend_url_path"] == PANEL_URL_PATH
+    assert kwargs["sidebar_title"] is None
+    assert kwargs["sidebar_icon"] is None
+    assert kwargs["require_admin"] is True
+    # Keep the icon provider loaded so toggling the sidebar back on renders the
+    # custom icon immediately without a browser refresh.
+    hass._add_extra_js_url.assert_called_once_with(
+        hass,
+        f"{STATIC_URL_PATH}/{ICONSET_FILENAME}?v=9.9.9",
+    )
+
+
+async def test_hiding_sidebar_keeps_icon_provider_registered(
+    monkeypatch,
+) -> None:
+    """Switching the sidebar off leaves the icon provider loaded for re-enabling."""
+    hass = _hass()
+    registrar = _patch(monkeypatch, hass)
+
+    assert await async_setup_panel(hass, show_in_sidebar=True) is True
+    assert await async_setup_panel(hass, show_in_sidebar=False) is True
+
+    hass._add_extra_js_url.assert_called_once_with(
+        hass,
+        f"{STATIC_URL_PATH}/{ICONSET_FILENAME}?v=9.9.9",
+    )
+    hass._remove_extra_js_url.assert_not_called()
+    assert registrar.await_args.kwargs["sidebar_title"] is None
+    assert registrar.await_args.kwargs["sidebar_icon"] is None
+
+
+async def test_sync_panel_only_reregisters_when_sidebar_option_changes(
+    monkeypatch,
+) -> None:
+    """Editing a binding must not disturb the open panel; toggling options must."""
+    hass = _hass()
+    registrar = _patch(monkeypatch, hass)
+
+    assert await async_setup_panel(hass, show_in_sidebar=True) is True
+    assert await async_sync_panel(hass, show_in_sidebar=True) is True
+    assert registrar.await_count == 1
+
+    assert await async_sync_panel(hass, show_in_sidebar=False) is True
+    assert registrar.await_count == 2
+    assert registrar.await_args.kwargs["sidebar_title"] is None
+    assert registrar.await_args.kwargs["sidebar_icon"] is None
+
+    assert await async_sync_panel(hass, show_in_sidebar=False) is True
+    assert registrar.await_count == 2
+
+    assert await async_sync_panel(hass, show_in_sidebar=True) is True
+    assert registrar.await_count == 3
+    assert registrar.await_args.kwargs["sidebar_title"] == PANEL_TITLE
+    assert registrar.await_args.kwargs["sidebar_icon"] == PANEL_ICON
+
+
+async def test_toggling_sidebar_replaces_existing_panel_in_frontend(
+    monkeypatch,
+) -> None:
+    """Real panel_custom rejects overwrites unless the prior panel is removed."""
+    from homeassistant.components import frontend
+
+    hass = _hass()
+    hass.bus = SimpleNamespace(async_fire=MagicMock())
+    monkeypatch.setattr(
+        "custom_components.ikea_bilresa.panel.Path.is_file",
+        lambda _self: True,
+    )
+    monkeypatch.setattr(
+        "custom_components.ikea_bilresa.panel.async_get_integration",
+        AsyncMock(return_value=SimpleNamespace(version="9.9.9")),
+    )
+    monkeypatch.setattr(
+        "custom_components.ikea_bilresa.panel.frontend.add_extra_js_url",
+        MagicMock(),
+    )
+    monkeypatch.setattr(
+        "custom_components.ikea_bilresa.panel.frontend.remove_extra_js_url",
+        MagicMock(),
+    )
+
+    assert await async_setup_panel(hass, show_in_sidebar=True) is True
+    panel = hass.data[frontend.DATA_PANELS][PANEL_URL_PATH]
+    assert panel.sidebar_title == PANEL_TITLE
+    assert panel.sidebar_icon == PANEL_ICON
+
+    assert await async_sync_panel(hass, show_in_sidebar=False) is True
+    panel = hass.data[frontend.DATA_PANELS][PANEL_URL_PATH]
+    assert panel.sidebar_title is None
+    assert panel.sidebar_icon is None
+
+    assert await async_sync_panel(hass, show_in_sidebar=True) is True
+    panel = hass.data[frontend.DATA_PANELS][PANEL_URL_PATH]
+    assert panel.sidebar_title == PANEL_TITLE
+    assert panel.sidebar_icon == PANEL_ICON
 
 
 def test_panel_asset_has_an_accessible_mobile_exit() -> None:

@@ -25,10 +25,17 @@ from .binding_notices import (
     async_refresh_binding_notices,
     async_setup_binding_notices,
 )
-from .const import CONF_URL, DEFAULT_MATTER_URL, DOMAIN, SUBENTRY_BINDING
+from .const import (
+    CONF_SHOW_IN_SIDEBAR,
+    CONF_URL,
+    DEFAULT_MATTER_URL,
+    DEFAULT_SHOW_IN_SIDEBAR,
+    DOMAIN,
+    SUBENTRY_BINDING,
+)
 from .coordinator import BilresaCoordinator
 from .legacy_triggers import async_setup_legacy_trigger_notice
-from .panel import async_remove_panel, async_setup_panel
+from .panel import async_remove_panel, async_setup_panel, async_sync_panel
 from .panel_api import async_register_commands
 from .presentation import migrate_generated_binding_title
 
@@ -90,6 +97,11 @@ def _matter_server_url(hass: HomeAssistant) -> str:
     return DEFAULT_MATTER_URL
 
 
+def _show_in_sidebar(entry: BilresaConfigEntry) -> bool:
+    """Return whether the BILRESA panel should appear in the sidebar."""
+    return bool(entry.options.get(CONF_SHOW_IN_SIDEBAR, DEFAULT_SHOW_IN_SIDEBAR))
+
+
 async def async_setup_entry(hass: HomeAssistant, entry: BilresaConfigEntry) -> bool:
     """Set up IKEA BILRESA from a config entry."""
     url = entry.data.get(CONF_URL) or _matter_server_url(hass)
@@ -113,7 +125,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: BilresaConfigEntry) -> b
     # "no panel", not to a failed setup. Wheels, bindings and events do not
     # depend on it. See panel.py — this is still the Phase 0 spike.
     async_register_commands(hass)
-    await async_setup_panel(hass)
+    await async_setup_panel(hass, show_in_sidebar=_show_in_sidebar(entry))
 
     # Re-sync bindings in place when a subentry changes — no reload / reconnect.
     entry.async_on_unload(entry.add_update_listener(_async_update_listener))
@@ -127,6 +139,7 @@ async def _async_update_listener(
     if configured_url != entry.runtime_data.url:
         await hass.config_entries.async_reload(entry.entry_id)
         return
+    await async_sync_panel(hass, show_in_sidebar=_show_in_sidebar(entry))
     entry.runtime_data.async_setup_settings(entry)
     entry.runtime_data.async_setup_bindings(entry)
     if hass.is_running:

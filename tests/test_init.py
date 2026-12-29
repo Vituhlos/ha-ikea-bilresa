@@ -3,15 +3,24 @@
 from __future__ import annotations
 
 from types import SimpleNamespace
-from unittest.mock import MagicMock
+from unittest.mock import AsyncMock, MagicMock
 
 from homeassistant.const import Platform
 from homeassistant.helpers.device_registry import DeviceEntryType
 import pytest
 
 import custom_components.ikea_bilresa as integration
-from custom_components.ikea_bilresa import PLATFORMS, async_migrate_entry
-from custom_components.ikea_bilresa.const import SUBENTRY_BINDING
+from custom_components.ikea_bilresa import (
+    PLATFORMS,
+    _async_update_listener,
+    async_migrate_entry,
+    async_setup_entry,
+)
+from custom_components.ikea_bilresa.const import (
+    CONF_SHOW_IN_SIDEBAR,
+    CONF_URL,
+    SUBENTRY_BINDING,
+)
 
 
 def test_only_physical_device_platform_is_forwarded() -> None:
@@ -97,3 +106,79 @@ async def test_migration_rejects_unknown_major_version() -> None:
     entry = SimpleNamespace(version=2, minor_version=1)
 
     assert await async_migrate_entry(SimpleNamespace(), entry) is False
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("options", "expected"),
+    [({}, True), ({CONF_SHOW_IN_SIDEBAR: False}, False)],
+)
+async def test_setup_entry_passes_sidebar_option_to_panel(
+    monkeypatch, options: dict[str, bool], expected: bool
+) -> None:
+    """Setup forwards the configured sidebar visibility option to the panel."""
+    coordinator = SimpleNamespace(
+        url="ws://matter/ws",
+        async_start=AsyncMock(),
+        async_setup_settings=MagicMock(),
+        async_setup_device_links=MagicMock(),
+        async_setup_bindings=MagicMock(),
+    )
+    setup_panel = AsyncMock(return_value=True)
+    monkeypatch.setattr(
+        integration, "BilresaCoordinator", lambda hass, url: coordinator
+    )
+    monkeypatch.setattr(integration, "async_setup_legacy_trigger_notice", MagicMock())
+    monkeypatch.setattr(integration, "async_setup_binding_notices", MagicMock())
+    monkeypatch.setattr(integration, "async_register_commands", MagicMock())
+    monkeypatch.setattr(integration, "async_setup_panel", setup_panel)
+
+    hass = SimpleNamespace(
+        config_entries=SimpleNamespace(
+            async_forward_entry_setups=AsyncMock(),
+        )
+    )
+    entry = SimpleNamespace(
+        entry_id="entry-id",
+        data={CONF_URL: "ws://matter/ws"},
+        options=options,
+        runtime_data=None,
+        async_on_unload=MagicMock(),
+        add_update_listener=MagicMock(return_value=MagicMock()),
+    )
+
+    assert await async_setup_entry(hass, entry) is True
+    setup_panel.assert_awaited_once_with(hass, show_in_sidebar=expected)
+
+
+@pytest.mark.asyncio
+async def test_update_listener_syncs_panel_without_reloading(monkeypatch) -> None:
+    """Changing the sidebar option updates the panel in place without reconnect."""
+    sync_panel = AsyncMock(return_value=True)
+    refresh_notices = MagicMock()
+    monkeypatch.setattr(integration, "async_sync_panel", sync_panel)
+    monkeypatch.setattr(integration, "async_refresh_binding_notices", refresh_notices)
+
+    coordinator = SimpleNamespace(
+        url="ws://matter/ws",
+        async_setup_settings=MagicMock(),
+        async_setup_bindings=MagicMock(),
+    )
+    hass = SimpleNamespace(
+        is_running=True,
+        config_entries=SimpleNamespace(async_reload=AsyncMock()),
+    )
+    entry = SimpleNamespace(
+        entry_id="entry-id",
+        data={CONF_URL: "ws://matter/ws"},
+        options={CONF_SHOW_IN_SIDEBAR: False},
+        runtime_data=coordinator,
+    )
+
+    await _async_update_listener(hass, entry)
+
+    hass.config_entries.async_reload.assert_not_awaited()
+    sync_panel.assert_awaited_once_with(hass, show_in_sidebar=False)
+    coordinator.async_setup_settings.assert_called_once_with(entry)
+    coordinator.async_setup_bindings.assert_called_once_with(entry)
+    refresh_notices.assert_called_once_with(hass, entry)

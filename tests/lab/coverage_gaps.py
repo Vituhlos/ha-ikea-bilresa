@@ -61,6 +61,11 @@ GAPS: dict[str, str] = {
     ),
     "conf:binding_profile": "OUT OF SCOPE: config-flow only, belongs in tests/",
     "conf:copy_from": "OUT OF SCOPE: config-flow only, belongs in tests/",
+    "conf:show_in_sidebar": (
+        "OUT OF SCOPE: integration option for panel sidebar visibility, no"
+        " runtime gesture behaviour; tested in tests/test_panel.py,"
+        " tests/test_config_flow.py and tests/test_init.py"
+    ),
     "conf:button_response": "LAB-01c: instant / fast / multi-press timing",
     "conf:channel_enabled": "LAB-01c: a disabled channel must send nothing",
     "conf:double_press_action": "LAB-01c: double-press verb",

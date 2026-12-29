@@ -14,6 +14,8 @@ DOMAIN = "ikea_bilresa"
 DEFAULT_MATTER_URL = "ws://core-matter-server:5580/ws"
 
 CONF_URL = "url"
+CONF_SHOW_IN_SIDEBAR = "show_in_sidebar"
+DEFAULT_SHOW_IN_SIDEBAR = True
 
 # --- Matter cluster / attribute ids -------------------------------------
 CLUSTER_SWITCH = 0x003B  # 59  Switch cluster
