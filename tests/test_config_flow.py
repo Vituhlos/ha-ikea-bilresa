@@ -1009,9 +1009,13 @@ async def test_native_volume_form_preserves_ceiling(operation, maximum) -> None:
 def _serialized(schema) -> dict[str, dict]:
     """The form as the frontend receives it (HA's own schema serializer)."""
     from homeassistant.helpers import config_validation as cv
-    from probatio import to_field_list
 
-    fields = to_field_list(schema, custom_serializer=cv.custom_serializer)
+    try:
+        from probatio import to_field_list as serialize
+    except ImportError:  # Home Assistant before it moved to probatio
+        from voluptuous_serialize import convert as serialize
+
+    fields = serialize(schema, custom_serializer=cv.custom_serializer)
     return {field["name"]: field for field in fields}
 
 
@@ -1159,7 +1163,13 @@ async def test_options_flow_configures_sidebar_visibility(hass, monkeypatch) -> 
     """The options flow defaults to showing the sidebar item and persists edits."""
     from tests.ha_common import MockConfigEntry
 
-    entry = MockConfigEntry(domain=DOMAIN, data={"url": "ws://matter/ws"})
+    # Home Assistant 2027.1 opens no options flow for an entry not yet migrated.
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        data={"url": "ws://matter/ws"},
+        version=BilresaConfigFlow.VERSION,
+        minor_version=BilresaConfigFlow.MINOR_VERSION,
+    )
     entry.add_to_hass(hass)
     listener = AsyncMock()
     entry.add_update_listener(listener)

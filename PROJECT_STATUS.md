@@ -8,8 +8,8 @@ The dated log up to the first handoff, and the entries `main` wrote on 2026-10-2
 ## 2026-12-30 — 0.7.0-rc.9 prepared locally (Claude Code)
 
 **Goal:** everything open on GitHub in one candidate (owner's request). The manifest
-says `0.7.0-rc.9`. **Local commits only:** nothing pushed, tagged, released or
-answered on GitHub; each of those needs the owner's word.
+says `0.7.0-rc.9`. **Not tagged or released**, reporters not answered; each of
+those needs the owner's word.
 
 **Done**, each in its own commit:
 
@@ -19,25 +19,26 @@ answered on GitHub; each of those needs the owner's word.
   ramp direction `bounce` (brightness and colour temperature, never below 1 %), and a
   ramp direction for the wheel. #97: `on_*` values for a press that switches a light
   on (`turn_on.py`). All optional; a stored binding without them acts as before.
-- `habluetooth` stays below 10. PR 102 (below 11) breaks the tests: the newest
-  `pytest-homeassistant-custom-component` (0.13.375) does not work with it. Whether
-  another test package does was not checked.
+- `habluetooth` stays below 10 where the tests use `pytest-homeassistant-custom-component`
+  (newest 0.13.375 does not work with 10). PR 102 is closed. Home Assistant 2026.12.4
+  pins 7.2.1, 2027.1.0b0 pins 10.0.1, so the pre-release CI job has no cap.
 
-**Verified:** pytest, node, ruff and mypy green. Isolated Home Assistant 2026.12.0
+**Verified:** pytest, node, ruff and mypy green. The full pytest suite also on Home
+Assistant 2026.8.0, 2026.12.4 and 2027.1.0b0 (temporary environments on the Mac). Isolated Home Assistant 2026.12.0
 (disposable Docker, virtual Matter wheel, Demo lights), once per event source: #100,
 #96, #95 and #97 acted as described, the native form opens without a required target,
 and the sidebar option hides the entry while the panel stays registered. The panel
 form was looked at in `tools/panel_preview` (Czech, light, wide).
 
 **Not verified:** a physical remote or lamp; the new fields through Home Assistant's
-own `ha-selector` in a browser; other Home Assistant versions (CI has not run);
+own `ha-selector` in a browser; GitHub CI (no runner assigned on 2026-12-30);
 Home Assistant 2026.12.3 with matter.js 1.6.2 (#77).
 
-**Remaining:** owner's yes for push, CI and the pre-release; then replies to the
+**Remaining:** green CI and the owner's yes for the pre-release; then replies to the
 reporters (drafts for approval first). #89: ask @peter-simon for a trace. **P1 Run A
 on hardware stays required before stable 0.7.0.**
 
-**Git:** branch `stabilize/0.7.0-final`, no remote branch of that name is known here.
+**Git:** branch `stabilize/0.7.0-final`, pushed to `origin` on 2026-12-30 (owner's word).
 
 ## 2026-12-29 — handoff: Virtual Lab on macOS (Claude Code, Sonnet 5.6)
 
