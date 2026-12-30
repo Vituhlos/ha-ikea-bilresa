@@ -1611,6 +1611,26 @@ test("turning around at the limits is offered for a light's level only", () => {
   assert.equal(offered({ hold_target: "cover.a" }, true), false);
 });
 
+test("a hold that cannot turn around at the limits goes back to alternating", () => {
+  const direction = (data) => {
+    const { panel } = actionPanel({
+      hold_action: "ramp",
+      ramp_direction: "bounce",
+      ...data,
+    });
+    panel._t = (key) => key;
+    let offered;
+    panel._selectField = (name, _label, options) => {
+      if (name === "ramp_direction") offered = options.map((item) => item.value);
+      return new FakeNode("div");
+    };
+    withFakeDom(() => panel._holdFields(new FakeNode("div"), false, ["light"]));
+    return [panel._editorData.ramp_direction, offered.includes("bounce")];
+  };
+  assert.deepEqual(direction({ mode: "brightness" }), ["bounce", true]);
+  assert.deepEqual(direction({ mode: "color" }), ["alternate", false]);
+});
+
 test("a hold drops a choice the new target cannot follow", () => {
   const panel = newPanel();
   panel._t = (key) => key;

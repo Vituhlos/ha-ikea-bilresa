@@ -4280,14 +4280,18 @@ class IkeaBilresaPanel extends HTMLElement {
       );
     }
     if (holdAction === "ramp") {
+      const canBounce = this._canBounce(isButton);
+      // Dropped where it would do nothing, as a ramp mode the target lacks is.
+      if (this._editorData.ramp_direction === "bounce" && !canBounce) {
+        this._editorData.ramp_direction = "alternate";
+      }
       const bounce = this._editorData.ramp_direction === "bounce";
       hold.appendChild(
         this._selectField(
           "ramp_direction",
           this._t("field_ramp_direction"),
           ["alternate", "bounce", "up", "down"]
-            // Offered where it does something; a stored one stays visible.
-            .filter((item) => item !== "bounce" || bounce || this._canBounce(isButton))
+            .filter((item) => item !== "bounce" || canBounce)
             .map((direction) => ({
               value: direction,
               label: this._t(`ramp_direction_${direction}`),
