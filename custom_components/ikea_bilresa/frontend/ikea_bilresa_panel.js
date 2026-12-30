@@ -77,6 +77,11 @@ const FALLBACK_SCHEMA = {
     ramp_interval: { min: 0.2, max: 2, step: 0.1, unit: "s" },
     ramp_notches: { min: 1, max: 10, step: 1, unit: null },
     saturation: { min: 0, max: 100, step: 1, unit: "%" },
+    on_brightness: { min: 1, max: 100, step: 1, unit: "%" },
+    on_kelvin: { min: 1500, max: 9000, step: 50, unit: "K" },
+    on_hue: { min: 0, max: 360, step: 1, unit: "°" },
+    on_saturation: { min: 0, max: 100, step: 1, unit: "%" },
+    on_transition: { min: 0, max: 10, step: 0.1, unit: "s" },
   },
   settings_numbers: {
     step: { min: 1, max: 25, step: 1, unit: null },
@@ -3617,7 +3622,9 @@ class IkeaBilresaPanel extends HTMLElement {
         "span",
         null,
         this._t(
-          gesture === "rotation" ? "section_rotation" : `binding_gesture_${gesture}`,
+          ["rotation", "turn_on"].includes(gesture)
+            ? `section_${gesture}`
+            : `binding_gesture_${gesture}`,
         ),
       ),
     );
@@ -4133,6 +4140,7 @@ class IkeaBilresaPanel extends HTMLElement {
     } else {
       this._holdFields(hold, isButton, pressDomains);
     }
+    if (this._switchesLightOn(isButton)) this._turnOnFields(sections);
     form.appendChild(sections);
 
     const actions = el("div", "form-actions");
@@ -4323,6 +4331,94 @@ class IkeaBilresaPanel extends HTMLElement {
     return this._editorData.ramp_direction === "down"
       ? undefined
       : this._actionHelp(target, "open");
+  }
+
+  // Whether any press of the form can switch a light on. A form that already
+  // holds such a value keeps showing it.
+  _switchesLightOn(isButton) {
+    const data = this._editorData;
+    const choices = this._editorChoices;
+    const lights = (target, action) =>
+      ["toggle", "on"].includes(action || "toggle") &&
+      targetList(target).some((entity) => domainOf(entity) === "light");
+    return (
+      ["on_brightness", "on_color_mode", "on_transition"].some((name) => data[name]) ||
+      lights(data.click_target || (isButton ? undefined : data.target), choices.click_action) ||
+      lights(data.double_press_target, choices.double_press) ||
+      (!isButton && lights(data.triple_press_target, choices.triple_press)) ||
+      (data.hold_action === "toggle" && lights(data.hold_target, data.hold_target_action))
+    );
+  }
+
+  // What a press that switches a light on sets it to; nothing by default.
+  _turnOnFields(sections) {
+    const data = this._editorData;
+    const section = this._formSection(sections, "turn_on");
+    section.appendChild(
+      this._selectField(
+        "on_brightness_mode",
+        this._t("field_on_brightness_mode"),
+        ["unchanged", "set"].map((choice) => ({
+          value: choice,
+          label: this._t(`on_${choice}`),
+        })),
+        {
+          value: data.on_brightness === undefined ? "unchanged" : "set",
+          help: this._t("turn_on_help"),
+          onChoose: (next) => {
+            data.on_brightness = next === "set" ? 100 : undefined;
+          },
+        },
+      ),
+    );
+    if (data.on_brightness !== undefined) {
+      section.appendChild(
+        this._numberField("on_brightness", this._t("field_on_brightness")),
+      );
+    }
+    section.appendChild(
+      this._selectField(
+        "on_color_mode",
+        this._t("field_on_color_mode"),
+        [
+          { value: "unchanged", label: this._t("on_unchanged") },
+          ...["color_temp", "color"].map((mode) => ({
+            value: mode,
+            label: this._t(`on_color_mode_${mode}`),
+          })),
+        ],
+        {
+          value: data.on_color_mode || "unchanged",
+          onChoose: (next) => {
+            data.on_color_mode = next === "unchanged" ? undefined : next;
+            data.on_kelvin = next === "color_temp" ? 2700 : undefined;
+            data.on_hue = next === "color" ? 30 : undefined;
+            data.on_saturation = next === "color" ? 100 : undefined;
+          },
+        },
+      ),
+    );
+    if (data.on_color_mode === "color_temp") {
+      section.appendChild(this._numberField("on_kelvin", this._t("field_on_kelvin")));
+    }
+    if (data.on_color_mode === "color") {
+      section.appendChild(
+        this._numberField("on_hue", this._t("field_on_hue"), {
+          help: this._t("field_on_hue_help"),
+        }),
+      );
+      section.appendChild(
+        this._numberField("on_saturation", this._t("field_on_saturation"), {
+          fallback: 100,
+        }),
+      );
+    }
+    section.appendChild(
+      this._numberField("on_transition", this._t("field_on_transition"), {
+        help: this._t("field_on_transition_help"),
+        fallback: 0,
+      }),
+    );
   }
 
   // Which saturation a turned or ramped colour gets: absent keeps the light's

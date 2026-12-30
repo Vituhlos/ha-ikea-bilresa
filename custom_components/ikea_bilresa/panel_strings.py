@@ -245,6 +245,24 @@ STRINGS: dict[str, dict[str, str]] = {
             "Each short press activates the next scene, in this order."
         ),
         "section_rotation": "Rotation",
+        "section_turn_on": ("When a press switches a light on"),
+        "turn_on_help": (
+            "For the lights that this control toggles or turns on. Turning and "
+            "holding never change these values."
+        ),
+        "field_on_brightness_mode": ("Brightness"),
+        "field_on_brightness": ("Brightness"),
+        "on_unchanged": ("Unchanged"),
+        "on_set": ("Set to a value"),
+        "field_on_color_mode": ("Colour"),
+        "on_color_mode_color_temp": ("White temperature"),
+        "on_color_mode_color": ("Colour"),
+        "field_on_kelvin": ("White temperature"),
+        "field_on_hue": ("Hue"),
+        "field_on_hue_help": ("0 is red, 120 green, 240 blue, 280 purple."),
+        "field_on_saturation": ("Saturation"),
+        "field_on_transition": ("Fade when switching on"),
+        "field_on_transition_help": ("0 s sends none."),
         "click_toggle": "Toggle target",
         "click_on": "Turn target on",
         "click_off": "Turn target off",
@@ -362,6 +380,7 @@ STRINGS: dict[str, dict[str, str]] = {
             "Configure this control before testing it."
         ),
         "validation_invalid_value": "Choose or enter a valid value.",
+        "validation_value_required": ("Fill in this value."),
         "validation_target_required": "Choose a target.",
         "validation_rotation_or_press_required": (
             "Choose a target for the rotation, or set up at least one press."
@@ -869,6 +888,24 @@ STRINGS: dict[str, dict[str, str]] = {
             "Každý krátký stisk aktivuje další scénu v tomto pořadí."
         ),
         "section_rotation": "Otáčení",
+        "section_turn_on": ("Když stisk zapne světlo"),
+        "turn_on_help": (
+            "Pro světla, která tento ovladač přepíná nebo zapíná. Otáčení ani "
+            "podržení tyto hodnoty nemění."
+        ),
+        "field_on_brightness_mode": ("Jas"),
+        "field_on_brightness": ("Jas"),
+        "on_unchanged": ("Beze změny"),
+        "on_set": ("Nastavit na hodnotu"),
+        "field_on_color_mode": ("Barva"),
+        "on_color_mode_color_temp": ("Teplota bílé"),
+        "on_color_mode_color": ("Barva"),
+        "field_on_kelvin": ("Teplota bílé"),
+        "field_on_hue": ("Odstín"),
+        "field_on_hue_help": ("0 je červená, 120 zelená, 240 modrá, 280 fialová."),
+        "field_on_saturation": ("Sytost"),
+        "field_on_transition": ("Prolnutí při zapnutí"),
+        "field_on_transition_help": ("0 s žádné neposílá."),
         "click_toggle": "Přepnout cíl",
         "click_on": "Zapnout cíl",
         "click_off": "Vypnout cíl",
@@ -986,6 +1023,7 @@ STRINGS: dict[str, dict[str, str]] = {
             "Před testem nejdřív nastavte tento ovládací prvek."
         ),
         "validation_invalid_value": "Vyberte nebo zadejte platnou hodnotu.",
+        "validation_value_required": ("Vyplňte tuto hodnotu."),
         "validation_target_required": "Vyberte cíl.",
         "validation_rotation_or_press_required": (
             "Vyberte cíl otáčení, nebo nastavte aspoň jeden stisk."
@@ -1504,6 +1542,24 @@ STRINGS: dict[str, dict[str, str]] = {
             "Jedes kurze Drücken aktiviert die nächste Szene in dieser Reihenfolge."
         ),
         "section_rotation": "Drehung",
+        "section_turn_on": ("Wenn ein Tastendruck eine Lampe einschaltet"),
+        "turn_on_help": (
+            "Für die Lampen, die dieses Bedienelement umschaltet oder einschaltet. "
+            "Drehen und Halten ändern diese Werte nicht."
+        ),
+        "field_on_brightness_mode": ("Helligkeit"),
+        "field_on_brightness": ("Helligkeit"),
+        "on_unchanged": ("Unverändert"),
+        "on_set": ("Auf einen Wert setzen"),
+        "field_on_color_mode": ("Farbe"),
+        "on_color_mode_color_temp": ("Farbtemperatur"),
+        "on_color_mode_color": ("Farbe"),
+        "field_on_kelvin": ("Farbtemperatur"),
+        "field_on_hue": ("Farbton"),
+        "field_on_hue_help": ("0 ist Rot, 120 Grün, 240 Blau, 280 Violett."),
+        "field_on_saturation": ("Sättigung"),
+        "field_on_transition": ("Überblendung beim Einschalten"),
+        "field_on_transition_help": ("0 s sendet keine."),
         "click_toggle": "Ziel umschalten",
         "click_on": "Ziel einschalten",
         "click_off": "Ziel ausschalten",
@@ -1633,6 +1689,7 @@ STRINGS: dict[str, dict[str, str]] = {
             "Konfiguriere dieses Bedienelement, bevor du es testest."
         ),
         "validation_invalid_value": "Wähle oder gib einen gültigen Wert ein.",
+        "validation_value_required": ("Gib diesen Wert ein."),
         "validation_target_required": "Wähle ein Ziel.",
         "validation_rotation_or_press_required": (
             "Wähle ein Ziel für die Drehung oder richte mindestens einen "

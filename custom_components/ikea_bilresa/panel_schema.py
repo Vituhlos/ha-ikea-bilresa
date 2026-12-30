@@ -22,6 +22,11 @@ from .const import (
     CONF_MAX_BRIGHTNESS,
     CONF_MAX_VOLUME,
     CONF_MIN_BRIGHTNESS,
+    CONF_ON_BRIGHTNESS,
+    CONF_ON_HUE,
+    CONF_ON_KELVIN,
+    CONF_ON_SATURATION,
+    CONF_ON_TRANSITION,
     CONF_RAMP_INTERVAL,
     CONF_RAMP_NOTCHES,
     CONF_SATURATION,
@@ -65,6 +70,11 @@ BINDING_NUMBERS: dict[str, NumberField] = {
     CONF_RAMP_INTERVAL: NumberField(0.2, 2, 0.1, "s"),
     CONF_RAMP_NOTCHES: NumberField(1, 10, 1),
     CONF_SATURATION: NumberField(0, 100, 1, "%"),
+    CONF_ON_BRIGHTNESS: NumberField(1, 100, 1, "%"),
+    CONF_ON_KELVIN: NumberField(1500, 9000, 50, "K"),
+    CONF_ON_HUE: NumberField(0, 360, 1, "°"),
+    CONF_ON_SATURATION: NumberField(0, 100, 1, "%"),
+    CONF_ON_TRANSITION: NumberField(0, 10, 0.1, "s"),
 }
 
 # The dial is the 1-100 number entity each channel carries; its step is in the

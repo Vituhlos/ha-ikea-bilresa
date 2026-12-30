@@ -59,6 +59,30 @@ GAPS: dict[str, str] = {
         "LAB-01b (deferred): runtime behaviour the lab does not exercise yet"
         " (the lab light has no colour model); unit tested in tests/test_binding.py"
     ),
+    "conf:on_brightness": (
+        "LAB-01c (deferred): runtime behaviour the lab does not exercise yet"
+        " (values of a press that switches on); unit tested in tests/test_turn_on.py"
+    ),
+    "conf:on_color_mode": (
+        "LAB-01c (deferred): runtime behaviour the lab does not exercise yet"
+        " (values of a press that switches on); unit tested in tests/test_turn_on.py"
+    ),
+    "conf:on_kelvin": (
+        "LAB-01c (deferred): runtime behaviour the lab does not exercise yet"
+        " (values of a press that switches on); unit tested in tests/test_turn_on.py"
+    ),
+    "conf:on_hue": (
+        "LAB-01c (deferred): runtime behaviour the lab does not exercise yet"
+        " (values of a press that switches on); unit tested in tests/test_turn_on.py"
+    ),
+    "conf:on_saturation": (
+        "LAB-01c (deferred): runtime behaviour the lab does not exercise yet"
+        " (values of a press that switches on); unit tested in tests/test_turn_on.py"
+    ),
+    "conf:on_transition": (
+        "LAB-01c (deferred): runtime behaviour the lab does not exercise yet"
+        " (values of a press that switches on); unit tested in tests/test_turn_on.py"
+    ),
     "conf:acceleration": (
         "LAB-01d: the v2 generator varies it, but no test asserts its effect"
         " (the effect oracles skip accelerated runs)"

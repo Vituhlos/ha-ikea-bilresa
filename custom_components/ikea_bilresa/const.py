@@ -214,6 +214,16 @@ CONF_ROTATE_OFF_SWITCH = "rotate_off_switch"
 # The saturation of every colour a colour rotation or ramp sets (absent: the
 # light's own is kept).
 CONF_SATURATION = "saturation"
+# What a press that switches a light on sets it to (each absent: unchanged).
+CONF_ON_BRIGHTNESS = "on_brightness"
+CONF_ON_COLOR_MODE = "on_color_mode"
+CONF_ON_KELVIN = "on_kelvin"
+CONF_ON_HUE = "on_hue"
+CONF_ON_SATURATION = "on_saturation"
+CONF_ON_TRANSITION = "on_transition"
+ON_COLOR_TEMP = "color_temp"
+ON_COLOR = "color"
+ON_COLOR_MODES = [ON_COLOR_TEMP, ON_COLOR]
 CONF_SCENES = "scenes"
 
 # Flow-only convenience fields used when creating a binding.

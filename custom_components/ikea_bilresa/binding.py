@@ -168,6 +168,7 @@ from .gesture_actions import (
     result_label,
 )
 from .trace import RotationTrace
+from .turn_on import TurnOnDefaults
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -502,6 +503,7 @@ class LightBinding:
         self._cover_moving_state = "opening"
         self._owed_stop_unsub: Callable[[], None] | None = None
         self._owed_stop_expiry_unsub: Callable[[], None] | None = None
+        self._turn_on = TurnOnDefaults(data)
         self._ramp_direction = data.get(CONF_RAMP_DIRECTION, DEFAULT_RAMP_DIRECTION)
         self._ramp_up = self._ramp_direction != RAMP_DIRECTION_DOWN
         # Whether the way of a hold changes from one hold to the next.
@@ -2775,6 +2777,14 @@ class LightBinding:
             self._report_activity("skipped", reason=reason)
             return
         domain, service, data = call
+        label = result_label(target, action)
+        if (
+            state is not None
+            and target.startswith("light.")
+            and self._turn_on.switches_on(state, action)
+        ):
+            domain, service, data = "light", "turn_on", self._turn_on.data(state)
+            label = "turn_on"
         if passes_variables(target, action):
             data = {**data, "variables": self._script_variables(gesture)}
         self._call_entity(
@@ -2784,7 +2794,7 @@ class LightBinding:
             data=data or None,
             result={
                 "kind": "entity_action",
-                "action": result_label(target, action),
+                "action": label,
                 "target": target,
             },
         )
@@ -2809,12 +2819,27 @@ class LightBinding:
             )
         if service == "turn_off":
             self._off_intent_until = time.monotonic() + _OFF_INTENT_SECONDS
+        result = {"kind": "entity_action", "action": service, "target": self._target}
+        if service == "turn_on":
+            # Lights that can show different things get different values.
+            groups: list[tuple[dict[str, Any], list[str]]] = []
+            for member in self._available_targets():
+                state = self.hass.states.get(member)
+                values = self._turn_on.data(state) if state is not None else {}
+                for known, members in groups:
+                    if known == values:
+                        members.append(member)
+                        break
+                else:
+                    groups.append((values, [member]))
+            if any(values for values, _members in groups):
+                for values, members in groups:
+                    self._call_entity(
+                        "light", service, members, data=values or None, result=result
+                    )
+                return
         self._call_entity(
-            domain,
-            service,
-            list(self._targets),
-            data=data or None,
-            result={"kind": "entity_action", "action": service, "target": self._target},
+            domain, service, list(self._targets), data=data or None, result=result
         )
 
     def _run_sequence(self, gesture: str) -> None:

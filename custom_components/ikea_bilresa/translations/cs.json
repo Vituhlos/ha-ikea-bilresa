@@ -66,6 +66,12 @@
             "first_notch_transition": "Prolnutí prvního cvaknutí (s, prázdné: žádné)",
             "rotate_off_switch": "Přepínač vypnutý při otáčení (volitelné)",
             "saturation": "Režim barvy: pevná sytost (%, prázdné: ponechat sytost světla)",
+            "on_brightness": "Zapnutí světla: jas (%, prázdné: beze změny)",
+            "on_color_mode": "Zapnutí světla: barva (prázdné: beze změny)",
+            "on_kelvin": "Zapnutí světla: teplota bílé (K)",
+            "on_hue": "Zapnutí světla: odstín (°)",
+            "on_saturation": "Zapnutí světla: sytost (%, prázdné: 100)",
+            "on_transition": "Zapnutí světla: prolnutí (s, prázdné: žádné)",
             "click_action": "Akce jednoduchého stisku tlačítka (prázdné: přepnout, u skriptu nebo scény spustit)",
             "button_response": "Odezva tlačítka",
             "click_target": "Cíl jednoduchého stisku",
@@ -114,6 +120,12 @@
             "first_notch_transition": "Prolnutí prvního cvaknutí (s, prázdné: žádné)",
             "rotate_off_switch": "Přepínač vypnutý při otáčení (volitelné)",
             "saturation": "Režim barvy: pevná sytost (%, prázdné: ponechat sytost světla)",
+            "on_brightness": "Zapnutí světla: jas (%, prázdné: beze změny)",
+            "on_color_mode": "Zapnutí světla: barva (prázdné: beze změny)",
+            "on_kelvin": "Zapnutí světla: teplota bílé (K)",
+            "on_hue": "Zapnutí světla: odstín (°)",
+            "on_saturation": "Zapnutí světla: sytost (%, prázdné: 100)",
+            "on_transition": "Zapnutí světla: prolnutí (s, prázdné: žádné)",
             "click_action": "Akce jednoduchého stisku tlačítka (prázdné: přepnout, u skriptu nebo scény spustit)",
             "button_response": "Odezva tlačítka",
             "click_target": "Cíl jednoduchého stisku",
@@ -152,7 +164,8 @@
         "actions_required": "Akce ke spuštění nastavte nejdřív v panelu BILRESA, nebo zvolte jinou akci.",
         "scenes_replace_short_press": "Procházení scén nahrazuje krátký stisk, takže nemůže spouštět akce. Vypněte procházení scén, nebo zvolte jinou akci.",
         "rotation_or_press_required": "Zvolte, co má otáčení ovládat, nebo nastavte aspoň jeden stisk.",
-        "ramp_needs_rotation_target": "Podržení plynule mění to, co ovládá otáčení. Zvolte cíl otáčení, nebo jinou akci podržení."
+        "ramp_needs_rotation_target": "Podržení plynule mění to, co ovládá otáčení. Zvolte cíl otáčení, nebo jinou akci podržení.",
+        "value_required": "Vyplňte tuto hodnotu, nebo nechte barvu prázdnou."
       },
       "abort": {
         "no_devices": "Zatím se nenašlo žádné podporované zařízení BILRESA. Ověřte, že zařízení funguje v integraci Matter, a zkuste to znovu."
@@ -284,6 +297,12 @@
         "bounce": "Obracet směr na krajích (světla: jas, teplota bílé)",
         "up": "Vždy nahoru (zesvětlit nebo otevřít)",
         "down": "Vždy dolů (stmívat nebo zavřít)"
+      }
+    },
+    "on_color_mode": {
+      "options": {
+        "color_temp": "Teplota bílé",
+        "color": "Barva"
       }
     },
     "step_curve": {

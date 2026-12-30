@@ -66,6 +66,12 @@
             "first_notch_transition": "Überblendung der ersten Rasterstufe (s, leer: keine)",
             "rotate_off_switch": "Beim Drehen ausgeschalteter Schalter (optional)",
             "saturation": "Farbmodus: feste Sättigung (%, leer: die der Lampe beibehalten)",
+            "on_brightness": "Lampe einschalten: Helligkeit (%, leer: unverändert)",
+            "on_color_mode": "Lampe einschalten: Farbe (leer: unverändert)",
+            "on_kelvin": "Lampe einschalten: Farbtemperatur (K)",
+            "on_hue": "Lampe einschalten: Farbton (°)",
+            "on_saturation": "Lampe einschalten: Sättigung (%, leer: 100)",
+            "on_transition": "Lampe einschalten: Überblendung (s, leer: keine)",
             "click_action": "Aktion bei einfachem Tastendruck (leer: umschalten, oder ein Skript oder eine Szene ausführen)",
             "button_response": "Tastenreaktion",
             "click_target": "Ziel für einfachen Tastendruck",
@@ -114,6 +120,12 @@
             "first_notch_transition": "Überblendung der ersten Rasterstufe (s, leer: keine)",
             "rotate_off_switch": "Beim Drehen ausgeschalteter Schalter (optional)",
             "saturation": "Farbmodus: feste Sättigung (%, leer: die der Lampe beibehalten)",
+            "on_brightness": "Lampe einschalten: Helligkeit (%, leer: unverändert)",
+            "on_color_mode": "Lampe einschalten: Farbe (leer: unverändert)",
+            "on_kelvin": "Lampe einschalten: Farbtemperatur (K)",
+            "on_hue": "Lampe einschalten: Farbton (°)",
+            "on_saturation": "Lampe einschalten: Sättigung (%, leer: 100)",
+            "on_transition": "Lampe einschalten: Überblendung (s, leer: keine)",
             "click_action": "Aktion bei einfachem Tastendruck (leer: umschalten, oder ein Skript oder eine Szene ausführen)",
             "button_response": "Tastenreaktion",
             "click_target": "Ziel für einfachen Tastendruck",
@@ -152,7 +164,8 @@
         "actions_required": "Lege die auszuführenden Aktionen zuerst im BILRESA-Panel fest oder wähle eine andere Aktion.",
         "scenes_replace_short_press": "Das Durchschalten von Szenen ersetzt das kurze Drücken, daher kann es keine Aktionen ausführen. Schalte das Durchschalten aus oder wähle eine andere Aktion.",
         "rotation_or_press_required": "Wähle, was das Drehen steuert, oder richte mindestens einen Tastendruck ein.",
-        "ramp_needs_rotation_target": "Das Gedrückthalten passt an, was das Drehen steuert. Wähle ein Ziel für die Drehung oder eine andere Aktion."
+        "ramp_needs_rotation_target": "Das Gedrückthalten passt an, was das Drehen steuert. Wähle ein Ziel für die Drehung oder eine andere Aktion.",
+        "value_required": "Gib diesen Wert ein oder lass die Farbe leer."
       },
       "abort": {
         "no_devices": "Es wurden noch keine unterstützten BILRESA-Geräte entdeckt. Stelle sicher, dass das Gerät in der Matter-Integration funktioniert, und versuche es erneut."
@@ -284,6 +297,12 @@
         "bounce": "An den Grenzen umkehren (Lampen: Helligkeit, Farbtemperatur)",
         "up": "Immer aufwärts (heller oder öffnen)",
         "down": "Immer abwärts (dunkler oder schließen)"
+      }
+    },
+    "on_color_mode": {
+      "options": {
+        "color_temp": "Farbtemperatur",
+        "color": "Farbe"
       }
     },
     "step_curve": {

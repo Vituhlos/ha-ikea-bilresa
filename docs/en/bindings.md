@@ -186,6 +186,23 @@ Home Assistant write an error to its log; the live activity still says the actio
 was accepted, because the call is sent without waiting for the device. A binding
 saved before these actions existed keeps working as it was.
 
+## Switching a light on with set values
+
+A light normally comes back the way it was. In the section **When a press switches
+a light on** you can choose what it gets instead: a **brightness**, a **white
+temperature** or a **colour** (hue and saturation), and a **fade**. Each is
+optional; what you leave alone is not sent.
+
+- It applies to every press of the binding (single, double, triple, hold) that
+  toggles or turns on a light. *Toggle* on a lit light switches it off as usual.
+  *Turn on* sets the values on a lit light too.
+- Turning the wheel and hold-to-ramp never change these values, so after a dim
+  purple evening the next switch-on gives the chosen white again.
+- A light only gets what it can show: a brightness-only bulb gets the brightness,
+  and a white temperature is kept within the light's range.
+- The values belong to this binding. Another remote, an app or a wall switch
+  switches the light on as before, and so does a **Run actions** gesture.
+
 ## Running Home Assistant actions
 
 When one action on one target is not enough, set a gesture (short press, double

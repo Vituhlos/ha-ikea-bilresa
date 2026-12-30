@@ -66,6 +66,12 @@
             "first_notch_transition": "Fade of the first notch (s, empty: none)",
             "rotate_off_switch": "Switch turned off while turning (optional)",
             "saturation": "Colour mode: fixed saturation (%, empty: keep the light's own)",
+            "on_brightness": "Switching a light on: brightness (%, empty: unchanged)",
+            "on_color_mode": "Switching a light on: colour (empty: unchanged)",
+            "on_kelvin": "Switching a light on: white temperature (K)",
+            "on_hue": "Switching a light on: hue (°)",
+            "on_saturation": "Switching a light on: saturation (%, empty: 100)",
+            "on_transition": "Switching a light on: fade (s, empty: none)",
             "click_action": "Button single-press action (empty: toggle, or run a script or a scene)",
             "button_response": "Button response",
             "click_target": "Single-press target",
@@ -114,6 +120,12 @@
             "first_notch_transition": "Fade of the first notch (s, empty: none)",
             "rotate_off_switch": "Switch turned off while turning (optional)",
             "saturation": "Colour mode: fixed saturation (%, empty: keep the light's own)",
+            "on_brightness": "Switching a light on: brightness (%, empty: unchanged)",
+            "on_color_mode": "Switching a light on: colour (empty: unchanged)",
+            "on_kelvin": "Switching a light on: white temperature (K)",
+            "on_hue": "Switching a light on: hue (°)",
+            "on_saturation": "Switching a light on: saturation (%, empty: 100)",
+            "on_transition": "Switching a light on: fade (s, empty: none)",
             "click_action": "Button single-press action (empty: toggle, or run a script or a scene)",
             "button_response": "Button response",
             "click_target": "Single-press target",
@@ -152,7 +164,8 @@
         "actions_required": "Set the actions to run in the BILRESA panel first, or choose another action.",
         "scenes_replace_short_press": "Cycling scenes replaces the short press, so it cannot run actions. Turn scene cycling off or choose another action.",
         "rotation_or_press_required": "Choose what the rotation controls, or set up at least one press.",
-        "ramp_needs_rotation_target": "A hold ramps what the rotation controls. Choose a rotation target, or another hold action."
+        "ramp_needs_rotation_target": "A hold ramps what the rotation controls. Choose a rotation target, or another hold action.",
+        "value_required": "Fill in this value, or leave the colour empty."
       },
       "abort": {
         "no_devices": "No supported BILRESA devices have been discovered yet. Make sure the device works in the Matter integration, then try again."
@@ -284,6 +297,12 @@
         "bounce": "Turn around at the limits (lights: brightness, colour temperature)",
         "up": "Always up (brighten or open)",
         "down": "Always down (dim or close)"
+      }
+    },
+    "on_color_mode": {
+      "options": {
+        "color_temp": "White temperature",
+        "color": "Colour"
       }
     },
     "step_curve": {

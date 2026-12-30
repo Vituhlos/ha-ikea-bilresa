@@ -2302,6 +2302,55 @@ test("the colour saturation is kept until a fixed one is chosen", () => {
   assert.equal(panel._editorData.saturation, undefined);
 });
 
+test("the values for switching on show only when a press can switch a light", () => {
+  const shows = (data, isButton = false) => {
+    const { panel } = actionPanel({ target: undefined, ...data });
+    return panel._switchesLightOn(isButton);
+  };
+  assert.equal(shows({ target: "light.a" }), true);
+  assert.equal(shows({ target: "light.a", click_action: "off" }), false);
+  assert.equal(shows({ target: "light.a", click_target: "switch.a" }), false);
+  assert.equal(shows({ double_press_target: "light.a" }, true), true);
+  assert.equal(shows({ hold_target: "light.a", hold_action: "ramp" }, true), false);
+  // A stored value is never hidden.
+  assert.equal(shows({ target: "switch.a", on_brightness: 50 }), true);
+});
+
+test("choosing a colour for switching on fills in and clears its values", () => {
+  const { panel } = actionPanel();
+  panel._t = (key) => key;
+  const draw = () => {
+    const seen = {};
+    panel._formSection = () => new FakeNode("section");
+    panel._selectField = (name, _label, _options, options) => {
+      seen[name] = options;
+      return new FakeNode("div");
+    };
+    panel._numberField = (name) => {
+      seen[name] = true;
+      return new FakeNode("div");
+    };
+    panel._turnOnFields(null);
+    return seen;
+  };
+
+  assert.deepEqual(Object.keys(draw()), [
+    "on_brightness_mode",
+    "on_color_mode",
+    "on_transition",
+  ]);
+  draw().on_brightness_mode.onChoose("set");
+  draw().on_color_mode.onChoose("color_temp");
+  assert.equal(panel._editorData.on_brightness, 100);
+  assert.equal(panel._editorData.on_kelvin, 2700);
+  assert.ok(draw().on_kelvin && !draw().on_hue);
+  draw().on_color_mode.onChoose("color");
+  assert.equal(panel._editorData.on_kelvin, undefined);
+  assert.equal(panel._editorData.on_saturation, 100);
+  draw().on_color_mode.onChoose("unchanged");
+  assert.equal(panel._editorData.on_hue, undefined);
+});
+
 test("a gesture that runs actions needs some before it can be saved", () => {
   const { panel } = actionPanel();
   panel._chooseGesture("double_press", "run");

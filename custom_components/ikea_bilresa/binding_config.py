@@ -42,6 +42,12 @@ from .const import (
     CONF_MIN_BRIGHTNESS,
     CONF_MODE,
     CONF_NODE_ID,
+    CONF_ON_BRIGHTNESS,
+    CONF_ON_COLOR_MODE,
+    CONF_ON_HUE,
+    CONF_ON_KELVIN,
+    CONF_ON_SATURATION,
+    CONF_ON_TRANSITION,
     CONF_RAMP_DIRECTION,
     CONF_RAMP_INTERVAL,
     CONF_RAMP_MODE,
@@ -77,6 +83,9 @@ from .const import (
     MAX_BINDING_TARGETS,
     MODES,
     MULTI_TARGET_MODES,
+    ON_COLOR,
+    ON_COLOR_MODES,
+    ON_COLOR_TEMP,
     RAMP_DIRECTIONS,
     STEP_CURVES,
     TARGET_ACTIONS,
@@ -86,6 +95,16 @@ from .const import (
 )
 from .gesture_actions import action_is_supported
 from .panel_schema import BINDING_NUMBERS
+
+# The settings of a press that switches a light on, the same on both controllers.
+TURN_ON_FIELDS = (
+    CONF_ON_BRIGHTNESS,
+    CONF_ON_COLOR_MODE,
+    CONF_ON_KELVIN,
+    CONF_ON_HUE,
+    CONF_ON_SATURATION,
+    CONF_ON_TRANSITION,
+)
 
 BINDING_OPTIONAL_FIELDS = (
     CONF_TARGET,
@@ -104,6 +123,7 @@ BINDING_OPTIONAL_FIELDS = (
     CONF_FIRST_NOTCH_TRANSITION,
     CONF_ROTATE_OFF_SWITCH,
     CONF_SATURATION,
+    *TURN_ON_FIELDS,
 )
 
 # Each gesture that can run an action sequence, with the field that says what it
@@ -150,6 +170,7 @@ BINDING_EDIT_FIELDS = (
     CONF_FIRST_NOTCH_TRANSITION,
     CONF_ROTATE_OFF_SWITCH,
     CONF_SATURATION,
+    *TURN_ON_FIELDS,
 )
 
 BUTTON_BINDING_EDIT_FIELDS = (
@@ -169,6 +190,7 @@ BUTTON_BINDING_EDIT_FIELDS = (
     CONF_RAMP_MODE,
     CONF_RAMP_NOTCHES,
     CONF_SATURATION,
+    *TURN_ON_FIELDS,
 )
 
 _ENTITY_ID = vol.Match(r"^[a-z0-9_]+\.[a-z0-9_]+$")
@@ -199,6 +221,15 @@ def _sequence(value: Any) -> list[dict[str, Any]]:
         raise vol.Invalid("not a valid action sequence") from err
     return value
 
+
+_TURN_ON_SCHEMA = {
+    vol.Optional(CONF_ON_COLOR_MODE): vol.In(ON_COLOR_MODES),
+    **{
+        vol.Optional(field): BINDING_NUMBERS[field].validator()
+        for field in TURN_ON_FIELDS
+        if field in BINDING_NUMBERS
+    },
+}
 
 _WHEEL_SCHEMA = vol.Schema(
     {
@@ -263,6 +294,7 @@ _WHEEL_SCHEMA = vol.Schema(
         # Absent: alternate, as every wheel binding saved before did.
         vol.Optional(CONF_RAMP_DIRECTION): vol.In(RAMP_DIRECTIONS),
         vol.Optional(CONF_SATURATION): BINDING_NUMBERS[CONF_SATURATION].validator(),
+        **_TURN_ON_SCHEMA,
         vol.Optional(CONF_FIRST_NOTCH_TRANSITION): BINDING_NUMBERS[
             CONF_FIRST_NOTCH_TRANSITION
         ].validator(),
@@ -309,6 +341,7 @@ _BUTTON_SCHEMA = vol.Schema(
         ),
         vol.Optional(CONF_RAMP_MODE): vol.In(MODES),
         vol.Optional(CONF_SATURATION): BINDING_NUMBERS[CONF_SATURATION].validator(),
+        **_TURN_ON_SCHEMA,
     },
     extra=vol.PREVENT_EXTRA,
 )
@@ -363,6 +396,12 @@ def normalize_binding_data(
     for action_field, sequence_field in _SEQUENCE_GESTURES:
         if candidate.get(action_field) != ACTION_RUN:
             candidate.pop(sequence_field, None)
+    # A colour value only means something with the colour it belongs to.
+    if candidate.get(CONF_ON_COLOR_MODE) != ON_COLOR_TEMP:
+        candidate.pop(CONF_ON_KELVIN, None)
+    if candidate.get(CONF_ON_COLOR_MODE) != ON_COLOR:
+        candidate.pop(CONF_ON_HUE, None)
+        candidate.pop(CONF_ON_SATURATION, None)
     if not is_button and isinstance(candidate.get(CONF_TARGET), list | tuple):
         # One entity keeps the historic string shape, so a binding saved with
         # a single light reads exactly like one saved before multi-light
@@ -488,6 +527,13 @@ def binding_errors(data: dict[str, Any]) -> dict[str, str]:
             errors[CONF_RAMP_MODE] = "multiple_targets_require_light_mode"
         elif not all(mode_supports_target(ramp_mode, t) for t in ramped):
             errors[CONF_RAMP_MODE] = "ramp_mode_target_mismatch"
+    # Without its value the chosen colour would silently change nothing.
+    for color_mode, field in (
+        (ON_COLOR_TEMP, CONF_ON_KELVIN),
+        (ON_COLOR, CONF_ON_HUE),
+    ):
+        if data.get(CONF_ON_COLOR_MODE) == color_mode and field not in data:
+            errors[field] = "value_required"
     multi_press = bool(
         data.get(CONF_DOUBLE_TARGET)
         or data.get(CONF_TRIPLE_TARGET)

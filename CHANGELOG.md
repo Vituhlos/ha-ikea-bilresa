@@ -36,6 +36,12 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
   light off. A wheel now has the ramp direction setting too; bindings you do not
   change keep alternating. Asked for by @cnrd
   ([#95](https://github.com/Vituhlos/ha-ikea-bilresa/issues/95)).
+- **What a press sets a light to when it switches it on.** Optional brightness,
+  white temperature or colour, and fade, per binding, on both controllers. A press
+  that toggles a lit light still switches it off, turning and holding never change
+  the values, and a light only gets what it can show. Without them nothing
+  changes. Asked for by @cnrd
+  ([#97](https://github.com/Vituhlos/ha-ikea-bilresa/issues/97)).
 
 ### Fixed
 

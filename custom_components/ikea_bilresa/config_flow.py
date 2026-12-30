@@ -55,6 +55,12 @@ from .const import (
     CONF_MIN_BRIGHTNESS,
     CONF_MODE,
     CONF_NODE_ID,
+    CONF_ON_BRIGHTNESS,
+    CONF_ON_COLOR_MODE,
+    CONF_ON_HUE,
+    CONF_ON_KELVIN,
+    CONF_ON_SATURATION,
+    CONF_ON_TRANSITION,
     CONF_RAMP_DIRECTION,
     CONF_RAMP_INTERVAL,
     CONF_RAMP_MODE,
@@ -93,6 +99,7 @@ from .const import (
     MODE_VOLUME,
     MODES,
     MULTI_TARGET_MODES,
+    ON_COLOR_MODES,
     PRESS_TARGET_DOMAINS,
     RAMP_DIRECTIONS,
     ROLE_BUTTON,
@@ -883,7 +890,28 @@ class BindingSubentryFlowHandler(ConfigSubentryFlow):
                 translation_key="ramp_direction",
             )
         )
-        for field in (CONF_RAMP_INTERVAL, CONF_RAMP_NOTCHES, CONF_SATURATION):
+        fields[
+            vol.Optional(
+                CONF_ON_COLOR_MODE,
+                description={"suggested_value": defaults.get(CONF_ON_COLOR_MODE)},
+            )
+        ] = selector.SelectSelector(
+            selector.SelectSelectorConfig(
+                options=ON_COLOR_MODES,
+                mode=selector.SelectSelectorMode.DROPDOWN,
+                translation_key="on_color_mode",
+            )
+        )
+        for field in (
+            CONF_RAMP_INTERVAL,
+            CONF_RAMP_NOTCHES,
+            CONF_SATURATION,
+            CONF_ON_BRIGHTNESS,
+            CONF_ON_KELVIN,
+            CONF_ON_HUE,
+            CONF_ON_SATURATION,
+            CONF_ON_TRANSITION,
+        ):
             number = BINDING_NUMBERS[field]
             fields[
                 vol.Optional(

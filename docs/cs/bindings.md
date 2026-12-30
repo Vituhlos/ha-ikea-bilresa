@@ -182,6 +182,23 @@ Home Assistant zapíše chybu do protokolu; živá aktivita přesto řekne, že 
 přijata, protože volání se posílá bez čekání na zařízení. Propojení uložené před
 touto změnou funguje beze změny.
 
+## Zapnutí světla s nastavenými hodnotami
+
+Světlo se běžně zapne tak, jak svítilo naposledy. V sekci **Když stisk zapne
+světlo** můžete zvolit, co dostane místo toho: **jas**, **teplotu bílé** nebo
+**barvu** (odstín a sytost) a **prolnutí**. Každá hodnota je volitelná; co
+nenastavíte, to se neposílá.
+
+- Platí pro každý stisk propojení (jednoduchý, dvojitý, trojitý, podržení), který
+  světlo přepíná nebo zapíná. *Přepnout* rozsvícené světlo normálně vypne.
+  *Zapnout* nastaví hodnoty i světlu, které už svítí.
+- Otáčení kolečka ani plynulá změna při podržení tyto hodnoty nemění, takže po
+  večeru s tlumenou fialovou dá další zapnutí zase zvolenou bílou.
+- Světlo dostane jen to, co umí: žárovka pouze s jasem dostane jas a teplota bílé
+  se drží v rozsahu daného světla.
+- Hodnoty patří tomuto propojení. Jiný ovladač, aplikace nebo vypínač zapne
+  světlo jako dřív, stejně tak gesto s volbou **Spustit akce**.
+
 ## Spouštění akcí Home Assistantu
 
 Když nestačí jedna akce na jednom cíli, nastavte gesto (jednoduchý, dvojitý,
