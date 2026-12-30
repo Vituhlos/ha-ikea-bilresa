@@ -128,23 +128,27 @@ def to_harness(recording: dict[str, Any]) -> dict[str, dict[str, Any]]:
     _check_ticks(recording)
     validate(recording)
     tie_order = recording["assumptions"].get("tie_order", "input-first")
-    out: dict[str, dict[str, Any]] = {}
-    for spec in recording["devices"]:
-        name, model = spec["name"], spec["model"]
-        ops = _device_ops(recording, name)
-        try:
-            if not ops:
-                raise Unsupported("the device has no operations")
-            scenario = (
-                _e2490_plan(spec, ops, tie_order)
-                if model == "E2490"
-                else _e2489_case(name, ops)
-            )
-        except Unsupported as err:
-            out[name] = {"model": model, "status": "unsupported", "reason": err.reason}
-            continue
-        out[name] = {"model": model, "scenario": scenario}
-    return out
+    return {
+        spec["name"]: _device_plan(
+            spec, _device_ops(recording, spec["name"]), tie_order
+        )
+        for spec in recording["devices"]
+    }
+
+
+def _device_plan(spec, ops, tie_order):
+    name, model = spec["name"], spec["model"]
+    try:
+        if not ops:
+            raise Unsupported("the device has no operations")
+        scenario = (
+            _e2490_plan(spec, ops, tie_order)
+            if model == "E2490"
+            else _e2489_case(name, ops)
+        )
+    except Unsupported as err:
+        return {"model": model, "status": "unsupported", "reason": err.reason}
+    return {"model": model, "scenario": scenario}
 
 
 def _input(op: dict[str, Any]) -> FirmwareInput:
@@ -161,12 +165,17 @@ def model_prediction(recording: dict[str, Any], device: str) -> dict[str, Any]:
     every 20 ticks), as in a lab session, up to the scenario's last op; then the
     batch timers still running fire, as the harness fires them after its last op.
     """
-    entry = to_harness(recording)[device]
+    _check_ticks(recording)
+    validate(recording)
+    spec = next((d for d in recording["devices"] if d["name"] == device), None)
+    if spec is None:
+        raise KeyError(device)
+    ops = _device_ops(recording, device)
+    tie_order = recording["assumptions"].get("tie_order", "input-first")
+    entry = _device_plan(spec, ops, tie_order)
     model = entry["model"]
     if "scenario" not in entry:
         return {"model": model, "status": "unsupported", "reason": entry["reason"]}
-    spec = next(d for d in recording["devices"] if d["name"] == device)
-    ops = _device_ops(recording, device)
     scenario = entry["scenario"]
     try:
         if model == "E2490":

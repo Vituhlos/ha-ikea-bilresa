@@ -40,19 +40,17 @@ or device. Every result is a simulation: `hardware_claim` is `none`, always.
 - Is it about what the **firmware** emits for an electrical input, and is the lab
   model's answer the thing in doubt? Use the **ARM comparison** (needs the
   external lab named by `BILRESA_ARM_LAB`; if it is unset, say so and stop there).
-- Does the answer depend on the tick length in seconds, real delivery
-  (latency, batching, duplicates, resubscribe), RF, the Matter Server, Home
-  Assistant's event loop, what users actually do, or something marked UNKNOWN or
-  LIKELY in `tests/lab/firmware/README.md`? Only a **physical experiment** can
-  answer. Write the exact procedure and what each outcome would mean, and ask the
-  owner; `docs/HARDWARE_TEST.md` is where results are recorded.
+- For isolated Matter protocol or HA delivery and reconnect results, use the
+  [Virtual Lab runner](../../../tools/virtual_matter/README.md) and report the
+  active event source. For local reset checkpoints, use the existing offline
+  [ARM debugger](../../../tests/lab/agentlab/ARM.md#reset-checkpoints-and-headless-debugging).
+- For actual-device timing, radio conditions, firmware UNKNOWN or LIKELY
+  behavior, and physical actuator movement, use a physical experiment.
+  Document its procedure and possible outcomes in the hardware test plan.
 
-A lab result never becomes a hardware observation, and it cannot answer the
-questions above. For everything else (what the emulated firmware sends and how
-the integration acts on it) it is the evidence Gate D
-(`docs/DEVELOPMENT.md`) names for that part. Gate D was **accepted by the
-maintainer on 2026-12-04**. Do not use a lab result to waive a required physical
-check, notably P1 Run A before stable 0.7.0 (`docs/HARDWARE_TEST.md`).
+Report the evidence class and tested boundary. Gate D was accepted by the
+maintainer on 2026-12-04. It still requires a physical
+P1 Run A before stable 0.7.0. [Hardware test plan](../../../docs/HARDWARE_TEST.md)
 
 ## Method
 

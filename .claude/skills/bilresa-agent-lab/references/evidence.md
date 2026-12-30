@@ -23,7 +23,7 @@ assumption, not on the integration alone.
 - Say "in the lab", "simulated", "suspected", "reproduced in the lab, real hardware
   not tested". Never "confirmed", "proven", "the device sends", "users will see".
 - Quote the classification and the grid: "violated under every tick length
-  (1/1024, 1/1000, 1/950 s) and both tie orders tried". Do not say "robust" alone.
+  (1/1000, 1/1024, 1/950 s) and both tie orders tried". Do not say "robust" alone.
 - State the assumptions used (report `assumptions`) and whether the tie order was
   exercised (`tie_order_exercised` in a sweep; usually false, then only the tick
   length varied).
@@ -61,3 +61,17 @@ assumption, not on the integration alone.
 > to the new endpoint) is emulated original firmware, not observed on hardware.
 > Needs a hardware check: rotate, press the group contact within 0.5 s, rotate
 > again.
+
+## Stock Thread recovery evidence
+
+Classify a route blackhole as fault injection. Classify the observed stock
+subscription and HA action as protocol evidence. To claim autonomous
+recovery, establish the stock old and new IDs for the same node, verify
+the lost forwarding in the pcap, and record the HA event source and target
+state. Use a separate label for a successful explicit historical read.
+For a virtual lifecycle experiment, report configuration preattachment,
+retained fabric and retained event history as independent observations.
+An original firmware reset checkpoint can mix architectural register
+semantics, SDK evidence and model hypotheses. Supply the profile and
+the first unanswered access. Treat semantic campaign bins as observed
+outputs, separately from code coverage.

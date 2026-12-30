@@ -231,3 +231,26 @@ def test_a_slot_that_cannot_be_restored_stops_the_campaign(
     with pytest.raises(RuntimeError, match="could not be restored"):
         lab_mutate.evaluate_mutant(site, {"toy.py": TOY}, slots, context)
     assert slots.get_nowait() is None
+
+
+@pytest.mark.parametrize(
+    "units", [lab_mutate.REFERENCE_UNITS, lab_mutate.REFERENCE_UNITS_V2]
+)
+def test_every_reference_test_exists_in_this_checkout(units) -> None:
+    assert lab_mutate.missing_reference_tests(units, units, ROOT) == []
+
+
+def test_a_reference_with_a_missing_test_stops_before_the_baseline(
+    monkeypatch, capsys
+) -> None:
+    monkeypatch.setitem(
+        lab_mutate.REFERENCE_UNITS, "engine.py", ("test_that_does_not_exist",)
+    )
+
+    def no_work(*_args: Any, **_kwargs: Any) -> None:
+        raise AssertionError("the campaign started")
+
+    monkeypatch.setattr(lab_mutate, "make_slot", no_work)
+    argv = ["--sample", "1", "--reference", "behavioral/1", "--jobs", "1"]
+    assert lab_mutate.main(argv) == 2
+    assert "tests/test_engine.py::test_that_does_not_exist" in capsys.readouterr().err

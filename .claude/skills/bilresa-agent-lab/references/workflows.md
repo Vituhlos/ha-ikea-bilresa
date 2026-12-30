@@ -122,3 +122,19 @@ Timeline layers in causal order: `stimulus`, `firmware_request` /
 `firmware_driver_request`, `delivery`, `decoded`, `service_intent`, `target_state`,
 `transport`. To explain a violation: find the first tick where the decoded notches
 part from the firmware completes, then follow intents and states from there.
+
+## Rotation transition comparison
+
+Run `python -m tests.lab.agentlab.rotation_benchmark --out rotation-benchmark.json`
+for normalized rc.8 transition lengths, the community policy and candidate
+strategies. Keep captured state-report replay separate from generated feedback.
+See [metrics, assumptions and expected scope](../../../../docs/ROTATION_BENCHMARK.md).
+
+## Firmware observation and protocol experiment
+
+Use `python -m tests.lab.agentlab firmware recording.json --plan` to export the
+existing ARM plans and a protocol input template. Import external observations
+with `--observations` after running the original firmware in its existing
+sandbox. For real controller subscription use the [separate isolated probe](../../../../tools/virtual_matter/README.md),
+whose synthetic payload and time assumptions are independent of ARM agreement.
+The offline harness never opens that transport.

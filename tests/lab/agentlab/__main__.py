@@ -16,9 +16,11 @@ from typing import Any
 from tests.lab.firmware.contracts import FirmwareProfileError
 from tests.lab.service_spy import LabSafetyViolation
 
+from . import arm_bridge
 from . import corpus as corpus_module
 from .capabilities import CAPABILITIES
 from .experiments import EXPERIMENTS, run_experiment
+from .firmware_observations import observe
 from .fuzz import Options, fuzz, generate
 from .identity import code_identity, device_identities
 from .invariants import DEFAULT_INVARIANTS, INVARIANTS
@@ -90,6 +92,44 @@ def _emit(text: str, out: str | None) -> None:
         Path(out).write_text(text + "\n", encoding="utf-8")
     else:
         sys.stdout.write(text + "\n")
+
+
+def _firmware(args: argparse.Namespace) -> int:
+    try:
+        recording = json.loads(Path(args.recording).read_text(encoding="utf-8"))
+        observations = None
+        if args.observations:
+            root = Path(args.observations).resolve(strict=True)
+            if not root.is_dir():
+                raise InvalidRecording("observations must be a directory")
+            observations = {}
+            for name in arm_bridge.to_harness(recording):
+                path = (root / f"{arm_bridge.harness_id(name)}.json").resolve()
+                if path.parent != root:
+                    raise InvalidRecording("observation path escapes its directory")
+                if not path.is_file():
+                    continue
+                if path.stat().st_size > 16 * 1024 * 1024:
+                    raise InvalidRecording("observation exceeds 16 MiB")
+                observations[name] = json.loads(path.read_text(encoding="utf-8"))
+        result = observe(recording, observations=observations, include_plan=args.plan)
+        _emit(json.dumps(result, indent=1), args.out)
+    except (
+        InvalidRecording,
+        arm_bridge.Unsupported,
+        OSError,
+        UnicodeError,
+        json.JSONDecodeError,
+    ) as err:
+        _fail("invalid", str(err))
+        return EXIT["invalid"]
+    success = "match" if observations is not None else "ready"
+    return (
+        EXIT["held"]
+        if result["devices"]
+        and all(row["status"] == success for row in result["devices"].values())
+        else EXIT["violated"]
+    )
 
 
 def _experiment(args: argparse.Namespace) -> int:
@@ -239,10 +279,21 @@ def main(argv: list[str] | None = None) -> int:
     commands.add_parser(
         "describe", help="what the lab can do and under which assumptions"
     )
+    firmware = commands.add_parser(
+        "firmware", help="predict or compare firmware observations"
+    )
+    firmware.add_argument("recording")
+    firmware.add_argument(
+        "--plan", action="store_true", help="include the existing ARM input plans"
+    )
+    firmware.add_argument(
+        "--observations", help="directory of externally produced ARM logs"
+    )
+    firmware.add_argument("--out", help="write the report here instead of stdout")
     runner = commands.add_parser("run", help="replay a recording and print its report")
     runner.add_argument("recording")
     runner.add_argument("--out", help="write the report here instead of stdout")
-    runner.add_argument("--tick", help="seconds per tick as a fraction, e.g. 1/1024")
+    runner.add_argument("--tick", help="seconds per tick as a fraction, e.g. 1/1000")
     runner.add_argument("--tie", choices=TIE_ORDERS)
     swept = commands.add_parser(
         "sweep", help="run under every tick length and tie order, classify each finding"
@@ -308,6 +359,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "describe":
         _emit(json.dumps(describe(), indent=1), None)
         return 0
+    if args.command == "firmware":
+        return _firmware(args)
     if args.command == "experiment":
         return _experiment(args)
     if args.command in ("fuzz", "minimize", "corpus"):

@@ -59,6 +59,7 @@ from __future__ import annotations
 
 import argparse
 import ast
+from collections.abc import Iterable
 from concurrent.futures import ThreadPoolExecutor
 import copy
 from dataclasses import dataclass
@@ -519,15 +520,75 @@ def run_worker(slot: Path, lab: Path, plan: dict[str, Any], timeout: float) -> d
     return json.loads(lines[-1])
 
 
+REFERENCE_UNITS = {
+    "binding.py": (
+        "test_initial_state_read_grants_no_command_authority",
+        "test_fractional_volume_ceiling_rebases_after_a_quantized_echo",
+        "test_a_failed_cover_stop_retries_on_reconnect_without_state_change",
+        "test_ramp_pauses_recurring_ticks_when_it_reaches_limit",
+        "test_scroll_tracking_survives_overlapping_direction_boundaries",
+        "test_a_rate_limited_value_waits_for_the_switch_off_to_finish",
+    ),
+    "coordinator.py": (
+        "test_initial_core_failure_falls_back_and_records_reason",
+        "test_settings_notification_exposes_new_channel_state",
+        "test_current_position_is_forwarded_only_as_engine_safety_hint",
+    ),
+    "engine.py": (
+        "test_stuck_button_release_duration_is_bounded",
+        "test_current_position_release_invalidates_observed_duration",
+        "test_eager_credits_are_isolated_by_direction_endpoint",
+        "test_position_release_does_not_duplicate_eager_single_notch",
+    ),
+}
+
+
+REFERENCE_UNITS_V2 = {
+    **REFERENCE_UNITS,
+    "coordinator.py": (
+        *REFERENCE_UNITS["coordinator.py"],
+        "test_reload_does_not_raise_disconnect_repair",
+    ),
+}
+
+
 def unit_tests_for(module: str, root: Path) -> str | None:
     path = Path("tests") / f"test_{Path(module).stem}.py"
     return path.as_posix() if (root / path).is_file() else None
 
 
-def run_unit(slot: Path, test: str, timeout: float) -> str:
+def missing_reference_tests(
+    modules: Iterable[str], units: dict[str, tuple[str, ...]], root: Path
+) -> list[str]:
+    """Reference tests the checkout does not define (a score without them lies)."""
+    missing = []
+    for module in modules:
+        path = Path("tests") / f"test_{Path(module).stem}.py"
+        defined: set[str] = set()
+        if units.get(module) and (root / path).is_file():
+            tree = ast.parse((root / path).read_text(encoding="utf-8"))
+            defined = {
+                node.name
+                for node in tree.body
+                if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef)
+            }
+        missing += [
+            f"{path.as_posix()}::{name}"
+            for name in units.get(module, ())
+            if name not in defined
+        ]
+    return missing
+
+
+def run_unit(slot: Path, test: str | tuple[str, ...], timeout: float) -> str:
     import check
 
-    command = [*check._pytest_command(), "-x", "-q", test]
+    command = [
+        *check._pytest_command(),
+        "-x",
+        "-q",
+        *([test] if isinstance(test, str) else test),
+    ]
     try:
         done = subprocess.run(
             command,
@@ -687,6 +748,9 @@ def selected_sites(args: argparse.Namespace, root: Path) -> tuple[dict, list[Sit
 
 def run_cli(args: argparse.Namespace) -> int:
     root = lab_diff.repo_root()
+    reference_units = (
+        REFERENCE_UNITS_V2 if args.reference == "behavioral/2" else REFERENCE_UNITS
+    )
     sources, sites = selected_sites(args, root)
     if args.list:
         for site in sites:
@@ -694,12 +758,20 @@ def run_cli(args: argparse.Namespace) -> int:
             print(f"{site.id} {site.function}: {after}")
         print(f"{len(sites)} mutants")
         return 0
+    if args.reference and (
+        missing := missing_reference_tests(args.modules, reference_units, root)
+    ):
+        raise ValueError(f"{args.reference} needs missing tests: {missing}")
     started = time.monotonic()
     scratch = Path(tempfile.mkdtemp(prefix="bilresa-lab-mutate-"))
     try:
         slots: queue.Queue[Path | None] = queue.Queue()
         for i in range(args.jobs):
-            slots.put(make_slot(root, scratch, i, args.also_unit_tests))
+            slots.put(
+                make_slot(
+                    root, scratch, i, args.also_unit_tests or bool(args.reference)
+                )
+            )
         first = slots.get()
         plan = {
             "coverage": True,
@@ -715,13 +787,21 @@ def run_cli(args: argparse.Namespace) -> int:
             raise RuntimeError(f"the unmutated baseline errs on {broken}")
         baseline_file = scratch / "baseline.json"
         baseline_file.write_text(json.dumps(base["traces"]), encoding="utf-8")
-        unit: dict[str, str] = {}
+        unit: dict[str, str | tuple[str, ...]] = {}
         unit_baseline: dict[str, str] = {}
-        if args.also_unit_tests:
+        if args.also_unit_tests or args.reference:
             for module in args.modules:
                 test = unit_tests_for(module, root)
+                if args.reference:
+                    names_for_module = reference_units.get(module, ())
+                    test = tuple(f"{test}::{name}" for name in names_for_module)
                 verdict = run_unit(first, test, 1800) if test else "no unit tests"
                 unit_baseline[module] = "green" if verdict == "survived" else verdict
+                if args.reference and test and verdict != "survived":
+                    raise RuntimeError(
+                        f"the {args.reference} baseline of {module} is not green:"
+                        f" {verdict}"
+                    )
                 if verdict == "survived":  # i.e. green on the unmutated code
                     unit[module] = test
         slots.put(first)
@@ -750,6 +830,11 @@ def run_cli(args: argparse.Namespace) -> int:
         "baseline_seconds": base["seconds"],
         "timeout_seconds": context["timeout"],
         "unit_tests": unit_baseline or None,
+        **(
+            {"reference": args.reference, "reference_unit_cases": reference_units}
+            if args.reference
+            else {}
+        ),
         "seconds": round(time.monotonic() - started, 1),
         "scores": scores(rows),
         "mutants": rows,
@@ -828,6 +913,11 @@ def parser() -> argparse.ArgumentParser:
         "--also-unit-tests",
         action="store_true",
         help="also run tests/test_<module>.py (pytest -x) against every mutant",
+    )
+    cli.add_argument(
+        "--reference",
+        choices=("behavioral/1", "behavioral/2"),
+        help="run the versioned behavioral unit subset beside the fast suite",
     )
     cli.add_argument("--jobs", type=int, default=max(1, (os.cpu_count() or 2) // 2))
     cli.add_argument("--timeout", type=float, help="seconds per mutant's lab run")

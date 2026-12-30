@@ -110,6 +110,8 @@ def _linear_reason(recording: dict[str, Any]) -> str | None:
             return "acceleration"
         if b.wheel and b.mode == MODE_BRIGHTNESS and b.curve != "linear":
             return "perceptual curve"
+    if any(t["type"] == "temporal_light" for t in recording.get("targets", [])):
+        return "a temporal light can continue moving during a resync"
     if any(t.get("echo_delay", 0.0) is None for t in recording.get("targets", [])):
         return "a target never reports (echo_delay None): resync reads a stale state"
     if any(len(world.movers(e)) > 1 for e in world.targets):

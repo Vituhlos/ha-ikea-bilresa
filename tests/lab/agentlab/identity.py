@@ -34,10 +34,10 @@ def code_identity() -> dict[str, str]:
     lab = [
         (path.relative_to(LAB).as_posix(), path)
         for path in sorted(LAB.rglob("*"))
-        if path.is_file()
-        and path.suffix in {".py", ".json"}
+        if path.suffix in {".py", ".json"}
         and "__pycache__" not in path.parts
         and not path.name.startswith("test_")
+        and path.is_file()
     ]
     return {"integration_sha256": _hash(integration), "lab_sha256": _hash(lab)}
 

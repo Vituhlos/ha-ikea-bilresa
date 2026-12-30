@@ -34,7 +34,7 @@ with LabSession(id="my-run") as lab:
   and every operation with an absolute tick. Macros (`rotate`, `press`, `click`)
   are expanded to primitive operations.
 * `run(recording)` replays it to the same digest. A report embeds its recording.
-* `sweep(recording)` repeats a run under tick lengths 1/1024, 1/1000, 1/950 s and
+* `sweep(recording)` repeats a run under tick lengths 1/1000, 1/1024, 1/950 s and
   both tie orders and classifies every expectation: `held_everywhere` (applied
   and held in every cell), `violated_in_grid`, `not_applicable` (applied in no
   cell) or `model_dependent`. An empty tick or tie-order axis is refused.
@@ -68,7 +68,7 @@ violated, or when a seed was refused, ran out of budget or did not settle.
 
 | Assumption | Default | Status |
 |---|---|---|
-| seconds per tick | 1/1024 | assumed; two hardware observations fit it, neither proves it |
+| seconds per tick | 1/1000 | read from the SysTick set-up of both images; not measured on a device |
 | tie order of events on one tick | input-first | the choice of the emulation host |
 | latency | 0 ticks | assumed |
 | faults: `drop`, `duplicate`, `delay`, `outage` | none | injected by the lab; no device has been seen to do them |
@@ -254,3 +254,10 @@ python tools/lab_diff.py --a HEAD --b . --recordings repros
   side cannot run
   the lab at all (`lab_unavailable` with the import error, for example the stable
   line without the constants the lab imports), 4 internal error.
+
+## Rotation benchmark
+
+`temporal_light` is a v2 target that adds a modeled physical brightness curve to
+existing light service validation. See [the benchmark](../../../docs/ROTATION_BENCHMARK.md)
+for commands, explicit model assumptions and the deterministic/isolated/physical
+capability matrix.

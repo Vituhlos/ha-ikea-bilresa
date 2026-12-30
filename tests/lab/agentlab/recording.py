@@ -25,12 +25,15 @@ SCHEMA = "bilresa-lab-run/1"
 SCHEMA_V2 = "bilresa-lab-run/2"
 SCHEMAS = (SCHEMA, SCHEMA_V2)
 
-# The delay of one firmware tick in seconds is UNKNOWN. 1/1024 s is a common RTOS
-# tick rate and fits both hardware observations we have (700 ticks: 716-722 ms for a
-# long press; 500 ticks: 0.488 s at the 25th percentile of the first received event),
-# but it is an assumption, and every finding is checked against others.
-DEFAULT_SECONDS_PER_TICK = "1/1024"
-TICK_SWEEP = ("1/1024", "1/1000", "1/950")
+# One firmware tick is 1 ms by static analysis: both shipped images program SysTick
+# with a reload of 31,999, and the vendor SDK runs the core at 32 MHz with a 1000 Hz
+# tick. No device clock was measured, and the two hardware observations we have do not
+# settle it: 700 ticks from InitialPress to LongPress were seen as 716-722 ms (closer
+# to 1 ms than to 1/1024 s, but longer than both), 500 ticks as 0.488 s at the 25th
+# percentile of the first received event (which is 1/1024 s). So every finding is
+# checked against other lengths too. 1/1024 s was the default until 2026-12-29.
+DEFAULT_SECONDS_PER_TICK = "1/1000"
+TICK_SWEEP = ("1/1000", "1/1024", "1/950")
 TIE_ORDERS = ("input-first", "timer-first")
 
 DEVICE_OPS = {"ab", "button"}
@@ -43,7 +46,7 @@ TRANSPORT_KINDS = {"connected", "disconnected", "nodes", "shutdown"}
 FAULT_KINDS = {"duplicate", "drop", "delay", "outage", "malformed"}
 MODELS = {"E2489", "E2490"}
 # A run is simulated tick by tick inside the firmware model, so a recording cannot
-# ask for an unbounded time: ten minutes at 1/1024 s per tick.
+# ask for an unbounded time: ten minutes at 1/1000 s per tick.
 MAX_TICK = 600_000
 TARGET_KINDS = {"light", "number", "climate", "media_player", "group_light"}
 # The target options a v1 recording could hold; anything else needs v2.
@@ -66,7 +69,7 @@ V1_TARGET_FIELDS = {
         "echo_delay",
     },
 }
-TARGET_KINDS_V2 = TARGET_KINDS | {"cover", "fan"}
+TARGET_KINDS_V2 = TARGET_KINDS | {"cover", "fan", "temporal_light"}
 ATTRIBUTE_PATH = re.compile(r"^\d{1,3}/\d{1,5}/\d{1,5}$")
 EVENT_NAMES = {
     "initial_press",

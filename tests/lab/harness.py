@@ -302,11 +302,11 @@ class LabHarness:
 
     # -- what happened ---------------------------------------------------
 
-    def actions(self) -> list[dict[str, Any]]:
+    def actions(self, *, from_bus_index: int = 0) -> list[dict[str, Any]]:
         """The decoded ``WheelAction`` stream, as the public event shows it."""
         return [
             {key: fired["data"].get(key) for key in _ACTION_KEYS}
-            for fired in self.bus.fired
+            for fired in self.bus.fired[from_bus_index:]
             if fired["event_type"] == EVENT_BILRESA
         ]
 

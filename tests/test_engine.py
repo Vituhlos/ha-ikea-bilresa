@@ -797,3 +797,18 @@ def test_reset_drops_eager_scroll_credit(wheel: BilresaWheel) -> None:
 
     assert complete is not None
     assert complete.notches == 1
+
+
+def test_stuck_button_release_duration_is_bounded(wheel: BilresaWheel) -> None:
+    """A retained press cannot expose an unbounded duration to HA automations."""
+    now = [5.0]
+    engine = GestureEngine(clock=lambda: now[0])
+    engine.process(wheel, _decoded(3, ROLE_BUTTON, "initial_press"))
+    now[0] += 0.8
+    assert engine.process(wheel, _decoded(3, ROLE_BUTTON, "long_press")) is not None
+
+    now[0] += 7200
+    release = engine.process(wheel, _decoded(3, ROLE_BUTTON, "long_release"))
+
+    assert release is not None and release.type == ACTION_RELEASE
+    assert release.observed_duration_ms == 3_600_000

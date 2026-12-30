@@ -4,9 +4,9 @@ Name the limits a result depends on whenever you report it.
 
 ## Time and delivery (assumed, not measured)
 
-- **Tick length unknown.** 1/1024 s per tick is assumed (it fits two hardware
-  observations, neither proves it); sweeps add 1/1000 and 1/950 s, a band of about
-  8 %. `tick_basis` can only be `assumed`.
+- **Tick length not measured.** 1/1000 s per tick is read from the SysTick set-up
+  of both firmware images (static analysis), never measured on a device; sweeps
+  add 1/1024 and 1/950 s, a band of about 8 %. `tick_basis` can only be `assumed`.
 - **Delivery model assumed:** events arrive one by one, in order, with latency 0,
   no batching, no replay after a resubscribe, no `event_number` deduplication.
   Faults (`drop`, `duplicate`, `delay`, `outage`) are injected by the lab; no
@@ -105,3 +105,73 @@ accepted by `binding_errors` (`gesture_verbs.verb_for`) and is a no-op in core
 (`press_supported`); `color_temp` rotation on a light in hs mode restarts from the
 middle of the range (`LightBinding._rotate_color_temp`; `effect_net_movement` does not judge
 it: the start is undefined).
+
+## Rotation benchmark and temporal targets
+
+Use the [benchmark and capability matrix](../../../../docs/ROTATION_BENCHMARK.md)
+when a finding depends on transition overlap, modeled physical brightness,
+report generation and delivery, or light-member heterogeneity. The opt-in v2
+profile samples physical brightness on simulated time. Run real service/task
+ordering in isolated HA. P1 Run A remains a physical gate.
+
+## Choose a Stage 3 boundary
+
+Use the fast Lab for deterministic integration decisions and the ARM
+sandbox for predictions backed by executed device instructions. To check
+the actual isolated HA event source, run the disposable Matter runner
+with the desired `--event-source`; use its reported source as the oracle.
+Match recordings by digest and compare endpoint/event sequence only where
+both backends observe it. Keep firmware ticks, protocol event numbers and
+elapsed wall time separate. OTNS controls the radio of an independent
+Thread mesh. Its BR ping run provides no Matter application evidence. The
+local reset debugger fails at unsupported MMIO and only models the
+documented ready-to-sleep clear. Keep original images and detailed local
+debug dumps in the existing research sandbox.
+[Virtual Lab Stage 3](../../../../docs/VIRTUAL_LAB.md#stage-3--firmware-checkpoints-and-protocol-fidelity)
+
+## Select a Stage 4 experiment
+
+Use the [local engine and research catalog](../../../../tools/virtual_matter/README.md#stage-4-local-engine-and-transport-experiments)
+to run supported backends against the same recording. Compare only shared
+observables and inspect unsupported or partial actor outcomes. Keep actual
+Matter subscription priming, stock historical reads, and test-relay injection
+as separate evidence. A redundant HA action after replay is a binding
+observation; a counter in the relay alone says nothing about BILRESA.
+Use the OTNS run for IPv6/UDP and router availability. It has no Matter
+application attached. A reset experiment may advance only across named MMIO
+with documented semantics and explicit scenario assumptions. Preserve the
+stop address if the next access depends on unknown device state.
+
+## Stage 5 native Thread and firmware campaigns
+
+Use the versioned local API for bounded synchronous runs and result lookup.
+Use the external ARM campaign to check physically plausible electrical boundaries.
+A shared event-order match is weaker than a full original harness verdict.
+Treat an unknown IRQ-route or VTOR value as unresolved unless evidence provides
+the exact scenario initial state. Store any exploratory state explicitly.
+Use packet captures and independent endpoints to delimit the simulated Thread
+route. Matter commissioning and HA delivery need their own Thread-path evidence.
+[Reproduction commands](../../../../tools/virtual_matter/README.md#stage-5-firmware-campaigns-and-native-thread)
+
+## Stage 6 protocol and sweep evidence
+
+Use the Thread-only backend for Matter commissioning evidence. Check
+both pcap interfaces, the endpoint network inventory, and the isolated HA
+event source. Record Thread dataset preattachment separately from Matter
+commissioning. Use the firmware sweep catalog to distinguish a completed
+match, a mismatch, a refusal and a batch timeout. Cancel at the batch
+boundary and export the smallest evidenced case without raw firmware or
+fabric artifacts. Treat an application handoff profile as separate from a
+physical reboot. [Commands](../../../../tools/virtual_matter/README.md#stage-6-matter-over-simulated-thread)
+
+## Stage 7 recovery and adaptive exploration
+
+Use the two passive recovery regressions to qualify a fresh stock
+subscription across a packet-confirmed cut. Require a changed subscription
+ID and a resulting HA action. Keep historical Read controls outside the
+cut. A route blackhole says nothing about actual RF, sleepy Matter ICD
+management, or BLE provisioning. On-network discovery follows fixture
+dataset attachment. ARM CPACR inspection models the supported permission
+values and stops on PORD. Adaptive semantic coverage is distinct from
+instruction coverage. Report initial and per-case rerun verdicts when
+evaluating a batch refusal. Read the [Stage 7 evidence](../../../../docs/VIRTUAL_LAB.md#stage-7--stock-subscription-recovery-and-deeper-firmware-checkpoints).

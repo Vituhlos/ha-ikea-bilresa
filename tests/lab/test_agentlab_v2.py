@@ -18,6 +18,7 @@ from tests.lab.agentlab.fuzz import (
 from tests.lab.agentlab.minimize import minimize
 from tests.lab.agentlab.oracles import FUZZ_INVARIANTS
 from tests.lab.agentlab.recording import (
+    DEFAULT_SECONDS_PER_TICK,
     SCHEMA,
     SCHEMA_V2,
     Assumptions,
@@ -39,6 +40,9 @@ def test_the_v1_generator_is_unchanged() -> None:
         for s in range(12)
         for f in (False, True)
     ]
+    for recording in made:  # the hash was taken when the default tick was 1/1024 s
+        assert recording["assumptions"]["seconds_per_tick"] == DEFAULT_SECONDS_PER_TICK
+        recording["assumptions"]["seconds_per_tick"] = "1/1024"
     assert sha256_of(made) == V1_SEEDS_SHA
     assert all(r["schema"] == SCHEMA for r in made)
 

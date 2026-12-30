@@ -9,6 +9,7 @@ from unittest.mock import AsyncMock, Mock
 
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import issue_registry as ir
+from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.util import dt as dt_util
 import pytest
 
@@ -35,7 +36,9 @@ from custom_components.ikea_bilresa.const import (
     EVENT_BILRESA,
     HOLD_NONE,
     ISSUE_CANNOT_CONNECT,
+    SIGNAL_SETTINGS_UPDATED,
     SUBENTRY_BINDING,
+    SUBENTRY_WHEEL,
     signal_raw_button,
 )
 from custom_components.ikea_bilresa.coordinator import BilresaCoordinator
@@ -656,3 +659,28 @@ def test_a_binding_can_ask_for_its_wheels_current_name() -> None:
     coordinator.wheels[101] = SimpleNamespace(name="Renamed")
     assert name() == "Renamed"
     assert coordinator._device_name_for(None)() == ""
+
+
+@pytest.mark.asyncio
+async def test_settings_notification_exposes_new_channel_state(
+    hass: HomeAssistant,
+) -> None:
+    """Live listeners must see the new settings when the dispatcher calls them."""
+    coordinator = BilresaCoordinator(hass, "ws://matter/ws")
+    observed = []
+    unsubscribe = async_dispatcher_connect(
+        hass,
+        SIGNAL_SETTINGS_UPDATED,
+        lambda: observed.append(coordinator.channel_enabled(12, 1)),
+    )
+    try:
+        # The entry mirrors the same wheel settings subentry used by the panel.
+        subentry = SimpleNamespace(
+            subentry_type=SUBENTRY_WHEEL,
+            data={CONF_NODE_ID: "12", CONF_CHANNEL_ENABLED: {"1": False}},
+        )
+        coordinator.async_setup_settings(SimpleNamespace(subentries={"test": subentry}))
+        await hass.async_block_till_done()
+        assert observed == [False]
+    finally:
+        unsubscribe()

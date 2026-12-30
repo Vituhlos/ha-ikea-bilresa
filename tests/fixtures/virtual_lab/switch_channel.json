@@ -1,0 +1,174 @@
+{
+  "schema": "bilresa-lab-run/1",
+  "id": "virtual-e2490-channel-selection",
+  "seed": 0,
+  "assumptions": {
+    "seconds_per_tick": "1/1000",
+    "tick_basis": "assumed",
+    "tie_order": "input-first",
+    "latency_ticks": 0,
+    "faults": []
+  },
+  "devices": [
+    {
+      "name": "wheel",
+      "model": "E2490",
+      "node_id": 14,
+      "active_groups": [
+        true,
+        true,
+        true
+      ]
+    },
+    {
+      "name": "pair",
+      "model": "E2489",
+      "node_id": 15,
+      "active_groups": [
+        true,
+        true,
+        true
+      ]
+    }
+  ],
+  "targets": [],
+  "bindings": [],
+  "ops": [
+    {
+      "at": 200,
+      "device": "wheel",
+      "op": "button",
+      "line": "group",
+      "pressed": true,
+      "group": "channel#1"
+    },
+    {
+      "at": 350,
+      "device": "wheel",
+      "op": "button",
+      "line": "group",
+      "pressed": false,
+      "group": "channel#1"
+    },
+    {
+      "at": 1703,
+      "device": "wheel",
+      "op": "ab",
+      "level": 2,
+      "group": "rotate#1"
+    },
+    {
+      "at": 1705,
+      "device": "wheel",
+      "op": "ab",
+      "level": 0,
+      "group": "rotate#1"
+    },
+    {
+      "at": 1707,
+      "device": "wheel",
+      "op": "ab",
+      "level": 1,
+      "group": "rotate#1"
+    },
+    {
+      "at": 1709,
+      "device": "wheel",
+      "op": "ab",
+      "level": 3,
+      "group": "rotate#1"
+    },
+    {
+      "at": 1711,
+      "device": "wheel",
+      "op": "ab",
+      "level": 2,
+      "group": "rotate#1"
+    },
+    {
+      "at": 1713,
+      "device": "wheel",
+      "op": "ab",
+      "level": 0,
+      "group": "rotate#1"
+    },
+    {
+      "at": 1715,
+      "device": "wheel",
+      "op": "ab",
+      "level": 1,
+      "group": "rotate#1"
+    },
+    {
+      "at": 1717,
+      "device": "wheel",
+      "op": "ab",
+      "level": 3,
+      "group": "rotate#1"
+    },
+    {
+      "at": 1900,
+      "device": "pair",
+      "op": "button",
+      "line": "ep1",
+      "pressed": true,
+      "group": "press#3"
+    },
+    {
+      "at": 1960,
+      "device": "pair",
+      "op": "button",
+      "line": "ep1",
+      "pressed": false,
+      "group": "press#3"
+    },
+    {
+      "at": 2040,
+      "device": "pair",
+      "op": "button",
+      "line": "ep1",
+      "pressed": true,
+      "group": "press#4"
+    },
+    {
+      "at": 2100,
+      "device": "pair",
+      "op": "button",
+      "line": "ep1",
+      "pressed": false,
+      "group": "press#4"
+    },
+    {
+      "at": 3200,
+      "device": "wheel",
+      "op": "button",
+      "line": "center",
+      "pressed": true,
+      "group": "press#2"
+    },
+    {
+      "at": 3300,
+      "device": "pair",
+      "op": "button",
+      "line": "ep2",
+      "pressed": true,
+      "group": "press#5"
+    },
+    {
+      "at": 5700,
+      "device": "wheel",
+      "op": "button",
+      "line": "center",
+      "pressed": false,
+      "group": "press#2"
+    },
+    {
+      "at": 5800,
+      "device": "pair",
+      "op": "button",
+      "line": "ep2",
+      "pressed": false,
+      "group": "press#5"
+    }
+  ]
+}

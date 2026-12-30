@@ -5,6 +5,197 @@ The dated log up to the first handoff, and the entries `main` wrote on 2026-10-2
 (PR #16, Issue #9 / PRs #14 and #15, PR #13, the 0.6.1 language release), are in
 [docs/archive/PROJECT_STATUS_HISTORY_2026-10-25.md](docs/archive/PROJECT_STATUS_HISTORY_2026-10-25.md).
 
+## 2026-12-29 — handoff: Virtual Lab on macOS (Claude Code, Sonnet 5.6)
+
+### Goal
+
+Continue the uncommitted Virtual Lab on the owner's Mac (M5 MacBook Air, 10
+cores, 16 GB, macOS 27) and use the machine well. The owner wants a stronger
+model in a new session to **audit this state and then carry on the work**. The
+owner communicates in Czech.
+
+### Done
+
+- Read-only survey and three local runs. This section is the only file change.
+- The emulator port has **not** been started or approved.
+
+### Verified (2026-12-29, this Mac, repo `.venv` with CPython 3.14, Docker 29.10.2 linux/arm64, 10 CPUs, ~8 GB VM memory)
+
+- `.venv/bin/python -m pytest -p no:cacheprovider -q -n 8 tests/lab
+  tools/test_virtual_lab_*.py tools/test_lab_reset_checkpoint.py`:
+  1121 passed, 1 failed, 2 skipped, 21 xfailed, 13 s.
+- `.venv/bin/python tools/virtual_matter/run.py --resilience --out <dir>/e2e.json`
+  (default event source): report `passed`, 55 s.
+- `.venv/bin/python -m tools.virtual_matter.thread_matter --out-directory
+  <dir>/thread` (no flags): report `passed`, `environment_removed: true`, 26 s.
+- Output went to a session scratchpad and is **not kept**; rerun to inspect.
+  Only the statuses above were read, not the per-phase evidence or logs.
+
+### Audit and fixes (2026-12-29, later the same day, Claude Code)
+
+- Restored four tests that `tools/lab_mutate.py --reference` names but this tree
+  lacked (`tests/test_binding.py`, `test_coordinator.py`, `test_engine.py`), from
+  `../_backup-rotation-trace-2026-12-09/tracked.patch`. That patch also holds
+  two unrelated radio-preset tests and one panel-strings test
+  (`test_shared_diagnostics_labels_describe_a_device`); not restored.
+- `--reference` now refuses missing tests and a focused baseline that is not
+  green (`tests/test_lab_mutate.py`). Current scores, and the reproduction of the
+  documented ones on the old snapshot: `docs/AGENT_LAB_COVERAGE_MUTATION.md`.
+- The safety audit failure below is fixed: the word was only in a docstring.
+- Stored verdicts of the 100-seed ARM campaign match the documented count
+  (74 E2490, 26 E2489, all `match`).
+- **Firmware sandbox ported to macOS** (owner approved the downloads): linux/arm64
+  container, no network, `~/dev/BILRESA-RESEARCH/heldout-lab-mac` (`STATUS.md`
+  there). `heldout-lab` is byte-identical before and after. Of 206 comparable Windows
+  logs, 202 are identical; the other 4 are the seed-411 batch and explained.
+- Seed 411: a 0.35 s host-time limit per `emu_start` causes false
+  `missing-return` when the host stalls (48/48 under forced freezes, 0/48 with the
+  instruction limit alone, the default here).
+- The reset probe stops at the same PORD read (`0x41024024`) as in Stage 7.
+- **The tick is 1 ms, not the assumed 1/1024 s**: both images program SysTick
+  LOAD 0x7CFF and the public SDK 2.0.2 states 32 MHz and 1000 Hz. Static evidence.
+  **The lab default is now 1/1000 s** (plan step 1): `recording.py`, protocol
+  playback, sweeps and both `tests/fixtures/virtual_lab/switch_*.json`. Playback now
+  refuses a 1/1024 recording. Fuzz (700 seeds), experiments and the corpus give the
+  same findings as before; the corpus files keep their recorded tick.
+- Open: hardware observations do not settle the tick. LongPress came 716-722 ms
+  after InitialPress (the model gives 700 ms at 1 ms, 684 ms at 1/1024 s), while
+  500 ticks at the 25th percentile were 488 ms, which is 1/1024 s. Needs a measurement.
+- Found on the way, older than this change and **not fixed**: both stored fuzz
+  baselines already differ at `2adbccd` (plain: seed 18 gone; faults: seeds 151, 162,
+  166), and `fuzz --v2 --metamorphic` without `--effects` stops with
+  `KeyError('cover_tilt')`.
+- 8,800 fresh sweep cases (2,204 E2489, 6,596 E2490) all matched the fast model.
+  Six minutes of sustained load cost about a quarter of the throughput, probably
+  heat. The run logs take 2.4 GB in `heldout-lab-mac/out`.
+- **Chip start works in emulation (plan step 3)**: both original images go from reset
+  through `main` to a running FreeRTOS scheduler with the CHIP, THREAD, BLE, APP and
+  (E2490) rotaryServerTask tasks. 5 s of virtual time without an assert or a reset;
+  repeated 1.5 s runs end in the same state hash; chip revisions 1-6 pass 0.4 s. The radio
+  core runs its own original firmware, found inside both images at `0x1001F800`.
+  Emulation only, `hardware_claim: none`. Not covered: boot loader, radio analogue part, instruction timing. The model and
+  its list of hypotheses are outside the repo: `heldout-lab-mac/STATUS.md`,
+  `tools_ro/soc.py`; run `sh soc.sh --ms 1500` there.
+- **Live pins and sleep (plan step 4), with limits**: pin edge -> GPIO interrupt -> driver -> app
+  tasks -> Switch event request runs in both original images. Agreement with the harness cases:
+  E2489 47/47 with the main core kept awake, 39/47 sleeping; E2490 48/53 and 46/53. So the
+  step's goal (all cases) is met for E2489 awake only. Causes and tables are in step 4 of
+  `docs/VIRTUAL_LAB_FIDELITY.cs.md`; the sleep differences were not proven case by case.
+  - Emulated finding: a second notch whose last edge lands in a narrow band around the end
+    of the 500 ms window is lost (Complete reports 1, not 2), awake and sleeping.
+  - Emulated finding: the first notch after idle counts in light sleep. Out of deep sleep a fast
+    turn loses 2 of 10 notches at an assumed 3 ms wake-up (4 ms edges) and at 8 ms (edges up
+    to 10 ms). The real wake-up time is unknown, so this is a question for a measurement.
+  - A press released in the last 20 ms sample before the long-press limit gives LongRelease
+    without LongPress, as the tests already record. The integration then emits only `release`.
+  - Two gaps in the lab model were fixed on the way: battery scaling (it had blocked all events
+    after 2.07 s) and the oscillator measurement (the chip had never slept before).
+  - No integration code changed. Only documents changed in the repo; the lab tests
+    pass afterwards (1122 passed, 2 skipped, 21 xfailed). The full test suite was not rerun.
+- **Direct receiver on the Mac, without HA (2026-12-30, owner approved)**: outside the repo in
+  `~/dev/BILRESA-RESEARCH/bilresa-prijimac` (`README.md` there), installed as
+  `~/Applications/BILRESA Přijímač.app`. A native SwiftUI app around a Matter.js 0.18.2 controller that
+  pairs as one more fabric and records Switch events with receive and device time. It draws both remotes
+  to IKEA's dimensions and moves them with the events.
+  - Verified: the bundled receiver against a virtual wheel in an isolated Docker network, the core unit
+    tests, and the window with made-up data (light, dark, empty, blocked network, failed pairing).
+  - **A real scroll wheel is paired since 2026-12-30 18:08** (firmware `1.9.15`, paired by the owner). The first
+    session recorded 105 Switch events on endpoints 1, 2, 4 and 5 with receive and device time. This is raw
+    data only: no measurement was designed or evaluated, `hardware_claim` stays `none`, P1 Run A stays open.
+    The dual button is not paired. Earlier attempts failed while macOS blocked the local network (EHOSTUNREACH).
+  - To follow it without the screen, read `~/Library/Application Support/BILRESA Přijímač/`: `stav.json` is the
+    present state, `zaznamy/*.jsonl` every step and event. Do not read or copy `matter/` (pairing keys).
+  - First measurements (scripts in the app's `mereni/`, interim, one wheel): after 11.5 and 12.9 min of rest all three
+    movements of each trial arrived, the first not later than the others. 18 small movements gave 14 counts of 1 and
+    4 of 2. The owner reports that the wheel often counts without a felt click, so clicks are not ground truth; one
+    movement felt as two clicks was reported as 1, another as 4, both unexplained. Later notches of a gesture are
+    reported on a 0.5 s grid, so their own time is unknown.
+    Full turns against a mark: three at about 4 s each gave 18, 18 and 17 + 1 counts (54), so 18 per turn (20 degrees);
+    one at about 11 s gave 17. A gesture never exceeds 18, so only the third turn is free of that limit. Then
+    three slow turns gave 18, 14 and 16 (48 of 54). With the first slow one: the turn made in a single gesture lost
+    nothing, the three split into 8-10 gestures lost 1, 4 and 2. Event numbers have no gaps, so nothing was lost on the
+    way to the Mac. **Open:** the turns were judged by hand against a mark, one wheel, one direction, no video. The lab's
+    loss bands are under 1 ms wide, far too narrow to explain this many, so the cause is unknown.
+    Left turns: three fast gave 17, 18, 18 with three event numbers (66228-66230) missing right after the 17, which fits
+    one undelivered single-notch gesture but is not proven (the app skipped non-Switch events then; it records them and
+    every number gap now). Three slow left turns made in steps with pauses gave 18, 18 and 18 in 12 gestures, so splitting
+    alone does not lose notches. Three steady slow left turns gave
+    17, 19 and 18 (54, 8 gestures, no gap), so the mark is good to about one notch per turn. Repeating
+    the slow right series gave 16, 18 and 16 (50 of 54, no number gap); both 16s were one unbroken gesture, so the loss
+    is not tied to gesture ends. Slow turns in total: right 115 of 126 (7 turns), left 108 of 108 (6 turns); fast: right
+    54 of 54, left 53 of 54. **A right-only shortfall was reproduced once, cause unknown.** Limits: one wheel, one
+    person, turns judged by hand against a mark, no video, so a hand effect (regrip, slipping back) is not excluded.
+  - **Lab follow-up on the original E2490 firmware (24 runs, both directions).** If the wheel passes one sensor position
+    in 1 ms or less, the firmware misses it, reads the next step as a step back and loses exactly two notches (2 of 4
+    counted, split into two gestures); from 1.5 ms on it counts all 4
+    (one phase against the 1 ms sampling tried). Right and left behave the same, so the firmware
+    alone does not explain the right-only shortfall. It fits a detent that snaps over one position faster one way:
+    **a hypothesis**, the real sensor timing was never measured. The real shortfalls (1, 0, 4, 2, 2, 0, 2) are mostly
+    even, as this fault predicts, but the mark is only good to about one notch. The integration cannot recover these
+    notches, the wheel sends nothing about them.
+  - Public data checked: PR 8 (cassus, 180 gestures) and issue 70 (trace, already a fixture) give report timing but no
+    physical angle, so they can validate the batching and not the loss. The owner wants no more manual measuring.
+  - **Lab against the real wheel (2026-12-30, device clock of the receiver recordings).** 19 count sequences from 73 real
+    gestures were turned on the original firmware: report order, counts and endpoint pattern match in 18. The 19th
+    recording starts in mid-gesture (the subscription had just begun, event numbers missing), so its first two reports
+    are absent. Median grid 500 ms in both. The counts were the input, so they prove nothing about lost notches.
+    Not reproduced: the real wheel logs the next report about 60-70 ms after `InitialPress`, the lab after about 1 ms
+    (probably the Matter and radio work the lab leaves out, not verified). Issue 70 (10 gestures, host receive time, no
+    counts) shows the same report patterns; only its order was compared, by hand.
+  - Not checked: VoiceOver, keyboard-only use, resizing by hand. The owner starts the pairing in Apple Home.
+  - The Mac's own Thread radio is not usable for this: Apple offers no app access, and the unofficial
+    `pythreadradio` states it does not work on the N1 chip of the M5 MacBook Air. The Mac reaches
+    Thread through the Apple border router (11 Matter devices resolve to that route).
+- Review brief for Codex (read-only): `docs/VIRTUAL_LAB_REVIEW.cs.md`.
+- Next, proposed and awaiting the owner: steps 2 and 5-7 of `docs/VIRTUAL_LAB_FIDELITY.cs.md`.
+- Ruff and mypy are not installed on this Mac and were not run.
+
+### Failed
+
+- **Fixed, see above.** `tests/lab/test_audit.py::test_the_lab_requests_no_real_home_assistant_socket_or_clock_fixture`:
+  the untracked `tests/lab/agentlab/firmware_observations.py` contains
+  `subprocess`, which the lab safety audit forbids. Not fixed; decide whether
+  the module or the exemption list is wrong.
+
+### Remaining
+
+1. **Done, see above.** Audit (requested by the owner): the uncommitted diff, the claims in
+   `docs/VIRTUAL_LAB.md` against the code and evidence, the failing audit test.
+2. **Done, see above.** Port the original-firmware sandbox. It lives outside the repo in
+   `~/dev/BILRESA-RESEARCH/heldout-lab` (`BILRESA_ARM_LAB`, unset):
+   `sandbox_run.py` is a Windows AppContainer + Job Object, `sb.py` calls
+   `pyruntime/python.exe`, `.venv` is a Windows venv. Proposal, untested: a
+   linux/arm64 container with no network, read-only inputs, one fresh write
+   folder per run, memory/CPU/process limits. Read its `STATUS.md` first: keep
+   the frozen models, tags and sealed evidence untouched.
+3. **Done, see above** (six at a time is the best measured). Run several sandboxes in parallel. The Air is
+   fanless and Docker has ~8 GB. The Neural Engine does not fit this workload
+   (instruction emulation and network simulation).
+4. Not run on macOS: Stage 7 outage runs, `--event-source core_matter_client`,
+   `--negative`/`--sleepy`, `thread_bridge`, `thread_probe`, the Renode probe
+   (`tools/lab_systick_probe.py`), image rebuilds, `tools/check.py`, lint, mypy,
+   frontend tests.
+5. P1 Run A (physical cover stop) stays open. Nothing here is hardware evidence.
+
+Risks and gaps:
+
+- The whole Virtual Lab is uncommitted on `stabilize/0.7.0-final`, a stable
+  stabilization branch, while `AGENTS.md` sends new features to the development
+  line. Ask the owner before committing or moving it.
+- The stage notes say results are recorded in `PROJECT_STATUS.md`, but this
+  working tree's file had no Virtual Lab entry before this one.
+- `bilresa-stage5-otbr:21e93b2` and `bilresa-stage6-endpoint:21e93b2` were built
+  locally on 2026-12-29 around 21:05 by someone else (origin not established).
+  Codex also works on this repo: keep one writer per working tree.
+
+### Git / build / test
+
+Branch `stabilize/0.7.0-final` at `2adbccd`. Before this entry: 20 modified
+tracked files (lab code, lab docs, the `bilresa-agent-lab` skill) and 19
+untracked entries (including `tools/virtual_matter/`, `docs/VIRTUAL_LAB*.md`,
+`tests/fixtures/virtual_lab/`). Now also `PROJECT_STATUS.md`. Nothing committed
+or pushed. Commands: see Verified and `tools/virtual_matter/README.md`.
+
 ## 2026-12-04 — maintainer decision: Gate D accepted
 
 The maintainer accepted the evidence-based Gate D rule in the project

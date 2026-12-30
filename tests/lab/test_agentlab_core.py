@@ -245,7 +245,7 @@ def test_a_reconnect_operation_opens_and_closes_the_repair_issue() -> None:
         session.add_e2490("wheel", NODE)
         session.transport("connected", at=1)
         session.transport("disconnected", at=2)
-        session.advance_to(2 + int((const.DISCONNECT_GRACE_SECONDS + 1) * 1024))
+        session.advance_to(2 + int((const.DISCONNECT_GRACE_SECONDS + 1) * 1000))
         assert list(session.lab.issues.open) == ["cannot_connect"]
         session.transport("connected")
         session.advance_to(session.tick + 1)
@@ -345,10 +345,11 @@ def test_the_cli_describes_the_lab(capsys) -> None:
     assert data["hardware_claim"].startswith("none")
     assert {i["name"] for i in data["invariants"]} >= {"notch_conservation", "no_leak"}
     assert data["assumptions"]["seconds_per_tick"]["sweep"] == [
-        "1/1024",
         "1/1000",
+        "1/1024",
         "1/950",
     ]
+    assert data["assumptions"]["seconds_per_tick"]["default"] == "1/1000"
     assert "never_reached" in data["capabilities"]
 
 

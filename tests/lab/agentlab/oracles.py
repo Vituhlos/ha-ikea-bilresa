@@ -73,6 +73,7 @@ RELEASE_GRACE = 0.25
 # Kinds whose on/off state a switch verb changes, and how to read it.
 POWER = {
     "light": lambda t: t.requested()["state"] == "on",
+    "temporal_light": lambda t: t.requested()["state"] == "on",
     "group_light": lambda t: t.requested()["state"] == "on",
     "fan": lambda t: t.requested()["state"] == "on",
     "media_player": lambda t: t.power,
@@ -282,7 +283,7 @@ class World:
         """Reported state always equals the device state (no echo delay, no fade,
         no travelling cover, no wandering group)."""
         target, kind = self.targets[entity], self.kinds[entity]
-        if target.echo_delay != 0 or kind == "group_light":
+        if target.echo_delay != 0 or kind in ("group_light", "temporal_light"):
             return False
         if kind == "cover" and target.travel_seconds:
             return False

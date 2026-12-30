@@ -36,7 +36,7 @@ from .firmware.e2490 import E2490Profile, run_e2490
 from .firmware.oracle_e2490 import load_fixture, run_plan
 from .known_issues import SUSPECTED_CHANNEL_SWITCH_ACCOUNTING
 
-TICK_SECONDS = 0.001  # ASSUMPTION: the length of a firmware tick is UNKNOWN
+TICK_SECONDS = 0.001  # from the firmware's SysTick set-up; not measured on a device
 NODE = 14
 SNAKE = {
     "InitialPress": "initial_press",

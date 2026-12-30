@@ -23,3 +23,10 @@ The reference for every command, option, schema and exit code (including
 `tools/lab_diff.py`) is `tests/lab/agentlab/README.md` (and `ARM.md` next to it);
 the firmware models are described in `tests/lab/firmware/README.md`. The
 environment is set up as in `docs/DEVELOPMENT.md`.
+
+For the opt-in temporal light and the rc.8 rotation comparison, use the
+[rotation benchmark and capability matrix](ROTATION_BENCHMARK.md) ([česky](ROTATION_BENCHMARK.cs.md)).
+
+For the expanded research environment, see the [Virtual Lab audit](VIRTUAL_LAB.md)
+and [Czech implementation stages](VIRTUAL_LAB_STAGE_1.cs.md). The firmware
+observation CLI and loopback Matter probe run at separate evidence boundaries.

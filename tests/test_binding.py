@@ -2271,6 +2271,24 @@ def test_external_state_change_invalidates_tracked_target(monkeypatch) -> None:
     assert binding._tracked is None
 
 
+@pytest.mark.parametrize("now", [0.01, 0.25, 0.99])
+def test_initial_state_read_grants_no_command_authority(monkeypatch, now) -> None:
+    binding, _interval_unsub, _watchdog_unsub = _binding(monkeypatch)
+    monkeypatch.setattr(
+        "custom_components.ikea_bilresa.binding.time.monotonic", lambda: now
+    )
+    assert binding._resync(180, 0) == 180
+    binding._handle_target_state_change(
+        SimpleNamespace(
+            data={
+                "new_state": SimpleNamespace(state="on", attributes={"brightness": 80})
+            }
+        )
+    )
+    assert binding._resync(80, 0) == 80
+    binding.hass.services.async_call.assert_not_called()
+
+
 def test_own_transition_echo_does_not_rebase_tracking(monkeypatch) -> None:
     binding, _interval_unsub, _watchdog_unsub = _binding(monkeypatch)
     binding._tracked = 220
@@ -5957,6 +5975,40 @@ def test_in_range_volume_echo_keeps_ceiling_quiet(
     binding._rotate_volume(1, up=True)
 
     assert len(_service_calls(binding)) == 1
+
+
+def test_fractional_volume_ceiling_rebases_after_a_quantized_echo(monkeypatch) -> None:
+    binding, _, _ = _binding(
+        monkeypatch,
+        **{
+            CONF_MODE: MODE_VOLUME,
+            CONF_TARGET: "media_player.test",
+            CONF_MAX_VOLUME: 40.6,
+            CONF_STEP: 3,
+        },
+    )
+    now = [5.0]
+    monkeypatch.setattr(
+        "custom_components.ikea_bilresa.binding.time.monotonic", lambda: now[0]
+    )
+    binding._min_command_interval = 0.0
+    binding.hass.states.get.return_value = SimpleNamespace(
+        state="playing", attributes={"volume_level": 0.39}
+    )
+    binding._handle_raw_input("scroll_up", "initial_press", 1)
+    binding._rotate_volume(1, up=True)
+
+    # A player with whole-percent reports can round 40.6% up to 41%.
+    now[0] += 0.1
+    reported = SimpleNamespace(state="playing", attributes={"volume_level": 0.41})
+    binding.hass.states.get.return_value = reported
+    binding._handle_target_state_change(SimpleNamespace(data={"new_state": reported}))
+    binding._rotate_volume(1, up=False)
+
+    assert [call[2]["volume_level"] for call in _service_calls(binding)] == [
+        0.406,
+        0.38,
+    ]
 
 
 def test_above_ceiling_report_keeps_queued_volume_correction(monkeypatch) -> None:

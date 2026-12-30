@@ -31,6 +31,7 @@ from tests.lab.targets import (
     LightTarget,
     MediaPlayerTarget,
     NumberTarget,
+    TemporalLightTarget,
 )
 
 from .capabilities import CAPABILITIES
@@ -60,6 +61,7 @@ from .report import Report, digest_of
 
 TARGETS = {
     "light": LightTarget,
+    "temporal_light": TemporalLightTarget,
     "number": NumberTarget,
     "climate": ClimateTarget,
     "media_player": MediaPlayerTarget,
@@ -184,7 +186,7 @@ class LabSession:
         self._cur = 0
         self._last_op = -(10**9)
         self.timeline: list[dict[str, Any]] = []
-        self._counts = {"actions": 0, "intents": 0, "history": 0}
+        self._counts = {"bus": 0, "intents": 0, "history": 0}
         self._driver_seen: dict[str, int] = {}
         self._delivery = Delivery(self.assumptions)
         self._guards: ProcessGuards | None = None
@@ -596,10 +598,9 @@ class LabSession:
 
     def _collect(self) -> None:
         lab = self.lab
-        actions = lab.actions()
-        for action in actions[self._counts["actions"] :]:
+        for action in lab.actions(from_bus_index=self._counts["bus"]):
             self._log("decoded", data=action)
-        self._counts["actions"] = len(actions)
+        self._counts["bus"] = len(lab.bus.fired)
         intents = lab.spy.intents
         for intent in intents[self._counts["intents"] :]:
             self._log("service_intent", data=dict(intent))
@@ -709,7 +710,7 @@ class LabSession:
                 if pending or not settled
                 else ("held" if all(e["held"] for e in expectations) else "violated"),
                 "hardware_claim": "none",
-                "code": code_identity(),
+                "code": dict(recording["code"]),
                 "devices": {
                     d.model: device_identities()[d.model] for d in self.devices.values()
                 },

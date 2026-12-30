@@ -391,6 +391,95 @@ class LightTarget(Target):
         return brightness if on else 0
 
 
+class TemporalLightTarget(LightTarget):
+    """Opt-in linear fade with independent command and report timing.
+
+    Timing, interpolation, quantization and delayed report samples are model
+    assumptions. A delayed sample retains the brightness at its sample time.
+    """
+
+    def __init__(
+        self,
+        entity_id: str,
+        *,
+        command_delay: float = 0.0,
+        transition_scale: float = 1.0,
+        report_quantum: int = 1,
+        report_samples: list[list[float]] | None = None,
+        **kwargs: Any,
+    ) -> None:
+        super().__init__(entity_id, **kwargs)
+        if not math.isfinite(command_delay) or not 0 <= command_delay <= 60:
+            raise ValueError("command_delay is in 0..60 seconds")
+        if not math.isfinite(transition_scale) or not 0 <= transition_scale <= 10:
+            raise ValueError("transition_scale is in 0..10")
+        if type(report_quantum) is not int or not 1 <= report_quantum <= 255:
+            raise ValueError("report_quantum is an integer in 1..255")
+        samples = report_samples or []
+        if len(samples) > 32 or any(
+            len(pair) != 2 or not (0 <= pair[0] < 1 and 0 <= pair[1] <= 60)
+            for pair in samples
+        ):
+            raise ValueError(
+                "up to 32 report samples use [fraction in [0,1), delay in 0..60 s]"
+            )
+        self.command_delay = command_delay
+        self.transition_scale = transition_scale
+        self.report_quantum = report_quantum
+        self.report_samples = tuple(tuple(pair) for pair in samples)
+        self.clock: FakeClock | None = None
+        self._fade: tuple[float, float, float, float] | None = None
+        self.phases: list[dict[str, float | bool]] = []
+
+    def physical_brightness(self) -> float:
+        if self._fade is None or self.clock is None:
+            return float(self._applied[1] if self._applied[0] else 0)
+        began, duration, source, goal = self._fade
+        fraction = (
+            _clamp((self.clock.elapsed() - began) / duration, 0, 1) if duration else 1
+        )
+        return source + fraction * (goal - source)
+
+    def apply(self, service: str, data: dict[str, Any]) -> tuple[Any, float]:
+        if self.clock is None:
+            raise RuntimeError(
+                "add the temporal light to the registry before applying a command"
+            )
+        now = self.clock.elapsed()
+        source = self.physical_brightness()
+        interrupted = self._fade is not None and now < self._fade[0] + self._fade[1]
+        snapshot, duration = super().apply(service, data)
+        duration *= self.transition_scale
+        goal = float(snapshot[1] if snapshot[0] else 0)
+        self._fade = (now, duration, source, goal)
+        self.phases.append(
+            {
+                "t": now,
+                "duration": duration,
+                "source": source,
+                "goal": goal,
+                "interrupted": interrupted,
+            }
+        )
+        return snapshot, duration
+
+    def _report(self, snapshot: Any, brightness: float) -> tuple[Any, ...]:
+        quantized = int(
+            _clamp(
+                round(brightness / self.report_quantum) * self.report_quantum, 0, 255
+            )
+        )
+        return (quantized > 0, quantized, *snapshot[2:])
+
+    def sample(self) -> tuple[Any, ...]:
+        """Quantize the physical state at the instant a report is generated."""
+        return self._report(self._applied, self.physical_brightness())
+
+    def set_device(self, snapshot: Any) -> None:
+        self._fade = None
+        super().set_device(snapshot)
+
+
 class GroupLightTarget(LightTarget):
     """A Zigbee2MQTT-style light group (issue #9).
 
@@ -967,6 +1056,8 @@ class TargetRegistry:
     # -- what the spy and the scenarios use ------------------------------
 
     def add(self, target: Target) -> Target:
+        if isinstance(target, TemporalLightTarget):
+            target.clock = self._clock
         self._targets[target.entity_id] = target
         self._generation[target.entity_id] = 0
         self._drop_below[target.entity_id] = 0
@@ -980,6 +1071,17 @@ class TargetRegistry:
 
     def apply(self, entity_id: str, service: str, data: dict[str, Any]) -> None:
         target = self._targets[entity_id]
+        if isinstance(target, TemporalLightTarget) and target.command_delay:
+            self._scheduler.call_later(
+                target.command_delay,
+                lambda _now: self._apply(target, service, data),
+                label=f"command:{entity_id}",
+            )
+        else:
+            self._apply(target, service, data)
+
+    def _apply(self, target: Target, service: str, data: dict[str, Any]) -> None:
+        entity_id = target.entity_id
         if not target.available:
             # Core's entity service call skips an unavailable entity silently.
             self.history.append(
@@ -1003,6 +1105,8 @@ class TargetRegistry:
             return
         before = target.device_snapshot()
         snapshot, extra = target.apply(service, data)
+        if isinstance(target, TemporalLightTarget):
+            self._generation[entity_id] += 1
         self.history.append(
             {
                 "t": self._clock.elapsed(),
@@ -1014,9 +1118,27 @@ class TargetRegistry:
         if target.echo_delay is None:
             return
 
-        self._schedule_report(target, snapshot, target.echo_delay + extra)
-        for delay, extra_snapshot in target.extra_reports(before, snapshot):
-            self._schedule_report(target, extra_snapshot, delay)
+        if isinstance(target, TemporalLightTarget):
+            self._schedule_light_sample(target, extra, target.echo_delay)
+            if extra:
+                for fraction, delay in target.report_samples:
+                    self._schedule_light_sample(target, fraction * extra, delay)
+        else:
+            self._schedule_report(target, snapshot, target.echo_delay + extra)
+            for delay, extra_snapshot in target.extra_reports(before, snapshot):
+                self._schedule_report(target, extra_snapshot, delay)
+
+    def _schedule_light_sample(
+        self, target: TemporalLightTarget, after: float, report_delay: float
+    ) -> None:
+        entity_id = target.entity_id
+        made_in = self._generation[entity_id]
+
+        def sample(_now: float) -> None:
+            if made_in == self._generation[entity_id]:
+                self._schedule_report(target, target.sample(), report_delay)
+
+        self._scheduler.call_later(after, sample, label=f"sample:{entity_id}")
 
     def _schedule_report(self, target: Target, snapshot: Any, delay: float) -> None:
         entity_id = target.entity_id

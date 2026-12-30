@@ -19,6 +19,8 @@ CAPABILITIES = {
         "(clamp, refuse, convert, drop), with per-target echo delay, outside "
         "changes and stale echoes",
         "multi-target bindings: one call reaches every listed light",
+        "opt-in linear light fades with interruption, command delays and "
+        "sampled reports",
         "homeassistant.turn_on/off/toggle on a cover or number: a no-op, as in core",
     ],
     "blocked_on_purpose": [
@@ -52,8 +54,8 @@ CAPABILITIES = {
         "coordinator._on_event",
         "the panel API and the config flow (the v2 generator only calls "
         "binding_config.validate_binding_data to store bindings as the flow would)",
-        "real entity platforms: each target models core plus one plausible device; "
-        "a fade or a cover's travel is reported in at most two steps",
+        "real entity platforms: the target profiles model core plus assumed "
+        "device behavior",
     ],
     "assumptions_built_in": [
         "every node is linked to a device registry entry",
