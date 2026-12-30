@@ -992,7 +992,7 @@ async def test_native_volume_form_preserves_ceiling(operation, maximum) -> None:
         defaults = flow._copy_defaults("source")
     else:
         defaults = source
-    form = flow._wheel_schema(defaults)({})
+    form = flow._wheel_schema(defaults)({CONF_TARGET: "media_player.test"})
 
     if operation == "reconfigure":
         flow._get_reconfigure_subentry = lambda: SimpleNamespace(data=source)
@@ -1014,6 +1014,10 @@ def _serialized(schema) -> dict[str, dict]:
     return {field["name"]: field for field in fields}
 
 
+def _suggested(field: dict) -> object:
+    return (field.get("description") or {}).get("suggested_value")
+
+
 @pytest.mark.parametrize(
     "mode", [MODE_BRIGHTNESS, MODE_COLOR_TEMP, MODE_COLOR, MODE_VOLUME, MODE_COVER]
 )
@@ -1023,8 +1027,9 @@ def test_a_new_binding_sends_no_target_default(mode: str) -> None:
 
     target = _serialized(schema)[CONF_TARGET]
 
-    assert target["required"] is True
+    assert not target.get("required")
     assert "default" not in target
+    assert _suggested(target) is None
 
 
 def test_no_serialized_field_of_the_native_form_defaults_to_null() -> None:
@@ -1040,16 +1045,12 @@ def test_no_serialized_field_of_the_native_form_defaults_to_null() -> None:
             assert nulls == [], (node_id, mode, nulls)
 
 
-def test_the_unfilled_new_form_asks_for_a_target_instead_of_a_bad_list() -> None:
-    import voluptuous as vol
-
+def test_the_form_accepts_no_target_one_or_several() -> None:
+    """No target is a binding for the presses only (#100)."""
     schema = _device_flow()._schema({CONF_NODE_ID: "303", CONF_MODE: MODE_BRIGHTNESS})
     base = {CONF_CHANNEL: "1", CONF_MODE: MODE_BRIGHTNESS}
 
-    with pytest.raises(vol.Invalid) as missing:
-        schema(base)
-    assert CONF_TARGET in str(missing.value)
-    assert "Value should be a list" not in str(missing.value)
+    assert CONF_TARGET not in schema(base)
     assert schema({**base, CONF_TARGET: ["light.a"]})[CONF_TARGET] == ["light.a"]
     assert schema({**base, CONF_TARGET: ["light.a", "light.b"]})[CONF_TARGET] == [
         "light.a",
@@ -1066,7 +1067,7 @@ def test_the_form_keeps_the_stored_targets_of_a_light_binding(stored, expected) 
         {CONF_NODE_ID: "303", CONF_MODE: MODE_BRIGHTNESS, CONF_TARGET: stored}
     )
 
-    assert _serialized(schema)[CONF_TARGET]["default"] == expected
+    assert _suggested(_serialized(schema)[CONF_TARGET]) == expected
 
 
 def test_the_form_keeps_the_stored_target_of_a_single_target_binding() -> None:
@@ -1074,7 +1075,65 @@ def test_the_form_keeps_the_stored_target_of_a_single_target_binding() -> None:
         {CONF_NODE_ID: "303", CONF_MODE: MODE_COVER, CONF_TARGET: "cover.blind"}
     )
 
-    assert _serialized(schema)[CONF_TARGET]["default"] == "cover.blind"
+    assert _suggested(_serialized(schema)[CONF_TARGET]) == "cover.blind"
+
+
+@pytest.mark.parametrize(
+    "press",
+    [
+        {CONF_CLICK_TARGET: "light.a"},
+        {CONF_CLICK_ACTION: CLICK_NONE, CONF_DOUBLE_TARGET: "light.a"},
+        {CONF_CLICK_ACTION: CLICK_NONE, CONF_TRIPLE_TARGET: "light.a"},
+        {CONF_CLICK_ACTION: CLICK_NONE, CONF_HOLD_TARGET: "light.a"},
+        {CONF_SCENES: ["scene.a", "scene.b"]},
+    ],
+)
+@pytest.mark.parametrize("empty", [None, "", [], "absent"])
+def test_a_channel_may_have_presses_without_a_rotation_target(press, empty) -> None:
+    target = {} if empty == "absent" else {CONF_TARGET: empty}
+
+    data, errors = validate_binding_data({**press, **target}, node_id="3", channel="1")
+
+    assert errors == {}
+    assert CONF_TARGET not in data
+
+
+@pytest.mark.parametrize(
+    ("data", "expected"),
+    [
+        ({}, {CONF_TARGET: "rotation_or_press_required"}),
+        (
+            {CONF_CLICK_ACTION: CLICK_NONE, CONF_HOLD_ACTION: HOLD_RAMP},
+            {CONF_TARGET: "rotation_or_press_required"},
+        ),
+        ({CONF_DOUBLE_TARGET: "light.a"}, {CONF_CLICK_TARGET: "target_required"}),
+        (
+            {CONF_CLICK_TARGET: "light.a", CONF_HOLD_ACTION: HOLD_RAMP},
+            {CONF_HOLD_ACTION: "ramp_needs_rotation_target"},
+        ),
+    ],
+)
+def test_a_channel_without_a_rotation_target_needs_a_working_press(
+    data, expected
+) -> None:
+    assert validate_binding_data(data, node_id="3", channel="1") == (None, expected)
+
+
+async def test_clearing_the_rotation_target_in_the_form_saves_without_it() -> None:
+    flow = _form_flow()
+    source = {
+        CONF_NODE_ID: "101",
+        CONF_CHANNEL: "1",
+        CONF_TARGET: "light.a",
+        CONF_CLICK_TARGET: "light.b",
+    }
+    flow._get_reconfigure_subentry = lambda: SimpleNamespace(data=source)
+    form = flow._wheel_schema(source)({CONF_CLICK_TARGET: "light.b"})
+
+    result = await flow.async_step_reconfigure(form)
+
+    assert result["type"] == "abort"
+    assert CONF_TARGET not in result["data"]
 
 
 async def test_options_flow_configures_sidebar_visibility(hass, monkeypatch) -> None:

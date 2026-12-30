@@ -910,6 +910,23 @@ def test_scene_binding_reports_its_count(monkeypatch) -> None:
     assert short_press["target_label"] == "Evening / Reading / Movie"
 
 
+def test_a_channel_for_its_button_alone_names_the_press_target(monkeypatch) -> None:
+    """Issue #100: no rotation target is a choice, not a missing target."""
+    _patch(monkeypatch, device=SimpleNamespace(id="d", name_by_user="A", area_id=None))
+    binding = {CONF_MODE: MODE_BRIGHTNESS, CONF_CLICK_TARGET: "light.a"}
+    entry = _entry([_wheel(NODE_A)], [_subentry(NODE_A, 2, **binding)])
+    hass = _hass({"light.a": _state("on", "Lamp")})
+
+    channel = async_overview_snapshot(hass, entry)["wheels"][0]["channels"][1]
+
+    assert channel["behaviour"] == "Button actions"
+    assert channel["target_label"] == "Lamp"
+    assert channel["target_missing"] is False
+    rotation, short_press = channel["actions"][:2]
+    assert (rotation["gesture"], rotation["action_label"]) == ("rotation", "No action")
+    assert short_press["target_label"] == "Lamp"
+
+
 # -- last activity ---------------------------------------------------------
 
 

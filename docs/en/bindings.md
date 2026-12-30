@@ -16,7 +16,9 @@ binding**, pick:
   an existing binding as a starting point,
 - the **Wheel** and **Channel** to use,
 - the **target entity** controlled by scrolling (several lights in a light mode,
-  see [Several lights on one channel](#several-lights-on-one-channel)),
+  see [Several lights on one channel](#several-lights-on-one-channel)). Leave it
+  empty to use only the button of that channel: turning then does nothing, and at
+  least one press needs its own target, scenes or actions,
 - **Brightness change per notch** (%), **Minimum brightness** (%, `0` lets a
   downward scroll switch the light off) and **Transition** (s),
 - the **single-press action** (toggle / on / off / nothing) and an optional

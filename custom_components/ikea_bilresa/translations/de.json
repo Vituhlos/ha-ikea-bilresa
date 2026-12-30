@@ -55,7 +55,7 @@
             "node_id": "BILRESA-Gerät",
             "channel": "Kanal",
             "endpoint": "Taste",
-            "target": "Ziel (eine oder mehrere Lampen, oder ein Mediaplayer, eine Abdeckung, ein Klimagerät, ein Ventilator, eine Zahl)",
+            "target": "Ziel der Drehung (eine oder mehrere Lampen, oder ein Mediaplayer, eine Abdeckung, ein Klimagerät, ein Ventilator, eine Zahl; leer: Drehen bewirkt nichts)",
             "mode": "Scroll-Steuerung",
             "step": "Änderung pro Rasterstufe (% des Bereichs)",
             "acceleration": "Beschleunigung (schnelleres Scrollen = größere Schritte)",
@@ -102,7 +102,7 @@
             "node_id": "BILRESA-Gerät",
             "channel": "Kanal",
             "endpoint": "Taste",
-            "target": "Ziel (eine oder mehrere Lampen, oder ein Mediaplayer, eine Abdeckung, ein Klimagerät, ein Ventilator, eine Zahl)",
+            "target": "Ziel der Drehung (eine oder mehrere Lampen, oder ein Mediaplayer, eine Abdeckung, ein Klimagerät, ein Ventilator, eine Zahl; leer: Drehen bewirkt nichts)",
             "mode": "Scroll-Steuerung",
             "step": "Änderung pro Rasterstufe (% des Bereichs)",
             "acceleration": "Beschleunigung (schnelleres Scrollen = größere Schritte)",
@@ -148,7 +148,9 @@
         "ramp_mode_target_mismatch": "Das Ziel des Gedrückthaltens kann das nicht ändern.",
         "action_not_supported": "Dieses Ziel kann das nicht. Wähle eine der dafür angebotenen Aktionen.",
         "actions_required": "Lege die auszuführenden Aktionen zuerst im BILRESA-Panel fest oder wähle eine andere Aktion.",
-        "scenes_replace_short_press": "Das Durchschalten von Szenen ersetzt das kurze Drücken, daher kann es keine Aktionen ausführen. Schalte das Durchschalten aus oder wähle eine andere Aktion."
+        "scenes_replace_short_press": "Das Durchschalten von Szenen ersetzt das kurze Drücken, daher kann es keine Aktionen ausführen. Schalte das Durchschalten aus oder wähle eine andere Aktion.",
+        "rotation_or_press_required": "Wähle, was das Drehen steuert, oder richte mindestens einen Tastendruck ein.",
+        "ramp_needs_rotation_target": "Das Gedrückthalten passt an, was das Drehen steuert. Wähle ein Ziel für die Drehung oder eine andere Aktion."
       },
       "abort": {
         "no_devices": "Es wurden noch keine unterstützten BILRESA-Geräte entdeckt. Stelle sicher, dass das Gerät in der Matter-Integration funktioniert, und versuche es erneut."

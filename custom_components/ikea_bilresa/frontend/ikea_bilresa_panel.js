@@ -3918,7 +3918,15 @@ class IkeaBilresaPanel extends HTMLElement {
           this._schema().mode_domains[this._editorData.mode] || [],
           {
             multiple: multiTarget,
-            help: multiTarget ? this._t("field_target_help") : undefined,
+            // Without a target the channel is for its presses only.
+            optional: true,
+            emptyLabel: this._t("target_rotation_none"),
+            help: [
+              multiTarget ? this._t("field_target_help") : "",
+              this._t("target_rotation_none_help"),
+            ]
+              .filter(Boolean)
+              .join(" "),
           },
         ),
       );
@@ -4025,6 +4033,7 @@ class IkeaBilresaPanel extends HTMLElement {
       ),
     );
     const clickChoice = this._editorChoices.click_action;
+    const hasRotation = !isButton && targetList(this._editorData.target).length > 0;
     if (clickChoice === "scenes") {
       shortPress.appendChild(this._scenesField());
     } else if (clickChoice === "run") {
@@ -4036,12 +4045,12 @@ class IkeaBilresaPanel extends HTMLElement {
           this._t("gesture_target"),
           pressDomains,
           {
-            optional: !isButton,
+            optional: hasRotation,
             // A wheel with no explicit short-press target falls back to the
             // rotation target, which the gesture ledger already reports. Saying
             // "no target" here contradicted that on the same screen.
-            emptyLabel: isButton ? undefined : this._t("target_same_as_rotation"),
-            emptyHelp: isButton ? undefined : this._t("target_empty_is_rotation"),
+            emptyLabel: hasRotation ? this._t("target_same_as_rotation") : undefined,
+            emptyHelp: hasRotation ? this._t("target_empty_is_rotation") : undefined,
             onTarget: (previous, next) => this._retarget("click", previous, next),
           },
         ),

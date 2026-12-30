@@ -587,14 +587,14 @@ class BindingSubentryFlowHandler(ConfigSubentryFlow):
         return self._wheel_schema(defaults, device_options=device_options)
 
     @staticmethod
-    def _target_default(defaults: dict[str, Any], multiple: bool) -> Any:
-        # No target yet: leave the default out. A `None` default is serialized
-        # as `default: null`, which the frontend feeds to a multi-entity picker
-        # (the backend then rejects it with "Value should be a list", #94).
+    def _suggested_target(defaults: dict[str, Any], multiple: bool) -> Any:
+        # No target yet: suggest nothing. A null value fed to a multi-entity
+        # picker comes back as null and is rejected with "Value should be a
+        # list" (#94).
         targets = binding_targets(defaults.get(CONF_TARGET))
-        if multiple:
-            return targets or vol.UNDEFINED
-        return targets[0] if targets else vol.UNDEFINED
+        if not targets:
+            return None
+        return {"suggested_value": targets if multiple else targets[0]}
 
     @callback
     def _wheel_schema(
@@ -627,8 +627,11 @@ class BindingSubentryFlowHandler(ConfigSubentryFlow):
                 # Several entities only where a binding can drive several
                 # lights (the chosen profile sets the mode); validation stores
                 # a single pick as the historic plain string.
-                vol.Required(
-                    CONF_TARGET, default=self._target_default(defaults, multiple)
+                # Optional: without it the binding is for the presses only. A
+                # suggested value, not a default, so it can be cleared.
+                vol.Optional(
+                    CONF_TARGET,
+                    description=self._suggested_target(defaults, multiple),
                 ): selector.EntitySelector(
                     selector.EntitySelectorConfig(
                         domain=TARGET_DOMAINS,

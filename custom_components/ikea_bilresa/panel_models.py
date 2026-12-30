@@ -435,6 +435,8 @@ def _behaviour_label(data: dict[str, Any], language: str | None) -> str | None:
     """
     if scenes := data.get(CONF_SCENES):
         return localize(language, "mode_scenes", count=len(scenes))
+    if not data.get(CONF_TARGET):
+        return localize(language, "button_actions")
     mode = data.get(CONF_MODE)
     if mode in _MODE_KEYS:
         return localize(language, _MODE_KEYS[mode])
@@ -569,7 +571,9 @@ def _wheel_gesture_summaries(
             hass,
             language,
             "rotation",
-            _QUANTITY_KEYS.get(mode, "quantity_brightness"),
+            _QUANTITY_KEYS.get(mode, "quantity_brightness")
+            if target
+            else "action_none",
             target,
         )
     ]
@@ -758,13 +762,15 @@ def _button_gesture_summaries(
 def _button_target_label(
     hass: HomeAssistant, data: dict[str, Any], language: str | None
 ) -> str | None:
-    """Summarize one or several configured button targets without hiding either."""
+    """Summarize one or several configured press targets without hiding either."""
     targets: list[str] = []
     if data.get(CONF_CLICK_ACTION, DEFAULT_CLICK_ACTION) != CLICK_NONE and (
         target := data.get(CONF_CLICK_TARGET)
     ):
         targets.append(str(target))
     if target := data.get(CONF_DOUBLE_TARGET):
+        targets.append(str(target))
+    if target := data.get(CONF_TRIPLE_TARGET):
         targets.append(str(target))
     if data.get(CONF_HOLD_ACTION, DEFAULT_HOLD_ACTION) != HOLD_NONE and (
         target := data.get(CONF_HOLD_TARGET)
@@ -830,7 +836,11 @@ def _channel_summaries(
                 # The stored scroll mode. CONF_BINDING_PROFILE is not persisted.
                 profile=data.get(CONF_MODE),
                 behaviour=_behaviour_label(data, language),
-                target_label=_targets_label(hass, target, language),
+                target_label=(
+                    _targets_label(hass, target, language)
+                    if target
+                    else _button_target_label(hass, data, language)
+                ),
                 target_state=state,
                 target_missing=state == TARGET_MISSING,
                 actions=actions,

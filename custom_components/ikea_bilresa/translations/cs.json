@@ -55,7 +55,7 @@
             "node_id": "Zařízení BILRESA",
             "channel": "Kanál",
             "endpoint": "Tlačítko",
-            "target": "Cíl (jedno nebo více světel, nebo přehrávač médií, kryt, klimatizace, ventilátor, číslo)",
+            "target": "Cíl otáčení (jedno nebo více světel, nebo přehrávač médií, kryt, klimatizace, ventilátor, číslo; prázdné: otáčení nic nedělá)",
             "mode": "Otáčení ovládá",
             "step": "Změna na jedno cvaknutí (% rozsahu)",
             "acceleration": "Zrychlení (rychlejší otáčení = větší kroky)",
@@ -102,7 +102,7 @@
             "node_id": "Zařízení BILRESA",
             "channel": "Kanál",
             "endpoint": "Tlačítko",
-            "target": "Cíl (jedno nebo více světel, nebo přehrávač médií, kryt, klimatizace, ventilátor, číslo)",
+            "target": "Cíl otáčení (jedno nebo více světel, nebo přehrávač médií, kryt, klimatizace, ventilátor, číslo; prázdné: otáčení nic nedělá)",
             "mode": "Otáčení ovládá",
             "step": "Změna na jedno cvaknutí (% rozsahu)",
             "acceleration": "Zrychlení (rychlejší otáčení = větší kroky)",
@@ -148,7 +148,9 @@
         "ramp_mode_target_mismatch": "U cíle podržení to měnit nelze.",
         "action_not_supported": "Tento cíl to neumí. Zvolte některou z nabízených akcí.",
         "actions_required": "Akce ke spuštění nastavte nejdřív v panelu BILRESA, nebo zvolte jinou akci.",
-        "scenes_replace_short_press": "Procházení scén nahrazuje krátký stisk, takže nemůže spouštět akce. Vypněte procházení scén, nebo zvolte jinou akci."
+        "scenes_replace_short_press": "Procházení scén nahrazuje krátký stisk, takže nemůže spouštět akce. Vypněte procházení scén, nebo zvolte jinou akci.",
+        "rotation_or_press_required": "Zvolte, co má otáčení ovládat, nebo nastavte aspoň jeden stisk.",
+        "ramp_needs_rotation_target": "Podržení plynule mění to, co ovládá otáčení. Zvolte cíl otáčení, nebo jinou akci podržení."
       },
       "abort": {
         "no_devices": "Zatím se nenašlo žádné podporované zařízení BILRESA. Ověřte, že zařízení funguje v integraci Matter, a zkuste to znovu."

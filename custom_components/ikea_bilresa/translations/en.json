@@ -55,7 +55,7 @@
             "node_id": "BILRESA device",
             "channel": "Channel",
             "endpoint": "Button",
-            "target": "Target (one or more lights, or a media player, cover, climate, fan, number)",
+            "target": "Rotation target (one or more lights, or a media player, cover, climate, fan, number; empty: rotation does nothing)",
             "mode": "Scroll controls",
             "step": "Change per notch (% of range)",
             "acceleration": "Acceleration (faster scroll = bigger steps)",
@@ -102,7 +102,7 @@
             "node_id": "BILRESA device",
             "channel": "Channel",
             "endpoint": "Button",
-            "target": "Target (one or more lights, or a media player, cover, climate, fan, number)",
+            "target": "Rotation target (one or more lights, or a media player, cover, climate, fan, number; empty: rotation does nothing)",
             "mode": "Scroll controls",
             "step": "Change per notch (% of range)",
             "acceleration": "Acceleration (faster scroll = bigger steps)",
@@ -148,7 +148,9 @@
         "ramp_mode_target_mismatch": "The target of the hold cannot change that.",
         "action_not_supported": "This target cannot do that. Choose one of the actions listed for it.",
         "actions_required": "Set the actions to run in the BILRESA panel first, or choose another action.",
-        "scenes_replace_short_press": "Cycling scenes replaces the short press, so it cannot run actions. Turn scene cycling off or choose another action."
+        "scenes_replace_short_press": "Cycling scenes replaces the short press, so it cannot run actions. Turn scene cycling off or choose another action.",
+        "rotation_or_press_required": "Choose what the rotation controls, or set up at least one press.",
+        "ramp_needs_rotation_target": "A hold ramps what the rotation controls. Choose a rotation target, or another hold action."
       },
       "abort": {
         "no_devices": "No supported BILRESA devices have been discovered yet. Make sure the device works in the Matter integration, then try again."

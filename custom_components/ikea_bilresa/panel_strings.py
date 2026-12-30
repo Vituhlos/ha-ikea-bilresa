@@ -192,6 +192,8 @@ STRINGS: dict[str, dict[str, str]] = {
             "Choose several lights to control them together. They all receive "
             "the same value, set by the wheel."
         ),
+        "target_rotation_none": ("Nothing: turning does nothing"),
+        "target_rotation_none_help": ("Leave empty if you only want the presses."),
         "field_step": "Target change per notch",
         "field_step_help": "How far one notch moves the target.",
         "field_acceleration": "Rotation acceleration",
@@ -348,6 +350,12 @@ STRINGS: dict[str, dict[str, str]] = {
         ),
         "validation_invalid_value": "Choose or enter a valid value.",
         "validation_target_required": "Choose a target.",
+        "validation_rotation_or_press_required": (
+            "Choose a target for the rotation, or set up at least one press."
+        ),
+        "validation_ramp_needs_rotation_target": (
+            "A hold ramps the rotation target. Choose one, or another action."
+        ),
         "validation_ramp_requires_light": (
             "Ramping needs a light or a cover as the hold target."
         ),
@@ -791,6 +799,8 @@ STRINGS: dict[str, dict[str, str]] = {
             "Vyberte více světel a ovládejte je společně. Všechna dostanou "
             "stejnou hodnotu, kterou nastavuje kolečko."
         ),
+        "target_rotation_none": ("Nic: otáčení nic nedělá"),
+        "target_rotation_none_help": ("Nechte prázdné, pokud chcete jen stisky."),
         "field_step": "Změna cíle na jedno cvaknutí",
         "field_step_help": "O kolik jedno cvaknutí posune cíl.",
         "field_acceleration": "Zrychlení otáčení",
@@ -950,6 +960,12 @@ STRINGS: dict[str, dict[str, str]] = {
         ),
         "validation_invalid_value": "Vyberte nebo zadejte platnou hodnotu.",
         "validation_target_required": "Vyberte cíl.",
+        "validation_rotation_or_press_required": (
+            "Vyberte cíl otáčení, nebo nastavte aspoň jeden stisk."
+        ),
+        "validation_ramp_needs_rotation_target": (
+            "Podržení plynule mění cíl otáčení. Vyberte ho, nebo zvolte jinou akci."
+        ),
         "validation_ramp_requires_light": (
             "Pro plynulou změnu musí být cílem podržení světlo nebo žaluzie."
         ),
@@ -1400,6 +1416,10 @@ STRINGS: dict[str, dict[str, str]] = {
             "Wähle mehrere Lampen, um sie gemeinsam zu steuern. Alle erhalten "
             "denselben Wert, den das Drehrad vorgibt."
         ),
+        "target_rotation_none": ("Nichts: Drehen bewirkt nichts"),
+        "target_rotation_none_help": (
+            "Leer lassen, wenn du nur die Tastendrücke brauchst."
+        ),
         "field_step": "Zieländerung pro Rasterstufe",
         "field_step_help": "Wie weit eine Rasterstufe das Ziel verändert.",
         "field_acceleration": "Drehbeschleunigung",
@@ -1573,6 +1593,14 @@ STRINGS: dict[str, dict[str, str]] = {
         ),
         "validation_invalid_value": "Wähle oder gib einen gültigen Wert ein.",
         "validation_target_required": "Wähle ein Ziel.",
+        "validation_rotation_or_press_required": (
+            "Wähle ein Ziel für die Drehung oder richte mindestens einen "
+            "Tastendruck ein."
+        ),
+        "validation_ramp_needs_rotation_target": (
+            "Das Gedrückthalten passt das Ziel der Drehung an. Wähle "
+            "eines oder eine andere Aktion."
+        ),
         "validation_ramp_requires_light": (
             "Stufenloses Anpassen braucht eine Lampe oder eine Abdeckung als "
             "Ziel des Gedrückthaltens."

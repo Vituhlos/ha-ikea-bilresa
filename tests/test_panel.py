@@ -893,9 +893,10 @@ def test_an_empty_wheel_short_press_target_says_what_it_falls_back_to() -> None:
     declaration = form.split('"click_target"', 1)[1].split("      ),", 1)[0]
 
     assert 'this._t("target_same_as_rotation")' in declaration
-    # A dual button has no rotation to fall back to, so it keeps the plain
+    # A dual button, or a wheel channel without a rotation target, has no
+    # rotation to fall back to, so it keeps the plain
     # placeholder and its own required-target behaviour.
-    assert "isButton ? undefined :" in declaration
+    assert "hasRotation ? this._t" in declaration
 
 
 def test_panel_detail_tabs_follow_the_aria_keyboard_contract() -> None:

@@ -6716,3 +6716,29 @@ async def test_a_rotation_waiting_for_the_switch_keeps_its_scroll(hass) -> None:
     assert binding._commanded_epoch == 3
     assert binding._origin_epoch is None
     assert binding._smoothing_transition(1) == binding._first_transition
+
+
+def test_a_channel_without_a_rotation_target_only_presses(monkeypatch) -> None:
+    """Issue #100: one channel used for its button alone."""
+    binding, _, _ = _binding(
+        monkeypatch, target=None, click_target="light.other", hold_action="ramp"
+    )
+    hass = binding.hass
+    del binding._rotate_by
+    skipped: list[str | None] = []
+    monkeypatch.setattr(
+        binding, "_report_activity", lambda _s, **kw: skipped.append(kw.get("reason"))
+    )
+
+    binding._handle_action(
+        WheelAction(101, "Test wheel", 1, 1, ACTION_ROTATE, DIRECTION_UP, 3)
+    )
+    binding._handle_action(_action("hold"))
+    hass.services.async_call.assert_not_called()
+    assert not binding._ramp_active
+    assert skipped[0] == "target_not_configured"
+
+    binding._handle_action(_action("press", presses=1))
+    call = hass.services.async_call.call_args
+    assert call.args[:2] == ("homeassistant", "toggle")
+    assert call.args[2]["entity_id"] == "light.other"

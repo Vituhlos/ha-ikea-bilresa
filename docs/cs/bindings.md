@@ -16,7 +16,9 @@ vyberte:
   zkopírujte existující propojení jako výchozí nastavení,
 - **Kolečko** a **Kanál**,
 - **cílovou entitu**, kterou otáčení ovládá (ve světelných režimech i více světel,
-  viz [Více světel na jednom kanálu](#více-světel-na-jednom-kanálu)),
+  viz [Více světel na jednom kanálu](#více-světel-na-jednom-kanálu)). Nechte ji
+  prázdnou, pokud chcete z kanálu jen tlačítko: otáčení pak nic nedělá a aspoň
+  jeden stisk musí mít vlastní cíl, scény nebo akce,
 - **Změnu jasu na jedno cvaknutí** (%), **Minimální jas** (%, `0` = otočením dolů lze
   světlo vypnout) a **Přechod** (s),
 - **akci jednoduchého stisku** (přepnout / zapnout / vypnout / nic) a volitelný

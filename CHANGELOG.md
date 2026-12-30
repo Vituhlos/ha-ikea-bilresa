@@ -20,6 +20,10 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
   accessible directly at `/ikea-bilresa`. Added by @mattyway
   ([#103](https://github.com/Vituhlos/ha-ikea-bilresa/pull/103)), asked for by @csandke
   ([#104](https://github.com/Vituhlos/ha-ikea-bilresa/issues/104)).
+- **A wheel channel for its button alone.** The rotation target is now optional:
+  leave it empty and set at least one press (single, double, triple, hold or
+  scenes). Turning such a channel does nothing. Asked for by @mkoester
+  ([#100](https://github.com/Vituhlos/ha-ikea-bilresa/issues/100)).
 
 ### Fixed
 

@@ -87,6 +87,7 @@ from .gesture_actions import action_is_supported
 from .panel_schema import BINDING_NUMBERS
 
 BINDING_OPTIONAL_FIELDS = (
+    CONF_TARGET,
     CONF_CLICK_TARGET,
     CONF_DOUBLE_TARGET,
     CONF_TRIPLE_TARGET,
@@ -198,7 +199,8 @@ _WHEEL_SCHEMA = vol.Schema(
     {
         vol.Required(CONF_NODE_ID): vol.All(str, vol.Length(min=1)),
         vol.Required(CONF_CHANNEL): vol.In(("1", "2", "3")),
-        vol.Required(CONF_TARGET): _TARGETS,
+        # Absent: turning does nothing and the binding is for the presses only.
+        vol.Optional(CONF_TARGET): _TARGETS,
         vol.Required(CONF_MODE, default=DEFAULT_MODE): vol.In(MODES),
         vol.Required(CONF_STEP, default=DEFAULT_STEP): BINDING_NUMBERS[
             CONF_STEP
@@ -355,10 +357,38 @@ def normalize_binding_data(
     if not is_button and isinstance(candidate.get(CONF_TARGET), list | tuple):
         # One entity keeps the historic string shape, so a binding saved with
         # a single light reads exactly like one saved before multi-light
-        # support. Duplicates are dropped; an empty list stays invalid.
+        # support. Duplicates are dropped.
         targets = binding_targets(candidate[CONF_TARGET])
         candidate[CONF_TARGET] = targets[0] if len(targets) == 1 else targets
     return dict((_BUTTON_SCHEMA if is_button else _WHEEL_SCHEMA)(candidate))
+
+
+def _press_only_errors(data: dict[str, Any], errors: dict[str, str]) -> None:
+    """What a wheel binding without a rotation target still has to say."""
+    click = data[CONF_CLICK_ACTION]
+    hold = data[CONF_HOLD_ACTION]
+    if not (
+        data.get(CONF_SCENES)
+        or click == ACTION_RUN
+        or (click != CLICK_NONE and data.get(CONF_CLICK_TARGET))
+        or data.get(CONF_DOUBLE_TARGET)
+        or data.get(CONF_DOUBLE_ACTION) == ACTION_RUN
+        or data.get(CONF_TRIPLE_TARGET)
+        or data.get(CONF_TRIPLE_ACTION) == ACTION_RUN
+        or hold == HOLD_RUN
+        or (hold == HOLD_TOGGLE and data.get(CONF_HOLD_TARGET))
+    ):
+        errors[CONF_TARGET] = "rotation_or_press_required"
+        return
+    if (
+        not data.get(CONF_SCENES)
+        and click not in (CLICK_NONE, ACTION_RUN)
+        and not data.get(CONF_CLICK_TARGET)
+    ):
+        # There is no rotation target for the short press to fall back to.
+        errors[CONF_CLICK_TARGET] = "target_required"
+    if hold == HOLD_RAMP:
+        errors[CONF_HOLD_ACTION] = "ramp_needs_rotation_target"
 
 
 def binding_errors(data: dict[str, Any]) -> dict[str, str]:
@@ -427,8 +457,10 @@ def binding_errors(data: dict[str, Any]) -> dict[str, str]:
         ):
             errors[CONF_HOLD_TARGET] = "ramp_requires_light"
     else:
-        targets = binding_targets(data[CONF_TARGET])
-        if len(targets) > 1 and data[CONF_MODE] not in MULTI_TARGET_MODES:
+        targets = binding_targets(data.get(CONF_TARGET))
+        if not targets:
+            _press_only_errors(data, errors)
+        elif len(targets) > 1 and data[CONF_MODE] not in MULTI_TARGET_MODES:
             errors[CONF_TARGET] = "multiple_targets_require_light_mode"
         elif not all(mode_supports_target(data[CONF_MODE], t) for t in targets):
             errors[CONF_TARGET] = "mode_target_mismatch"
@@ -439,7 +471,7 @@ def binding_errors(data: dict[str, Any]) -> dict[str, str]:
         # A button ramps its hold target, a wheel what it rotates. A cover held
         # on a button is moved, not ramped, so the mode does not apply to it.
         ramped = binding_targets(
-            data.get(CONF_HOLD_TARGET) if is_button else data[CONF_TARGET]
+            data.get(CONF_HOLD_TARGET) if is_button else data.get(CONF_TARGET)
         )
         if is_button and all(t.startswith("cover.") for t in ramped):
             pass

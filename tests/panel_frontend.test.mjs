@@ -2234,6 +2234,33 @@ test("a gesture set to run has no target, keeps its actions and is not 'none'", 
   assert.equal(panel._editorData.double_press_action, "run");
 });
 
+test("a wheel channel may leave its rotation target empty", () => {
+  const fields = (target) => {
+    const { panel } = actionPanel({ target });
+    panel._t = (key) => key;
+    const seen = {};
+    panel._entityField = (name, _label, _domains, options) => {
+      seen[name] = options;
+      return new FakeNode("div");
+    };
+    withFakeDom(() =>
+      panel._bindingForm({ key: "w", variant: "wheel" }, { channel: 1 }),
+    );
+    return seen;
+  };
+
+  const bound = fields("light.a");
+  assert.equal(bound.target.optional, true);
+  assert.equal(bound.target.emptyLabel, "target_rotation_none");
+  assert.equal(bound.click_target.optional, true);
+  assert.equal(bound.click_target.emptyLabel, "target_same_as_rotation");
+
+  // Nothing to fall back to: the short press then needs its own target.
+  const pressOnly = fields(undefined);
+  assert.equal(pressOnly.click_target.optional, false);
+  assert.equal(pressOnly.click_target.emptyLabel, undefined);
+});
+
 test("a gesture that runs actions needs some before it can be saved", () => {
   const { panel } = actionPanel();
   panel._chooseGesture("double_press", "run");

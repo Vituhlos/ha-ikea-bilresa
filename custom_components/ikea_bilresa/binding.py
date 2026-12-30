@@ -398,8 +398,6 @@ class LightBinding:
         # The first target names the binding in logs, traces and the
         # aggregated state of a multi-light binding.
         self._target: str = self._targets[0] if self._targets else ""
-        if self._channel is not None and not self._target:
-            raise ValueError("A wheel-channel binding requires a target")
         self._mode = data.get(CONF_MODE, DEFAULT_MODE)
         # What a hold changes. A wheel switches to it for the length of the hold;
         # a button has no rotation, so it is simply its mode.
@@ -420,7 +418,8 @@ class LightBinding:
         self._ramp_cover = False
         self._mode_target_valid = self._mode_fits_targets()
         if not self._mode_target_valid and (
-            self._channel is not None
+            # A channel without a rotation target is for its presses only.
+            (self._channel is not None and self._targets)
             or (self._endpoint_id is not None and self._hold_action == HOLD_RAMP)
         ):
             _LOGGER.error(
@@ -1441,6 +1440,9 @@ class LightBinding:
 
     @callback
     def _rotate_by(self, notches: int, up: bool) -> bool:
+        if not self._targets:
+            self._report_activity("skipped", reason="target_not_configured")
+            return False
         if not self._mode_target_valid:
             self._report_activity("skipped", reason="mode_target_mismatch")
             self._forget_target("mode_target_mismatch")
