@@ -91,13 +91,15 @@ cycling and hold-to-ramp, the dual button, the BILRESA panel, reuse of Home
 Assistant's Matter client with a read-only WebSocket fallback, English and
 Czech.
 
-**In pre-release, not hardware-validated** (up to `v0.7.0-rc.8`). The
+**In pre-release, not hardware-validated** (up to `v0.7.0-rc.9`). The
 redesigned panel and its binding editor, the `short_release` event, Zigbee2MQTT
 light-group fixes, disabled channels that stay silent, scenes and scripts as
 gesture targets, an action of its own for every gesture (scripts are told which
 gesture started them), the fix for the freeze on Matter attribute updates,
-actions by kind of target, Home Assistant actions set in the panel, and one
-binding that dims several lights.
+actions by kind of target, Home Assistant actions set in the panel, one
+binding that dims several lights, a wheel channel for its button alone, a fixed
+saturation, a hold that turns around at the limits, and set values when a press
+switches a light on.
 
 **Planned, roughly in this order.**
 

@@ -419,7 +419,9 @@ evidence class reaches. The classes are those of `.claude/skills/bilresa-agent-l
   production path) and through the dedicated WebSocket fallback.
 * **P**: a physical BILRESA, recorded below.
 
-The gesture decoder is unchanged since the hardware-validated 0.6 line; 0.7.0
+The gesture decoder has one change in counting since the hardware-validated 0.6
+line: a turn that ends on another wheel group keeps its count (0.7.0-rc.9, from a
+recording of a real wheel, not re-tested on one). Besides that, 0.7.0
 adds a `counted` flag on a completed press, reads the switch feature map from
 the node, drops a Matter event delivered twice (remembered across a reload and
 a restart) and ignores a hold whose press was not seen live. Everything else

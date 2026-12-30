@@ -87,12 +87,14 @@ scén a plynulou změnou při podržení, dvoutlačítko, panel BILRESA, využit
 Matter klienta Home Assistantu s WebSocketem jen pro čtení jako zálohou, česky a
 anglicky.
 
-**V předběžném vydání, bez ověření na hardwaru** (až `v0.7.0-rc.8`). Přepracovaný
+**V předběžném vydání, bez ověření na hardwaru** (až `v0.7.0-rc.9`). Přepracovaný
 panel a jeho editor propojení, událost `short_release`, opravy světelných skupin
 Zigbee2MQTT, vypnuté kanály, které mlčí, scény a skripty jako cíle gest, vlastní
 akce pro každé gesto (skripty se dozvědí, které gesto je spustilo) a oprava
 zamrzání při Matter aktualizacích, akce podle typu cíle, akce Home Assistantu
-nastavené v panelu a jedno propojení, které stmívá víc světel.
+nastavené v panelu, jedno propojení, které stmívá víc světel, kanál kolečka jen
+pro stisk, pevná sytost barev, podržení, které se na krajích obrací, a nastavené
+hodnoty při zapnutí světla stiskem.
 
 **Plánováno, zhruba v tomto pořadí.**
 

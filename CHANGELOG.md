@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ## [Unreleased]
 
+## [0.7.0-rc.9] - 2026-12-30
+
+A candidate with the open wishes and reports from GitHub. Not hardware-validated.
+The Matter Server restart-during-hold check in `docs/HARDWARE_TEST.md` section I
+remains open and is required before a stable release. After updating, reload the
+browser page once, or the panel may still run its old script.
+
 ### Added
 
 - **Rotation trace in the panel.** Start, stop and download a bounded,
@@ -1773,7 +1780,8 @@ cannot be undone without a backup. Take a backup first.
 - Single-instance config flow with automatic Matter Server URL detection.
 - English and Czech translations.
 
-[Unreleased]: https://github.com/Vituhlos/ha-ikea-bilresa/compare/v0.7.0-rc.8...HEAD
+[Unreleased]: https://github.com/Vituhlos/ha-ikea-bilresa/compare/v0.7.0-rc.9...HEAD
+[0.7.0-rc.9]: https://github.com/Vituhlos/ha-ikea-bilresa/compare/v0.7.0-rc.8...v0.7.0-rc.9
 [0.7.0-rc.8]: https://github.com/Vituhlos/ha-ikea-bilresa/compare/v0.7.0-rc.7...v0.7.0-rc.8
 [0.7.0-rc.7]: https://github.com/Vituhlos/ha-ikea-bilresa/compare/v0.7.0-rc.6...v0.7.0-rc.7
 [0.7.0-rc.6]: https://github.com/Vituhlos/ha-ikea-bilresa/compare/v0.7.0-rc.5...v0.7.0-rc.6
