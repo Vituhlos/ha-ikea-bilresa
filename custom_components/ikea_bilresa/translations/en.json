@@ -23,6 +23,20 @@
       "already_configured": "IKEA BILRESA is already set up."
     }
   },
+  "options": {
+    "step": {
+      "init": {
+        "title": "IKEA BILRESA options",
+        "description": "Configure how the IKEA BILRESA panel appears in Home Assistant.",
+        "data": {
+          "show_in_sidebar": "Show panel in sidebar"
+        },
+        "data_description": {
+          "show_in_sidebar": "Add IKEA BILRESA to the Home Assistant sidebar for administrators. When turned off, the panel stays reachable directly at /ikea-bilresa."
+        }
+      }
+    }
+  },
   "config_subentries": {
     "binding": {
       "title": "Control binding",

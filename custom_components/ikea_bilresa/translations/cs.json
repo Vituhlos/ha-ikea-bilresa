@@ -23,6 +23,20 @@
       "already_configured": "IKEA BILRESA je už nastavená."
     }
   },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Možnosti IKEA BILRESA",
+        "description": "Nastavte, jak se panel IKEA BILRESA zobrazuje v Home Assistantu.",
+        "data": {
+          "show_in_sidebar": "Zobrazovat panel v postranním menu"
+        },
+        "data_description": {
+          "show_in_sidebar": "Přidá položku IKEA BILRESA do postranního menu Home Assistantu pro administrátory. Po vypnutí zůstane panel dostupný přímo na adrese /ikea-bilresa."
+        }
+      }
+    }
+  },
   "config_subentries": {
     "binding": {
       "title": "Ovládací propojení",

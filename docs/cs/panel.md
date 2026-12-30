@@ -6,9 +6,11 @@ Tento průvodce popisuje panel předběžných vydání 0.7. Stabilní v0.6.1 m�
 rozložení; například kanál bez propojení tam místo **Upravit propojení** nabízí
 **Přidat propojení**.
 
-Home Assistant přidá do postranního menu položku **IKEA BILRESA** (jen pro
-administrátory; jako každý panel ji lze skrýt). Tady vše vidíte a nastavíte bez
-YAML.
+Home Assistant ve výchozím nastavení přidá do postranního menu položku **IKEA
+BILRESA** (jen pro administrátory). Položku v postranním menu můžete vypnout v
+**Nastavení → Zařízení a služby → IKEA BILRESA → Konfigurovat** — panel pak
+zůstane dostupný přímo na adrese `/ikea-bilresa` — nebo ji skrýt pro jednotlivé
+uživatele jako každý jiný panel. Tady vše vidíte a nastavíte bez YAML.
 
 - **Přehled.** Každé kolečko a dvoutlačítko, které integrace našla, s názvem,
   oblastí a časem poslední aktivity. Pruh upozorní, když je Matter odpojený,

@@ -6,9 +6,11 @@ This guide describes the panel of the 0.7 pre-releases. The stable v0.6.1 has an
 older layout; for example, a channel with no binding yet offers **Add a control
 binding** there instead of **Edit binding**.
 
-Home Assistant adds an **IKEA BILRESA** entry to the sidebar (administrators
-only; you can hide it like any other panel). It is where you see and set up
-everything without YAML.
+Home Assistant adds an **IKEA BILRESA** entry to the sidebar by default
+(administrators only). You can turn the sidebar entry off under **Settings →
+Devices & Services → IKEA BILRESA → Configure** while keeping the panel
+reachable directly at `/ikea-bilresa`, or hide it per user like any other
+panel. It is where you see and set up everything without YAML.
 
 - **Overview.** Every wheel and dual button the integration found, with its
   name, area and the time of its last activity. A banner says when Matter is

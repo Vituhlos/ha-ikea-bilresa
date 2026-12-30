@@ -11,6 +11,8 @@ import pytest
 
 from custom_components.ikea_bilresa.binding_config import validate_binding_data
 from custom_components.ikea_bilresa.config_flow import (
+    BilresaConfigFlow,
+    BilresaOptionsFlow,
     BindingSubentryFlowHandler,
     _run_scripts_and_scenes,
     _with_explicit_actions,
@@ -45,11 +47,13 @@ from custom_components.ikea_bilresa.const import (
     CONF_NODE_ID,
     CONF_RAMP_DIRECTION,
     CONF_SCENES,
+    CONF_SHOW_IN_SIDEBAR,
     CONF_STEP,
     CONF_TARGET,
     CONF_TRANSITION,
     CONF_TRIPLE_ACTION,
     CONF_TRIPLE_TARGET,
+    DOMAIN,
     HOLD_NONE,
     HOLD_RAMP,
     HOLD_TOGGLE,
@@ -1071,3 +1075,38 @@ def test_the_form_keeps_the_stored_target_of_a_single_target_binding() -> None:
     )
 
     assert _serialized(schema)[CONF_TARGET]["default"] == "cover.blind"
+
+
+async def test_options_flow_configures_sidebar_visibility(hass, monkeypatch) -> None:
+    """The options flow defaults to showing the sidebar item and persists edits."""
+    from tests.ha_common import MockConfigEntry
+
+    entry = MockConfigEntry(domain=DOMAIN, data={"url": "ws://matter/ws"})
+    entry.add_to_hass(hass)
+    listener = AsyncMock()
+    entry.add_update_listener(listener)
+
+    assert isinstance(
+        BilresaConfigFlow.async_get_options_flow(entry), BilresaOptionsFlow
+    )
+    monkeypatch.setattr(
+        "homeassistant.config_entries._async_get_flow_handler",
+        AsyncMock(return_value=BilresaConfigFlow),
+    )
+
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    assert result["type"] == "form"
+    assert result["step_id"] == "init"
+    assert result["data_schema"]({}) == {CONF_SHOW_IN_SIDEBAR: True}
+
+    saved = await hass.config_entries.options.async_configure(
+        result["flow_id"], user_input={CONF_SHOW_IN_SIDEBAR: False}
+    )
+    assert saved["type"] == "create_entry"
+    assert saved["data"] == {CONF_SHOW_IN_SIDEBAR: False}
+    assert entry.options == {CONF_SHOW_IN_SIDEBAR: False}
+    listener.assert_awaited_once_with(hass, entry)
+
+    reopened = await hass.config_entries.options.async_init(entry.entry_id)
+    assert reopened["type"] == "form"
+    assert reopened["data_schema"]({}) == {CONF_SHOW_IN_SIDEBAR: False}

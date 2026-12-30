@@ -14,6 +14,12 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
   expire after five minutes. The capture records requested transitions and
   correlates when Home Assistant is called and accepts the service. State
   reports appear as separate observations. Nothing is uploaded automatically.
+- **Configurable sidebar visibility for the BILRESA panel.** An integration
+  option (**Settings → Devices & Services → IKEA BILRESA → Configure**) lets
+  you turn off the **IKEA BILRESA** sidebar entry while keeping the panel
+  accessible directly at `/ikea-bilresa`. Added by @mattyway
+  ([#103](https://github.com/Vituhlos/ha-ikea-bilresa/pull/103)), asked for by @csandke
+  ([#104](https://github.com/Vituhlos/ha-ikea-bilresa/issues/104)).
 
 ### Fixed
 

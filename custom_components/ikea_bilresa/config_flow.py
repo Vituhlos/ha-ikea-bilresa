@@ -12,9 +12,11 @@ from typing import Any
 
 import aiohttp
 from homeassistant.config_entries import (
+    ConfigEntry,
     ConfigFlow,
     ConfigFlowResult,
     ConfigSubentryFlow,
+    OptionsFlow,
     SubentryFlowResult,
 )
 from homeassistant.core import HomeAssistant, callback
@@ -59,6 +61,7 @@ from .const import (
     CONF_RAMP_NOTCHES,
     CONF_ROTATE_OFF_SWITCH,
     CONF_SCENES,
+    CONF_SHOW_IN_SIDEBAR,
     CONF_STEP,
     CONF_STEP_CURVE,
     CONF_TARGET,
@@ -75,6 +78,7 @@ from .const import (
     DEFAULT_MIN_BRIGHTNESS,
     DEFAULT_MODE,
     DEFAULT_RAMP_DIRECTION,
+    DEFAULT_SHOW_IN_SIDEBAR,
     DEFAULT_STEP,
     DEFAULT_STEP_CURVE,
     DEFAULT_TARGET_ACTION,
@@ -243,10 +247,40 @@ class BilresaConfigFlow(ConfigFlow, domain=DOMAIN):  # type: ignore[call-arg]
 
     @staticmethod
     @callback
+    def async_get_options_flow(
+        config_entry: ConfigEntry,
+    ) -> BilresaOptionsFlow:
+        return BilresaOptionsFlow()
+
+    @staticmethod
+    @callback
     def async_get_supported_subentry_types(
         config_entry,
     ) -> dict[str, type[ConfigSubentryFlow]]:
         return {SUBENTRY_BINDING: BindingSubentryFlowHandler}
+
+
+class BilresaOptionsFlow(OptionsFlow):
+    """Configure integration options for IKEA BILRESA."""
+
+    async def async_step_init(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Manage the integration options."""
+        if user_input is not None:
+            return self.async_create_entry(data=user_input)
+
+        show_in_sidebar = bool(
+            self.config_entry.options.get(CONF_SHOW_IN_SIDEBAR, DEFAULT_SHOW_IN_SIDEBAR)
+        )
+        schema = vol.Schema(
+            {
+                vol.Required(
+                    CONF_SHOW_IN_SIDEBAR, default=show_in_sidebar
+                ): selector.BooleanSelector()
+            }
+        )
+        return self.async_show_form(step_id="init", data_schema=schema)
 
 
 class BindingSubentryFlowHandler(ConfigSubentryFlow):
