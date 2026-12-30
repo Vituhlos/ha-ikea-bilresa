@@ -1620,8 +1620,133 @@ def test_watchdog_stops_ramp_without_changing_direction(monkeypatch) -> None:
     assert binding._ramp_up is True
 
 
+def _hold_binding(monkeypatch, brightness, **settings):
+    binding, _, _ = _binding(monkeypatch, **settings)
+    binding._rotate_by = LightBinding._rotate_by.__get__(binding)
+    binding.hass.states.get.return_value = SimpleNamespace(
+        state="on" if brightness else "off", attributes={"brightness": brightness}
+    )
+    return binding
+
+
+def _sent_brightness(binding) -> list[int]:
+    return [
+        call.args[2]["brightness"]
+        for call in binding.hass.services.async_call.call_args_list
+    ]
+
+
+@pytest.mark.parametrize("brightness", [255, 0])
+def test_an_alternating_hold_leaves_the_end_it_starts_at(
+    monkeypatch, brightness
+) -> None:
+    """Issue #89: a light at full brightness ignored the first hold."""
+    binding = _hold_binding(monkeypatch, brightness)
+    binding._ramp_up = brightness == 255
+
+    binding._handle_action(_action(ACTION_HOLD))
+
+    (sent,) = _sent_brightness(binding)
+    assert sent < 255 if brightness else sent > 0
+    assert binding._ramp_unsub is not None
+
+    # The next hold goes back, as after any other hold.
+    binding._handle_action(_action(ACTION_RELEASE))
+    assert binding._ramp_up is (brightness == 255)
+
+
+@pytest.mark.parametrize(
+    ("direction", "brightness"), [(RAMP_DIRECTION_UP, 255), (RAMP_DIRECTION_DOWN, 0)]
+)
+def test_a_fixed_hold_stays_at_its_end(monkeypatch, direction, brightness) -> None:
+    binding = _hold_binding(monkeypatch, brightness, **{CONF_RAMP_DIRECTION: direction})
+
+    binding._handle_action(_action(ACTION_HOLD))
+
+    binding.hass.services.async_call.assert_not_called()
+
+
+def test_a_hold_that_moved_never_turns_around(monkeypatch) -> None:
+    binding = _hold_binding(monkeypatch, 250)
+
+    binding._handle_action(_action(ACTION_HOLD))
+    for _tick in range(3):
+        binding._ramp_tick(None)
+
+    assert _sent_brightness(binding) == [255]
+
+
+async def test_a_hold_queued_behind_the_switch_off_never_turns_around(hass) -> None:
+    """The first step waits for the switch and still counts as movement."""
+    hass.states.async_set("light.lab", "on", {"brightness": 250})
+    hass.states.async_set("switch.adaptive", "on")
+    sent: list[int] = []
+
+    async def light_on(call) -> None:
+        sent.append(call.data["brightness"])
+
+    async def switch_off(_call) -> None:
+        await asyncio.sleep(0)
+        hass.states.async_set("switch.adaptive", "off")
+
+    hass.services.async_register("light", "turn_on", light_on)
+    hass.services.async_register("switch", "turn_off", switch_off)
+    binding = LightBinding(
+        hass,
+        {
+            CONF_NODE_ID: 1,
+            CONF_CHANNEL: 1,
+            CONF_TARGET: "light.lab",
+            CONF_HOLD_ACTION: HOLD_RAMP,
+            CONF_ROTATE_OFF_SWITCH: "switch.adaptive",
+        },
+    )
+
+    binding._handle_action(_action(ACTION_HOLD))
+    await hass.async_block_till_done()
+    binding._ramp_tick(None)
+    await hass.async_block_till_done()
+    binding._stop_ramp(change_direction=False)
+
+    assert sent == [255]
+
+
+@pytest.mark.parametrize(
+    ("settings", "sent"),
+    [
+        ({CONF_TRANSITION: 0}, None),
+        ({CONF_TRANSITION: 0, CONF_FIRST_NOTCH_TRANSITION: 0.3}, 0.3),
+        # The 0 keeps the first notch immediate on a light with a default fade.
+        ({CONF_TRANSITION: 0.4}, 0.0),
+    ],
+)
+@pytest.mark.parametrize("mode", [MODE_BRIGHTNESS, MODE_COLOR_TEMP, MODE_COLOR])
+def test_a_binding_without_fades_names_no_transition(
+    monkeypatch, mode, settings, sent
+) -> None:
+    """Issue #99: some dimmers ignore a brightness that comes with transition 0."""
+    binding, _, _ = _binding(monkeypatch, **{CONF_MODE: mode, **settings})
+    binding._rotate_by = LightBinding._rotate_by.__get__(binding)
+    binding.hass.states.get.return_value = SimpleNamespace(
+        state="on",
+        attributes={
+            "brightness": 128,
+            "color_temp_kelvin": 3000,
+            "hs_color": (30, 100),
+        },
+    )
+
+    binding._rotate_by(1, True)
+
+    payload = binding.hass.services.async_call.call_args.args[2]
+    assert payload.get("transition") == sent
+    assert ("transition" in payload) is (sent is not None)
+
+
 def test_ramp_already_at_limit_waits_only_for_release_safety(monkeypatch) -> None:
-    binding, interval_unsub, watchdog_unsub = _binding(monkeypatch)
+    binding, interval_unsub, watchdog_unsub = _binding(
+        monkeypatch, **{CONF_RAMP_DIRECTION: RAMP_DIRECTION_UP}
+    )
     binding._rotate_by = LightBinding._rotate_by.__get__(binding)
     binding.hass.states.get.return_value = SimpleNamespace(
         state="on",
@@ -1639,7 +1764,6 @@ def test_ramp_already_at_limit_waits_only_for_release_safety(monkeypatch) -> Non
 
     watchdog_unsub.assert_called_once()
     assert binding._ramp_action is None
-    assert binding._ramp_up is False
 
 
 def test_ramp_pauses_recurring_ticks_when_it_reaches_limit(monkeypatch) -> None:
@@ -2901,7 +3025,8 @@ def test_zero_configured_transition_disables_smoothing(monkeypatch) -> None:
 
     binding._rotate_brightness(_SMOOTHING_FULL_BATCH, up=True)
 
-    assert _dispatched_transition(binding) == 0.0
+    payload = binding.hass.services.async_call.call_args.args[2]
+    assert "transition" not in payload
 
 
 def test_hold_to_ramp_steps_are_never_smoothed(monkeypatch) -> None:

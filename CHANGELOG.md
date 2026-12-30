@@ -21,6 +21,22 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
   new group as well. The wheel reports the end of that turn on the new group, and
   the integration counted the whole turn again there (18 notches instead of 0 in a
   recording of a real wheel). A turn that goes on across the switch keeps its count.
+- A binding with no fades (*Transition* 0 and no fade of the first notch) sends no
+  `transition` at all. Some Zigbee2MQTT dimmers ignore a brightness that comes
+  with one, even with 0. A light with a default fade of its own now uses it for
+  such a binding. Reported by @mkoester ([#99](https://github.com/Vituhlos/ha-ikea-bilresa/issues/99)).
+- Hold with *Alternate up and down*: a hold that starts at the end it would move
+  towards, for example on a light just switched on at full brightness, goes the
+  other way instead of doing nothing until the next hold. One hold still never
+  turns around once it moves. Reported by @peter-simon
+  ([#89](https://github.com/Vituhlos/ha-ikea-bilresa/issues/89)).
+- Panel: a page left open across an update asks you to reload it. The old script
+  showed raw names such as `field_hold_target` and missed the new settings
+  ([#89](https://github.com/Vituhlos/ha-ikea-bilresa/issues/89)).
+- Panel: Diagnostics and a few messages say "device" instead of "wheel", because a
+  dual button shows them too; in English, Czech and German. Reported by
+  @clemenszwerg, German wording by @chrisr79
+  ([#87](https://github.com/Vituhlos/ha-ikea-bilresa/issues/87)).
 - A new light binding made in Home Assistant's own form (Settings, Devices &
   services) shows the target picker again instead of failing with "Value should
   be a list". The form no longer sends an empty default for the target; the

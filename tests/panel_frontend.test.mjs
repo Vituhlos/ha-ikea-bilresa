@@ -3252,3 +3252,20 @@ test("diagnostic health and recovery are shared by wheels and dual buttons", () 
     }
   }
 });
+
+test("a page left open across an update asks for a reload", () => {
+  const panel = newPanel();
+  const shown = [];
+  panel._banner = (text) => {
+    shown.push(text);
+    return text;
+  };
+  panel._panel = {
+    config: { version: "0.7.0", labels: { banner_reload_page: "Reload" } },
+  };
+
+  assert.equal(panel._outdatedBanner("0.7.0"), null);
+  assert.equal(panel._outdatedBanner(null), null);
+  assert.deepEqual(shown, []);
+  assert.equal(panel._outdatedBanner("0.7.0-rc.8"), "Reload");
+});

@@ -31,7 +31,8 @@ vyberte:
   (má přednost před běžnou akcí jednoduchého stisku),
 - **akci při podržení**: přepnout entitu, plynule měnit cíl otáčení, nebo nic.
   Rampování začne nahoru a po každém dokončeném podržení obrátí směr, protože
-  událost dlouhého stisku BILRESY sama žádný směr nenese.
+  událost dlouhého stisku BILRESY sama žádný směr nenese. Je-li světlo už na
+  konci, ke kterému by se mělo měnit, podržení ho mění opačným směrem.
 
 Pro nejnižší latenci přímého ovládání zvolte **Okamžitě při stisku**. Protože při
 prvním eventu ještě nelze poznat, zda vznikne dvojitý stisk nebo podržení, lze tento
@@ -280,6 +281,13 @@ tři volitelná nastavení; bez nich se podržení chová jako dřív.
 - **Prodleva mezi kroky** (0,2 až 2 s, výchozí 0,2) a **cvaknutí na krok**
   (1 až 10, výchozí 1) určují rychlost. Více cvaknutí na krok je rychlejší,
   delší prodleva pomalejší.
+
+### Světlo, které na kolečko nereaguje
+
+Některé stmívače, například část těch přes Zigbee2MQTT, ignorují jas poslaný
+s přechodem, i kdyby trval 0 s. Nastavte **Přechod** na 0 a prolnutí prvního
+cvaknutí nechte prázdné: propojení pak přechod vůbec neposílá. Světlo použije své
+vlastní výchozí prolnutí, pokud nějaké má.
 
 ### Žaluzie, rolety a další cover entity
 

@@ -159,6 +159,15 @@ owner communicates in Czech.
     can lose notches (fuzz seed 27 with faults); a lost completion was never seen on hardware.
     Lab changes: the marker is gone, detection tests switch the fix off (`group_change_ignored`), notches are attributed
     to the endpoint that first reported them, two fixed corpus entries removed, both baselines updated.
+  - **Issues #99, #89 and #87 (2026-12-30).** #99: a binding with no fades sends no `transition`. #89: an
+    alternating hold that starts at its end turns around (lab: 64 of 1024 simulated holds sent nothing before, none
+    after); the panel asks for a reload after an update, because the reporter's screenshot shows the 0.6.1 script
+    running with rc.8. #87: "device" instead of "wheel" where a dual button shows the text. From the German files
+    of #87 the "device" wording was taken; `Drehregler` (the dial entity), "up to this long" and the triple press
+    of the wheel button stay, they match the English text. Not explained: #89 also reports the direction changing
+    within one hold (never in the simulation, one light with 0 to 3 s of lag) and a hold taken as a click (the
+    remote sends LongPress only after about 0.72 s). Ask the reporter for a trace. Not tried on real devices; the
+    reload notice was tested in Node only, not in a browser.
   - Not checked: VoiceOver, keyboard-only use, resizing by hand. The owner starts the pairing in Apple Home.
   - The Mac's own Thread radio is not usable for this: Apple offers no app access, and the unofficial
     `pythreadradio` states it does not work on the N1 chip of the M5 MacBook Air. The Mac reaches

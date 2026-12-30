@@ -69,9 +69,7 @@ def test_b01_a_light_that_is_off_starts_at_the_first_step(lab) -> None:
     wire = _setup(lab, LightTarget("light.lab", on=False, brightness=0))
     _notch(lab, wire, 0.0, UP1)
 
-    assert _sent(lab) == [
-        (0.0, "turn_on", {"brightness": 8, "transition": 0.0}, "accepted")
-    ]
+    assert _sent(lab) == [(0.0, "turn_on", {"brightness": 8}, "accepted")]
     assert lab.registry.target("light.lab").value() == 8
 
 
@@ -115,9 +113,7 @@ def test_b02_the_top_is_clamped_and_then_unchanged(lab) -> None:
     _notch(lab, wire, 0.0, UP1)
     _notch(lab, wire, 1.0, UP1)
 
-    assert _sent(lab) == [
-        (0.0, "turn_on", {"brightness": 255, "transition": 0.0}, "accepted")
-    ]
+    assert _sent(lab) == [(0.0, "turn_on", {"brightness": 255}, "accepted")]
     assert "target_unchanged" in [a["reason"] for a in lab.dispatcher.activity]
 
 
@@ -128,9 +124,7 @@ def test_b02_the_minimum_is_a_floor_when_it_is_above_zero(lab) -> None:
     _notch(lab, wire, 0.0, DOWN1)
     _notch(lab, wire, 1.0, DOWN1)
 
-    assert _sent(lab) == [
-        (0.0, "turn_on", {"brightness": 51, "transition": 0.0}, "accepted")
-    ]
+    assert _sent(lab) == [(0.0, "turn_on", {"brightness": 51}, "accepted")]
 
 
 @covers("conf:min_brightness")
@@ -139,7 +133,7 @@ def test_b02_a_zero_minimum_switches_the_light_off(lab) -> None:
     wire = _setup(lab, LightTarget("light.lab", brightness=5), min_brightness=0)
     _notch(lab, wire, 0.0, DOWN1)
 
-    assert _sent(lab) == [(0.0, "turn_off", {"transition": 0.0}, "accepted")]
+    assert _sent(lab) == [(0.0, "turn_off", {}, "accepted")]
     assert lab.registry.target("light.lab").value() == 0
 
 

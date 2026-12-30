@@ -25,6 +25,9 @@ const BINDING_TEST = "ikea_bilresa/binding/test";
 const SETTINGS_SAVE = "ikea_bilresa/settings/save";
 const TRACE = "ikea_bilresa/trace";
 const ACTIVITY_LIMIT = 8;
+// The version this script was loaded for (`?v=` of the module URL). A page left
+// open across an update keeps running its old script until it is reloaded.
+const SCRIPT_VERSION = new URL(import.meta.url).searchParams.get("v");
 
 const MODE_DOMAINS = {
   brightness: ["light"],
@@ -2368,6 +2371,14 @@ class IkeaBilresaPanel extends HTMLElement {
       );
     }
     return wrap;
+  }
+
+  // An old script lacks the new settings and shows raw names for texts that
+  // the updated integration no longer sends (issue #89).
+  _outdatedBanner(loaded = SCRIPT_VERSION) {
+    const installed = this._panel?.config?.version;
+    if (!loaded || !installed || loaded === installed) return null;
+    return this._banner(this._t("banner_reload_page"));
   }
 
   _banner(text) {
@@ -5774,6 +5785,8 @@ class IkeaBilresaPanel extends HTMLElement {
   // what the device is doing and the views.
   _subpageDetail(wheel) {
     const inner = el("div", "detail-inner subpage");
+    const outdated = this._outdatedBanner();
+    if (outdated) inner.appendChild(outdated);
     if (!this._snapshot.matter_connected) {
       inner.appendChild(this._banner(this._t("banner_matter_offline")));
     } else if (this._error) {
@@ -5864,6 +5877,8 @@ class IkeaBilresaPanel extends HTMLElement {
     }
 
     const wrap = el("div", "overview");
+    const outdated = this._outdatedBanner();
+    if (outdated) wrap.appendChild(outdated);
     if (!this._snapshot.matter_connected) {
       wrap.appendChild(this._banner(this._t("banner_matter_offline")));
     } else if (this._error) {

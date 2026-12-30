@@ -81,6 +81,20 @@ STRINGS: dict[str, dict[str, str]] = {
         "matter_connected": "Matter connected",
         "matter_offline": "Matter offline",
         # banners
+        "banner_reload_page": (
+            "The integration was updated. Reload this page in your browser "
+            "to use the new version of the panel."
+        ),
+        # Only the 0.6.1 script asks for these two, so whoever sees them has an
+        # old page open.
+        "detail_channels_intro": (
+            "The integration was updated. Reload this page in your browser "
+            "to use the new version of the panel."
+        ),
+        "detail_buttons_intro": (
+            "The integration was updated. Reload this page in your browser "
+            "to use the new version of the panel."
+        ),
         "banner_matter_offline": (
             "Matter is disconnected. The devices below show their last known state."
         ),
@@ -138,7 +152,7 @@ STRINGS: dict[str, dict[str, str]] = {
         "settings_saved": "Dial saved",
         "settings_disabled_badge": "Off",
         "settings_error_conflict": (
-            "These settings were changed elsewhere. Reopen the wheel and try again."
+            "These settings were changed elsewhere. Reopen the device and try again."
         ),
         "settings_error_generic": "The settings could not be saved.",
         "settings_saved_refresh_failed": (
@@ -186,7 +200,8 @@ STRINGS: dict[str, dict[str, str]] = {
         ),
         "field_transition_help": (
             "Fast rotation arrives in batches of notches. A larger batch is "
-            "spread over up to this long; 0 s turns smoothing off."
+            "spread over up to this long; 0 s turns smoothing off. If a light "
+            "ignores the wheel, try 0 s here."
         ),
         "target_empty_is_rotation": "Leave empty to use the rotation target.",
         "scene_add": "Add a scene",
@@ -312,7 +327,7 @@ STRINGS: dict[str, dict[str, str]] = {
         "binding_delete_failed": "Could not delete the binding: {error}",
         "binding_test_failed": "Could not run the test: {error}",
         "binding_error_unloaded": "The integration is not loaded.",
-        "binding_error_wheel_missing": "The wheel is no longer available.",
+        "binding_error_wheel_missing": "The device is no longer available.",
         "binding_error_binding_missing": "The binding no longer exists.",
         "binding_error_channel_occupied": (
             "This wheel channel already has another binding."
@@ -572,8 +587,8 @@ STRINGS: dict[str, dict[str, str]] = {
         "diagnostic_link": "Matter device link",
         "diagnostic_linked": "Linked",
         "diagnostic_not_linked": "Not linked",
-        "diagnostic_health_ok": "Wheel is ready",
-        "diagnostic_health_attention": "Wheel needs attention",
+        "diagnostic_health_ok": "Device is ready",
+        "diagnostic_health_attention": "Device needs attention",
         "diagnostic_health_ok_body": ("Matter and live event delivery are connected."),
         "diagnostic_connection_heading": "Connection",
         "diagnostic_activity_heading": "Activity",
@@ -615,10 +630,10 @@ STRINGS: dict[str, dict[str, str]] = {
             "Check the Matter integration and the Matter Server connection."
         ),
         "recovery_unavailable": (
-            "Check the wheel battery and bring it closer to the Matter network."
+            "Check the device battery and bring it closer to the Matter network."
         ),
         "recovery_unknown": (
-            "Check that the wheel is present in Home Assistant, then reload the "
+            "Check that the device is present in Home Assistant, then reload the "
             "integration."
         ),
         # a11y
@@ -670,6 +685,18 @@ STRINGS: dict[str, dict[str, str]] = {
         "summary_unknown": "{count} se nehlásí",
         "matter_connected": "Matter připojen",
         "matter_offline": "Matter odpojen",
+        "banner_reload_page": (
+            "Integrace byla aktualizována. Obnovte tuto stránku v "
+            "prohlížeči, aby se načetla nová verze panelu."
+        ),
+        "detail_channels_intro": (
+            "Integrace byla aktualizována. Obnovte tuto stránku v "
+            "prohlížeči, aby se načetla nová verze panelu."
+        ),
+        "detail_buttons_intro": (
+            "Integrace byla aktualizována. Obnovte tuto stránku v "
+            "prohlížeči, aby se načetla nová verze panelu."
+        ),
         "banner_matter_offline": (
             "Matter je odpojený. Zařízení níže ukazují svůj poslední známý stav."
         ),
@@ -726,7 +753,7 @@ STRINGS: dict[str, dict[str, str]] = {
         "settings_saved": "Číselník uložen",
         "settings_disabled_badge": "Vypnuto",
         "settings_error_conflict": (
-            "Nastavení mezitím změnil někdo jiný. Otevřete kolečko znovu a "
+            "Nastavení mezitím změnil někdo jiný. Otevřete zařízení znovu a "
             "zkuste to ještě jednou."
         ),
         "settings_error_generic": "Nastavení se nepodařilo uložit.",
@@ -773,7 +800,8 @@ STRINGS: dict[str, dict[str, str]] = {
         ),
         "field_transition_help": (
             "Rychlé otáčení přichází po dávkách cvaknutí. Větší dávka se "
-            "rozloží nejvýše na tuto dobu; 0 s vyhlazení vypne."
+            "rozloží nejvýše na tuto dobu; 0 s vyhlazení vypne. Pokud světlo na "
+            "kolečko nereaguje, zkuste tady 0 s."
         ),
         "target_empty_is_rotation": (
             "Když pole necháte prázdné, použije se cíl otáčení."
@@ -902,7 +930,7 @@ STRINGS: dict[str, dict[str, str]] = {
         "binding_delete_failed": "Propojení se nepodařilo smazat: {error}",
         "binding_test_failed": "Test se nepodařilo spustit: {error}",
         "binding_error_unloaded": "Integrace není načtená.",
-        "binding_error_wheel_missing": "Kolečko už není dostupné.",
+        "binding_error_wheel_missing": "Zařízení už není dostupné.",
         "binding_error_binding_missing": "Propojení už neexistuje.",
         "binding_error_channel_occupied": ("Tento kanál kolečka už má jiné propojení."),
         "binding_error_button_occupied": "Toto tlačítko už má jiné propojení.",
@@ -1160,8 +1188,8 @@ STRINGS: dict[str, dict[str, str]] = {
         "diagnostic_link": "Propojení se zařízením Matter",
         "diagnostic_linked": "Propojeno",
         "diagnostic_not_linked": "Nepropojeno",
-        "diagnostic_health_ok": "Kolečko je připravené",
-        "diagnostic_health_attention": "Kolečko vyžaduje pozornost",
+        "diagnostic_health_ok": "Zařízení je připravené",
+        "diagnostic_health_attention": "Zařízení vyžaduje pozornost",
         "diagnostic_health_ok_body": (
             "Matter i živé doručování událostí jsou připojené."
         ),
@@ -1204,10 +1232,10 @@ STRINGS: dict[str, dict[str, str]] = {
             "Zkontrolujte integraci Matter a připojení k Matter Serveru."
         ),
         "recovery_unavailable": (
-            "Zkontrolujte baterii kolečka a přibližte ho k síti Matter."
+            "Zkontrolujte baterii zařízení a přibližte ho k síti Matter."
         ),
         "recovery_unknown": (
-            "Zkontrolujte, že je kolečko v Home Assistantu, a potom integraci znovu "
+            "Zkontrolujte, že je zařízení v Home Assistantu, a potom integraci znovu "
             "načtěte."
         ),
         "menu": "Otevřít postranní panel Home Assistant",
@@ -1258,6 +1286,18 @@ STRINGS: dict[str, dict[str, str]] = {
         "summary_unknown": "{count} ohne Rückmeldung",
         "matter_connected": "Matter verbunden",
         "matter_offline": "Matter offline",
+        "banner_reload_page": (
+            "Die Integration wurde aktualisiert. Lade diese Seite im "
+            "Browser neu, um die neue Version des Panels zu verwenden."
+        ),
+        "detail_channels_intro": (
+            "Die Integration wurde aktualisiert. Lade diese Seite im "
+            "Browser neu, um die neue Version des Panels zu verwenden."
+        ),
+        "detail_buttons_intro": (
+            "Die Integration wurde aktualisiert. Lade diese Seite im "
+            "Browser neu, um die neue Version des Panels zu verwenden."
+        ),
         "banner_matter_offline": (
             "Matter ist getrennt. Die folgenden Geräte zeigen ihren letzten "
             "bekannten Zustand."
@@ -1321,7 +1361,7 @@ STRINGS: dict[str, dict[str, str]] = {
         "settings_disabled_badge": "Aus",
         "settings_error_conflict": (
             "Diese Einstellungen wurden an anderer Stelle geändert. Öffne das "
-            "Rad erneut und versuche es noch einmal."
+            "Gerät erneut und versuche es noch einmal."
         ),
         "settings_error_generic": "Die Einstellungen konnten nicht gespeichert werden.",
         "settings_saved_refresh_failed": (
@@ -1370,6 +1410,7 @@ STRINGS: dict[str, dict[str, str]] = {
         "field_transition_help": (
             "Schnelle Drehungen treffen gebündelt ein. Ein größeres Bündel wird"
             " auf bis zu diese Dauer verteilt; 0 s schaltet die Glättung aus."
+            " Reagiert eine Lampe nicht auf das Drehrad, versuche hier 0 s."
         ),
         "target_empty_is_rotation": "Leer lassen, um das Dreh-Ziel zu verwenden.",
         "scene_add": "Szene hinzufügen",
@@ -1506,7 +1547,7 @@ STRINGS: dict[str, dict[str, str]] = {
         "binding_delete_failed": "Zuweisung konnte nicht gelöscht werden: {error}",
         "binding_test_failed": "Test konnte nicht ausgeführt werden: {error}",
         "binding_error_unloaded": "Die Integration ist nicht geladen.",
-        "binding_error_wheel_missing": "Das Rad ist nicht mehr verfügbar.",
+        "binding_error_wheel_missing": "Das Gerät ist nicht mehr verfügbar.",
         "binding_error_binding_missing": "Die Zuweisung existiert nicht mehr.",
         "binding_error_channel_occupied": (
             "Dieser Radkanal hat bereits eine andere Zuweisung."
@@ -1786,8 +1827,8 @@ STRINGS: dict[str, dict[str, str]] = {
         "diagnostic_link": "Matter-Geräteverknüpfung",
         "diagnostic_linked": "Verknüpft",
         "diagnostic_not_linked": "Nicht verknüpft",
-        "diagnostic_health_ok": "Rad ist bereit",
-        "diagnostic_health_attention": "Rad erfordert Aufmerksamkeit",
+        "diagnostic_health_ok": "Gerät ist bereit",
+        "diagnostic_health_attention": "Gerät erfordert Aufmerksamkeit",
         "diagnostic_health_ok_body": (
             "Matter und Live-Ereignisübertragung sind verbunden."
         ),
@@ -1833,10 +1874,10 @@ STRINGS: dict[str, dict[str, str]] = {
             "Prüfe die Matter-Integration und die Verbindung zum Matter-Server."
         ),
         "recovery_unavailable": (
-            "Prüfe die Batterie des Rads und bringe es näher an das Matter-Netzwerk."
+            "Prüfe die Batterie des Geräts und bringe es näher an das Matter-Netzwerk."
         ),
         "recovery_unknown": (
-            "Prüfe, ob das Rad in Home Assistant vorhanden ist, und lade die "
+            "Prüfe, ob das Gerät in Home Assistant vorhanden ist, und lade die "
             "Integration dann neu."
         ),
         "menu": "Home Assistant-Seitenleiste öffnen",

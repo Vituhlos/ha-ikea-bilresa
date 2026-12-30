@@ -508,6 +508,8 @@ class LightBinding:
         )
         self._ramp_notches = int(data.get(CONF_RAMP_NOTCHES, DEFAULT_RAMP_NOTCHES))
         self._ramp_active = False
+        # Whether this hold has changed the target yet; see `_ramp_step`.
+        self._ramp_moved = False
         self._ramp_unsub: Callable[[], None] | None = None
         self._ramp_watchdog_unsub: Callable[[], None] | None = None
         self._tracked: float | None = None
@@ -1469,7 +1471,9 @@ class LightBinding:
             if not task.done():
                 self._switch_off_task = task
             return True
-        return self._apply_rotation(notches, up)
+        changed = self._apply_rotation(notches, up)
+        self._ramp_moved |= changed and self._ramp_active
+        return changed
 
     def _switch_blocks(self, switch: str) -> bool:
         """Whether Adaptive Lighting may still be active through this switch.
@@ -1577,7 +1581,8 @@ class LightBinding:
                     self._active_action = action
                     self._origin_epoch = epoch
                     try:
-                        self._apply_rotation(notches, up)
+                        changed = self._apply_rotation(notches, up)
+                        self._ramp_moved |= changed and is_ramp
                     finally:
                         self._active_action = previous_action
                         self._origin_epoch = None
@@ -1642,8 +1647,9 @@ class LightBinding:
             self._report_activity("skipped", reason="ramp_unavailable")
             return
         self._ramp_active = True
+        self._ramp_moved = False
         self._ramp_action = self._active_action
-        changed = self._rotate_by(self._ramp_notches, self._ramp_up)
+        changed = self._ramp_step()
         if not self._ramp_active:
             return
         if changed:
@@ -1766,11 +1772,35 @@ class LightBinding:
         )
 
     @callback
+    def _ramp_step(self) -> bool:
+        """Take one step; an alternating hold that starts at an end turns around.
+
+        A light just switched on at full brightness has only one way left, as a
+        fully open cover has (issue #89). Without this the first hold did
+        nothing. Once the hold has moved the target, reaching the other end
+        stops it: one hold never goes back.
+        """
+        if self._rotate_by(self._ramp_notches, self._ramp_up):
+            return True
+        if (
+            self._ramp_moved
+            or not self._ramp_active
+            or self._ramp_direction != RAMP_DIRECTION_ALTERNATE
+        ):
+            return False
+        self._ramp_up = not self._ramp_up
+        if self._rotate_by(self._ramp_notches, self._ramp_up):
+            return True
+        # Neither way moves it, so the direction was not the reason.
+        self._ramp_up = not self._ramp_up
+        return False
+
+    @callback
     def _ramp_tick(self, _now) -> None:
         previous_action = self._active_action
         self._active_action = self._ramp_action
         try:
-            if not self._rotate_by(self._ramp_notches, self._ramp_up):
+            if not self._ramp_step():
                 self._pause_ramp_at_limit()
         finally:
             self._active_action = previous_action
@@ -3052,6 +3082,12 @@ class LightBinding:
                 brightness=data.get(ATTR_BRIGHTNESS),
             )
         payload = {ATTR_ENTITY_ID: entity_ids, **data}
+        if not transition and not self._transition and not self._first_transition:
+            # Some dimmers ignore a brightness that comes with any transition,
+            # 0 included (issue #99). A binding with no fades at all therefore
+            # names none. With a fade configured the 0 stays: it keeps the first
+            # notch immediate on a light that fades by default.
+            payload.pop(ATTR_TRANSITION, None)
         self._report_activity("pending", result=result, action=action)
         service_call = self.hass.services.async_call(
             domain, service, payload, blocking=False

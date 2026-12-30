@@ -32,7 +32,9 @@ binding**, pick:
   precedence over the normal single-press action),
 - the **hold action**: toggle an entity, continuously ramp the scroll target,
   or do nothing. Hold-to-ramp starts upward and alternates direction after each
-  completed hold because the BILRESA long-press event carries no direction.
+  completed hold because the BILRESA long-press event carries no direction. If
+  the light is already at the end it would move towards, the hold goes the other
+  way.
 
 For the lowest direct-control latency, select **Instant initial press**. Because
 the initial event cannot yet know whether the gesture will become a double
@@ -284,6 +286,13 @@ settings are optional; left alone, a hold behaves as before.
   (1 to 10, default 1) set the speed. More notches per step is faster, a longer
   time is slower. A hold without a release (a lost event) stops after 30 s, or
   after the time a very slow setting needs to cross the range, at most 2 min.
+
+### A light that ignores the wheel
+
+Some dimmers, for example a few Zigbee2MQTT ones, ignore a brightness that comes
+with a transition, even one of 0 s. Set **Transition** to 0 and leave the fade of
+the first notch empty: the binding then sends no transition at all. The light
+applies its own default fade, if it has one.
 
 ### Blinds, shutters and other covers
 
