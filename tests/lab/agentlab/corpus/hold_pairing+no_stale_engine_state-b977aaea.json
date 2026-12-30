@@ -6,7 +6,7 @@
   "hold_pairing",
   "no_stale_engine_state"
  ],
- "digest": "31dfa82e1d6c795cdb210a8fb0b096cb6648be254dc385fa79ee358656b4482c",
+ "digest": "03b50ff8fe910c89f566eee92a034d78d30908ad750771dab1f8fba3e2689b89",
  "needs_lab_fault": true,
  "lab_model_needs": [
   "drop",

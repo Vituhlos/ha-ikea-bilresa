@@ -17,6 +17,10 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ### Fixed
 
+- Switching the wheel to another group right after turning it no longer moves the
+  new group as well. The wheel reports the end of that turn on the new group, and
+  the integration counted the whole turn again there (18 notches instead of 0 in a
+  recording of a real wheel). A turn that goes on across the switch keeps its count.
 - A new light binding made in Home Assistant's own form (Settings, Devices &
   services) shows the target picker again instead of failing with "Value should
   be a list". The form no longer sends an empty default for the target; the

@@ -540,8 +540,10 @@ none of them is a defect of 0.7.0 code that a physical remote would reveal.
 - How a 0.4 s first-notch fade looks on KAJPLATS bulbs (#70 reporter).
 - German wording (#87 contributor).
 - The firmware items marked LIKELY or "needs hardware" in
-  `tests/lab/firmware/README.md` and the C-open engine contract; unchanged by
-  0.7.0.
+  `tests/lab/firmware/README.md`; unchanged by 0.7.0. The C-open reports (a turn
+  that ends on the next group) were seen on a physical wheel on 2026-12-30 and
+  the engine follows them now; that fix was tried in an isolated Home Assistant
+  with virtual lights, not with a physical remote or light.
 
 ## Recorded runs
 

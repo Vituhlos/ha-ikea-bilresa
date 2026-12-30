@@ -9,7 +9,7 @@ The dated log up to the first handoff, and the entries `main` wrote on 2026-10-2
 
 ### Goal
 
-Continue the uncommitted Virtual Lab on the owner's Mac (M5 MacBook Air, 10
+Continue the Virtual Lab (committed locally 2026-12-30, not pushed) on the owner's Mac (M5 MacBook Air, 10
 cores, 16 GB, macOS 27) and use the machine well. The owner wants a stronger
 model in a new session to **audit this state and then carry on the work**. The
 owner communicates in Czech.
@@ -142,6 +142,23 @@ owner communicates in Czech.
     Not reproduced: the real wheel logs the next report about 60-70 ms after `InitialPress`, the lab after about 1 ms
     (probably the Matter and radio work the lab leaves out, not verified). Issue 70 (10 gestures, host receive time, no
     counts) shows the same report patterns; only its order was compared, by hand.
+  - **C-open fixed in the engine (2026-12-30, committed locally, not pushed).** Changing the wheel group within 500 ms after a turn makes
+    the firmware send the final `MultiPressComplete` on the *new* group. The lab had this as a suspected defect since
+    2026-11-24; now the real wheel sent it too (events 65808-65822: turn on endpoint 7, `Complete` 18 on endpoint 1).
+    `GestureEngine` counted per endpoint and emitted 18 extra notches. It now moves the open count of a node and
+    direction to the endpoint that reports the rest (`_follow_group_change`, 10 s limit). The recordings give 626
+    notches, as reported by the wheel (644 before).
+    Checked: `tools/check.py --full` (pytest, node, mypy) and ruff 0.17.8 through `uvx` (not installed on this Mac): lint
+    passes; format passes for all Python files and only wants the example code in `tests/lab/agentlab/ARM.md` and
+    `README.md` changed, the same as at `2adbccd` (left alone; CI runs lint only). Fuzz 0:200 without faults: 19 seeds gone, none new.
+    **Isolated Home Assistant 2026.12.0** (disposable Docker, stock Matter Server, virtual Matter wheel, Demo lights): the
+    15 real reports with the wheel's own times, step 3, both lights at 50. Turn on group 3: 50 to 188. The light of
+    group 1 then jumped to 188 with the code of `2adbccd` and stayed at 50 with the fix, on both event sources; a later
+    turn of 5 on group 1 moved it 50 to 88. Not checked with a physical remote or a physical light.
+    Known limit: if a completion is lost in an outage and another group is turned the same way within 10 s, that turn
+    can lose notches (fuzz seed 27 with faults); a lost completion was never seen on hardware.
+    Lab changes: the marker is gone, detection tests switch the fix off (`group_change_ignored`), notches are attributed
+    to the endpoint that first reported them, two fixed corpus entries removed, both baselines updated.
   - Not checked: VoiceOver, keyboard-only use, resizing by hand. The owner starts the pairing in Apple Home.
   - The Mac's own Thread radio is not usable for this: Apple offers no app access, and the unofficial
     `pythreadradio` states it does not work on the N1 chip of the M5 MacBook Air. The Mac reaches
@@ -179,7 +196,7 @@ owner communicates in Czech.
 
 Risks and gaps:
 
-- The whole Virtual Lab is uncommitted on `stabilize/0.7.0-final`, a stable
+- The whole Virtual Lab is committed locally, not pushed, on `stabilize/0.7.0-final`, a stable
   stabilization branch, while `AGENTS.md` sends new features to the development
   line. Ask the owner before committing or moving it.
 - The stage notes say results are recorded in `PROJECT_STATUS.md`, but this

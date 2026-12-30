@@ -72,17 +72,6 @@ SUSPECTED_CURRENT_POSITION = _expected_failure(
     " really reports its position at attribute 0"
 )
 
-SUSPECTED_CHANNEL_SWITCH_ACCOUNTING = _expected_failure(
-    "SUSPECTED DEFECT (reproduced in the lab; real hardware not tested)"
-    " | research F5 case C-open: the firmware counts a batch per direction and"
-    " looks the endpoint up again at every request, so a batch can start on EP2 and"
-    " end on EP5 | engine.py keys the eager InitialPress credit by (node, endpoint):"
-    " 2 impulses give 3 notches and a stale credit stays on EP2, which takes a"
-    " notch from the next gesture there | remove when the engine accounts per node"
-    " and direction (or the owner decides the current behaviour is intended and"
-    " rewrites the contract)"
-)
-
 # The four below come from the Agent Lab experiment pack (tests/lab/agentlab). Each
 # failed under every tick length tried (the tie order changed no run), and the
 # outage and the duplicate are faults of the lab's DELIVERY MODEL: no physical device

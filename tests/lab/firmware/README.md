@@ -182,14 +182,12 @@ the publication of these experimental data has not been legally reviewed.
 
 ### C-open
 
-`test_fw_e2490_engine_contract.py` records a mismatch between the firmware's
-accounting and the production `GestureEngine`: with the group changed while a batch
-is open, 2 impulses become 3 notches and a stale credit stays on the first
-endpoint, which takes a notch from the next gesture there. The first test pins what
-the engine does today (evidence); the second is a strict expected failure that
-states what is expected (the count is conserved). The firmware side is not edited to
-make either pass. Whether the engine behaviour is a defect or intended is the
-owner's decision; hardware has not shown either.
+`test_fw_e2490_engine_contract.py` checks the production `GestureEngine` against the
+firmware's accounting when the group changes while a batch is open: the batch ends on
+another endpoint than it started on, and its count must be conserved. The engine used
+to turn 2 impulses into 3 notches and left a stale credit on the first endpoint. A
+physical wheel showed the same reports on 2026-12-30 (`tests/test_engine.py`,
+`_GROUP_CHANGED_AFTER_TURN`), and the engine now moves the open count with them.
 
 ## Held-out set 1 and the confirmatory study (training data)
 

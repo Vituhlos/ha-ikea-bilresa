@@ -11,7 +11,9 @@ only the remaining delta. This preserves exact totals while avoiding the
 firmware's wait before visible response.
 
 State is keyed by ``(node_id, endpoint_id)``, so any number of wheels and
-channels are handled independently.
+channels are handled independently. The wheel itself counts a turn per direction,
+not per endpoint: after a group change it reports the rest of the same turn on the
+new group's endpoint, so the open count follows it there.
 """
 
 from __future__ import annotations
@@ -60,6 +62,11 @@ _LONG_RELEASE = SWITCH_EVENT_NAMES[EVT_LONG_RELEASE]
 _LATE_HOLD_SECONDS = 10.0
 _SHORT_RELEASE = SWITCH_EVENT_NAMES[EVT_SHORT_RELEASE]
 
+# An open turn is reported every 0.5 s, but over Thread a report was seen 5.3 s
+# late (docs/DEVICE_REFERENCE.md). An open count older than this lost its
+# completion and does not belong to a turn on another group.
+_OPEN_TURN_SECONDS = 10.0
+
 
 @dataclass(slots=True)
 class WheelAction:
@@ -89,6 +96,9 @@ class GestureEngine:
         self._counts: dict[tuple[int, int], int] = {}
         # InitialPress notches already emitted before a cumulative report.
         self._previewed_notches: dict[tuple[int, int], int] = {}
+        # The endpoint and time of the last report of each open turn, per node and
+        # direction.
+        self._open_turns: dict[tuple[int, str], tuple[int, float]] = {}
         self._press_started: dict[tuple[int, int], float] = {}
         # The unfinished press each node last started, as (endpoint, start): after
         # a group change the E2490 reports a hold on another endpoint than its
@@ -122,11 +132,15 @@ class GestureEngine:
         event_type = decoded["event_type"]
         count = decoded.get("count")
         key = (wheel.node_id, decoded["endpoint_id"])
+        if event_type not in (_INITIAL_PRESS, _ONGOING, _COMPLETE):
+            # short_release / long_* carry no additional scroll delta
+            return None
+        self._follow_group_change(key, role, ends=event_type == _COMPLETE)
 
         if event_type == _INITIAL_PRESS:
             self._previewed_notches[key] = self._previewed_notches.get(key, 0) + 1
             delta = 1
-        elif event_type in (_ONGOING, _COMPLETE):
+        else:
             switch = wheel.endpoints.get(decoded["endpoint_id"])
             multi_press_max = switch.multi_press_max if switch is not None else None
             valid_count = (
@@ -165,9 +179,6 @@ class GestureEngine:
                     self._previewed_notches[key] = previewed
                 else:
                     self._previewed_notches.pop(key, None)
-        else:
-            # short_release / long_* carry no additional scroll delta
-            return None
 
         if delta <= 0:
             return None
@@ -181,6 +192,28 @@ class GestureEngine:
             direction=DIRECTION_UP if role == ROLE_SCROLL_UP else DIRECTION_DOWN,
             notches=delta,
         )
+
+    def _follow_group_change(
+        self, key: tuple[int, int], role: str, *, ends: bool
+    ) -> None:
+        """Move an open turn's count to the endpoint that now reports it."""
+        node_id, endpoint_id = key
+        now = self._clock()
+        turn = (node_id, role)
+        last_endpoint, last_seen = self._open_turns.get(turn, (endpoint_id, now))
+        if last_endpoint != endpoint_id:
+            live = 0 <= now - last_seen <= _OPEN_TURN_SECONDS
+            for state in (self._counts, self._previewed_notches):
+                # The wheel has one open turn per direction, so whatever either
+                # endpoint still held besides it is stale.
+                state.pop(key, None)
+                moved = state.pop((node_id, last_endpoint), None)
+                if live and moved is not None:
+                    state[key] = moved
+        if ends:
+            self._open_turns.pop(turn, None)
+        else:
+            self._open_turns[turn] = (endpoint_id, now)
 
     def _button(self, wheel: BilresaWheel, decoded: dict) -> WheelAction | None:
         event_type = decoded["event_type"]
@@ -327,6 +360,7 @@ class GestureEngine:
         """Drop all gesture state (e.g. on reconnect)."""
         self._counts.clear()
         self._previewed_notches.clear()
+        self._open_turns.clear()
         self._positions.clear()
         self._press_started.clear()
         self._node_press_started.clear()

@@ -295,8 +295,10 @@ def test_a_session_that_never_settles_hits_its_budget() -> None:
 # -- a violation, found and reported --
 
 
-def test_a_group_change_in_an_open_batch_violates_notch_conservation() -> None:
-    """The C-open finding through the session: 2 impulses, 3 notches."""
+def test_an_ignored_group_change_in_an_open_batch_violates_notch_conservation(
+    group_change_ignored,
+) -> None:
+    """C-open through the session without the fix: 2 impulses, 3 notches."""
     with LabSession(id="c-open") as session:
         wheel = session.add_e2490("wheel", NODE)
         session.add_target("light", "light.lab", on=False, brightness=0)
@@ -354,7 +356,7 @@ def test_the_cli_describes_the_lab(capsys) -> None:
 
 
 def test_the_cli_runs_a_recording_and_maps_the_verdict_to_the_exit_code(
-    tmp_path, capsys
+    tmp_path, capsys, group_change_ignored
 ) -> None:
     out = tmp_path / "report.json"
     assert cli.main(["run", _write(tmp_path, recorded(4)), "--out", str(out)]) == 0

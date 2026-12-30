@@ -16,7 +16,8 @@ from tests.lab.agentlab.fuzz import Options, evaluate, fuzz, generate
 from tests.lab.agentlab.minimize import minimize, units
 from tests.lab.agentlab.recording import canonical, validate
 
-# group switch inside an open batch ("C-open"): credit left on the old endpoint
+# group switch inside an open batch ("C-open"), with the engine's fix switched off
+# (``group_change_ignored``): credit left on the old endpoint
 C_OPEN = "no_stale_engine_state+notch_conservation+notch_conservation_by_channel"
 
 
@@ -45,7 +46,12 @@ def test_a_fuzz_range_is_deterministic_and_never_a_lab_failure() -> None:
 
 
 @pytest.mark.slow
-def test_the_known_group_switch_defect_is_found_without_faults() -> None:
+def test_a_group_switch_inside_a_batch_is_no_finding() -> None:
+    assert C_OPEN not in fuzz(0, 40)["findings"]
+
+
+@pytest.mark.slow
+def test_an_ignored_group_switch_is_found_without_faults(group_change_ignored) -> None:
     found = fuzz(0, 40)["findings"]
     assert C_OPEN in found
     for seed in found[C_OPEN]["seeds"][:2]:
@@ -53,7 +59,9 @@ def test_the_known_group_switch_defect_is_found_without_faults() -> None:
 
 
 @pytest.mark.slow
-def test_the_minimizer_keeps_the_violation_and_drops_the_rest() -> None:
+def test_the_minimizer_keeps_the_violation_and_drops_the_rest(
+    group_change_ignored,
+) -> None:
     seed = fuzz(0, 40)["findings"][C_OPEN]["seeds"][0]
     big = generate(seed)
     small = minimize(big)
@@ -89,7 +97,9 @@ def test_units_group_macros() -> None:
 
 
 @pytest.mark.slow
-def test_the_corpus_stores_and_replays_a_finding(tmp_path: Path) -> None:
+def test_the_corpus_stores_and_replays_a_finding(
+    tmp_path: Path, group_change_ignored
+) -> None:
     seed = fuzz(0, 40)["findings"][C_OPEN]["seeds"][0]
     entry = corpus.add(generate(seed), tmp_path)
     assert entry["hardware_claim"] == "none" and not entry["needs_lab_fault"]
@@ -179,7 +189,9 @@ def test_every_option_and_seed_range_has_its_own_baseline(tmp_path: Path) -> Non
 
 
 @pytest.mark.slow
-def test_the_cli_fuzzes_minimizes_and_lists(tmp_path: Path, capsys) -> None:
+def test_the_cli_fuzzes_minimizes_and_lists(
+    tmp_path: Path, capsys, group_change_ignored
+) -> None:
     assert cli.main(["fuzz", "--seeds", "0:6"]) in (0, 1)
     assert json.loads(capsys.readouterr().out)["count"] == 6
     rec = tmp_path / "r.json"

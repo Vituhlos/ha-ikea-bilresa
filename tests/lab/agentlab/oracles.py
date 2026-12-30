@@ -57,7 +57,12 @@ from custom_components.ikea_bilresa.const import (
     binding_targets,
 )
 
-from .invariants import EXTENDED_INVARIANTS, INVARIANTS, Invariant
+from .invariants import (
+    EXTENDED_INVARIANTS,
+    INVARIANTS,
+    Invariant,
+    notches_first_told,
+)
 
 if TYPE_CHECKING:
     from .session import LabSession
@@ -617,17 +622,18 @@ def _effect_monotone(session: LabSession) -> dict[str, Any]:
 
 
 def firmware_steps(world: World, binding: Binding) -> list[int]:
-    """Signed notches the firmware completed on a wheel binding's channel."""
+    """Signed notches the firmware first reported on a wheel binding's channel."""
     up, down, _centre = binding.endpoints()  # type: ignore[misc]
-    out = []
-    for row in world.fw_requests(binding):
-        data = row["data"]
-        if data["event"] == "MultiPressComplete" and data["count"]:
-            if data["endpoint"] == up:
-                out.append(data["count"])
-            elif data["endpoint"] == down:
-                out.append(-data["count"])
-    return out
+    sign = {up: 1, down: -1}
+    reports = (
+        (row["data"]["event"], row["data"]["endpoint"], row["data"]["count"])
+        for row in world.fw_requests(binding)
+    )
+    return [
+        sign[endpoint] * notches
+        for endpoint, notches in notches_first_told(reports)
+        if endpoint in sign
+    ]
 
 
 def _net_reason(world: World, binding: Binding) -> str | None:

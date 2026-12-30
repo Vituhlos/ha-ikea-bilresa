@@ -113,7 +113,13 @@ def test_a_clean_run_holds_under_every_assumption() -> None:
     assert len({r["digest"] for r in result["runs"]}) >= len(TICK_SWEEP)
 
 
-def test_c_open_is_violated_in_grid_and_never_a_hardware_finding() -> None:
+def test_c_open_holds_in_every_cell() -> None:
+    assert sweep(c_open_recording())["verdict"] == "held"
+
+
+def test_c_open_without_the_fix_is_violated_in_grid_and_never_a_hardware_finding(
+    group_change_ignored,
+) -> None:
     result = sweep(c_open_recording())
     by_name = {f["name"]: f for f in result["findings"]}
     conserved = by_name["notch_conservation"]
@@ -176,7 +182,9 @@ def written(tmp_path: Path):
     return write
 
 
-def test_the_cli_sweeps_and_maps_the_verdict(written, tmp_path, capsys) -> None:
+def test_the_cli_sweeps_and_maps_the_verdict(
+    written, tmp_path, capsys, group_change_ignored
+) -> None:
     out = tmp_path / "sweep.json"
     assert cli.main(["sweep", written(clean_recording()), "--out", str(out)]) == 0
     assert json.loads(out.read_text(encoding="utf-8"))["verdict"] == "held"

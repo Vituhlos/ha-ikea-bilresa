@@ -25,6 +25,7 @@ import pytest
 from custom_components.ikea_bilresa import binding as binding_module
 from custom_components.ikea_bilresa import coordinator as coordinator_module
 from custom_components.ikea_bilresa import matter_core as matter_core_module
+from custom_components.ikea_bilresa.engine import GestureEngine
 
 from .harness import LabHarness
 from .net_guard import NetworkGuard
@@ -113,6 +114,13 @@ def network_attempts() -> Iterator[list[str]]:
         raise LabSafetyViolation(f"the network guard was not removed: {not_restored}")
     if attempts:
         raise LabSafetyViolation(f"the lab tried to reach {attempts}")
+
+
+@pytest.fixture
+def group_change_ignored(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The engine without its group-change fix: a known defect (C-open) that the lab's
+    own detection tests need. Production code never runs like this."""
+    monkeypatch.setattr(GestureEngine, "_follow_group_change", lambda *_, **__: None)
 
 
 @pytest.fixture

@@ -812,3 +812,103 @@ def test_stuck_button_release_duration_is_bounded(wheel: BilresaWheel) -> None:
 
     assert release is not None and release.type == ACTION_RELEASE
     assert release.observed_duration_ms == 3_600_000
+
+
+@pytest.fixture
+def grouped_wheel() -> BilresaWheel:
+    roles = (ROLE_SCROLL_UP, ROLE_SCROLL_DOWN, ROLE_BUTTON)
+    return BilresaWheel(
+        node_id=NODE,
+        name="Test wheel",
+        product_name="BILRESA scroll wheel",
+        serial="SER123",
+        endpoints={
+            endpoint: SwitchEndpoint(
+                endpoint, (endpoint - 1) // 3 + 1, roles[(endpoint - 1) % 3]
+            )
+            for endpoint in range(1, 10)
+        },
+    )
+
+
+def _turn(engine: GestureEngine, wheel: BilresaWheel, *reports) -> dict[int, int]:
+    """Feed (endpoint, event, count) scroll reports; notches emitted per endpoint."""
+    totals: dict[int, int] = {}
+    for endpoint, event_type, count in reports:
+        role = wheel.endpoints[endpoint].role
+        action = engine.process(wheel, _decoded(endpoint, role, event_type, count))
+        if action is not None:
+            assert action.endpoint_id == endpoint
+            totals[endpoint] = totals.get(endpoint, 0) + action.notches
+    return totals
+
+
+def _reports(*steps: str) -> list[tuple[int, str, int | None]]:
+    """``"7:I"``, ``"7:R"``, ``"7:O18"``, ``"1:C18"`` as scroll reports."""
+    names = {
+        "I": "initial_press",
+        "R": "short_release",
+        "O": "multi_press_ongoing",
+        "C": "multi_press_complete",
+    }
+    return [
+        (int(step[0]), names[step[2]], int(step[3:]) if step[3:] else None)
+        for step in steps
+    ]
+
+
+# A physical E2490 (firmware 1.9.15, 2026-12-30), events 65808-65822: the group
+# button was pressed right after a turn on group 3, so the final count of that turn
+# was reported on group 1. The original firmware does the same in emulation.
+_GROUP_CHANGED_AFTER_TURN = (
+    "7:I 7:R 7:I 7:O7 7:R 7:I 7:O11 7:R 7:I 7:O17 7:R 7:I 7:O18 7:R 1:C18"
+)
+
+
+def test_a_turn_completed_on_the_next_group_is_not_counted_twice(
+    grouped_wheel: BilresaWheel,
+) -> None:
+    engine = GestureEngine()
+    turn = _reports(*_GROUP_CHANGED_AFTER_TURN.split())
+    assert _turn(engine, grouped_wheel, *turn) == {7: 18}
+    # Nothing is left behind for the next turn on either group.
+    assert _turn(engine, grouped_wheel, *_reports("7:I", "7:R", "7:C1")) == {7: 1}
+    again = _reports("1:I", "1:R", "1:I", "1:O5", "1:R", "1:C5")
+    assert _turn(engine, grouped_wheel, *again) == {1: 5}
+
+
+@pytest.mark.parametrize(
+    ("steps", "expected"),
+    [
+        ("1:I 1:R 4:C1", {1: 1}),
+        ("2:I 2:R 5:I 5:O2 5:R 5:C2", {2: 1, 5: 1}),
+        ("1:I 1:R 1:I 1:O6 1:R 4:I 4:O11 4:R 7:I 7:O15 7:R 7:C15", {1: 6, 4: 5, 7: 4}),
+    ],
+)
+def test_a_turn_that_continues_on_the_next_group_keeps_its_count(
+    grouped_wheel: BilresaWheel, steps: str, expected: dict[int, int]
+) -> None:
+    engine = GestureEngine()
+    assert _turn(engine, grouped_wheel, *_reports(*steps.split())) == expected
+
+
+def test_a_group_change_keeps_the_other_directions_open_turn(
+    grouped_wheel: BilresaWheel,
+) -> None:
+    """The wheel counts each direction on its own, across the groups."""
+    engine = GestureEngine()
+    steps = _reports("1:I", "1:R", "2:I", "2:R", "4:C1", "5:I", "5:O3", "5:R", "5:C3")
+    assert _turn(engine, grouped_wheel, *steps) == {1: 1, 2: 1, 5: 2}
+
+
+def test_an_old_unfinished_turn_does_not_take_notches_from_another_group(
+    grouped_wheel: BilresaWheel,
+) -> None:
+    """A completion lost long ago must not swallow a later turn on another group."""
+    now = [0.0]
+    engine = GestureEngine(clock=lambda: now[0])
+    _turn(engine, grouped_wheel, *_reports("1:I", "1:R", "1:I", "1:O5", "1:R"))
+    now[0] += 60
+    turn = _reports("4:I", "4:R", "4:I", "4:O7", "4:R", "4:C7")
+    assert _turn(engine, grouped_wheel, *turn) == {4: 7}
+    assert _turn(engine, grouped_wheel, *_reports("1:I", "1:R", "1:C1")) == {1: 1}

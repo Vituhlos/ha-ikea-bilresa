@@ -111,24 +111,28 @@ def test_a04_a_new_gesture_starts_from_zero(lab) -> None:
 
 
 def test_channels_keep_their_own_counts(lab) -> None:
-    """Channel 1 and channel 2 scrolled in turn: no count crosses over."""
+    """Channel 1, then channel 2 the same way: no count crosses over.
+
+    One after the other: the wheel has one open batch per direction, so two channels
+    never have one at the same time (the firmware's C-open case).
+    """
     wire = Wire(NODE)
     lab.load(e2490_node(NODE))
     lab.play(
         [
             (0.0, wire.event(UP1, "initial_press")),
-            (0.1, wire.event(UP2, "initial_press")),
             (0.5, wire.event(UP1, "multi_press_ongoing", count=6)),
-            (0.6, wire.event(UP2, "multi_press_ongoing", count=6)),
             (1.0, wire.event(UP1, "multi_press_complete", count=6)),
-            (1.1, wire.event(UP2, "multi_press_complete", count=6)),
+            (1.1, wire.event(UP2, "initial_press")),
+            (1.6, wire.event(UP2, "multi_press_ongoing", count=6)),
+            (2.1, wire.event(UP2, "multi_press_complete", count=6)),
         ]
     )
 
     assert lab.rotations() == [
         (1, "up", 1),
-        (2, "up", 1),
         (1, "up", 5),
+        (2, "up", 1),
         (2, "up", 5),
     ]
 

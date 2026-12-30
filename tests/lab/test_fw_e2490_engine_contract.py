@@ -3,20 +3,13 @@
 The E2490 firmware counts a batch per *direction* and looks the endpoint up again
 at every request (research F5, case ``C-open``). When the group changes while a
 batch is open, the batch starts on one endpoint and ends on another. The
-production ``GestureEngine`` keys its accounting by ``(node, endpoint)``.
+production ``GestureEngine`` follows it: the open count moves to the endpoint that
+reports the rest of the batch. Until 0.7.0 it did not, and 2 impulses gave 3 notches
+(a physical wheel sent the same reports on 2026-12-30).
 
-Two tests, on purpose:
-
-* ``test_the_current_engine_behaviour_is_pinned`` documents what the engine does
-  today. It is evidence, not an endorsement. If the engine is fixed it fails, and
-  it must then be deleted together with the marker in ``known_issues.py``.
-* ``test_the_engine_keeps_the_firmware_count`` is the failing regression contract:
-  an expected failure that turns green (and therefore fails, being strict) once the
-  engine conserves the count. The firmware side is never edited to make it pass.
-
-Both run the F5 case ``C-open`` as it is stored (a group change at tick 7, between
+The test runs the F5 case ``C-open`` as it is stored (a group change at tick 7, between
 the two impulses at 6 and 10) and then the stored case ``B-1-6`` (six clean impulses
-on EP2) to show the effect on the next gesture. The same two checks also run on an
+on EP2) to show the effect on the next gesture. The same check also runs on an
 electrical variant: a group click that completes at tick 120, after both impulses.
 
 The firmware requests come from the E2490 profile, written from the emulation, not
@@ -34,7 +27,6 @@ from .fake_matter import Wire, e2490_node
 from .firmware.contracts import FirmwareEventIntent, FirmwareInput
 from .firmware.e2490 import E2490Profile, run_e2490
 from .firmware.oracle_e2490 import load_fixture, run_plan
-from .known_issues import SUSPECTED_CHANNEL_SWITCH_ACCOUNTING
 
 TICK_SECONDS = 0.001  # from the firmware's SysTick set-up; not measured on a device
 NODE = 14
@@ -113,24 +105,10 @@ def scenario(lab: Any, make: Any) -> dict[str, Any]:
 
 
 @pytest.mark.parametrize("name", SCENARIOS)
-def test_the_current_engine_behaviour_is_pinned(lab, name: str) -> None:
-    """Evidence of the mismatch, as it is today (F5 ``C-open``)."""
-    seen = scenario(lab, SCENARIOS[name])
-    # The firmware: 2 impulses, one batch that starts on EP2 and ends on EP5.
-    assert seen["impulses"] == 2 and seen["endpoints"] == [2, 5]
-    # The engine: 3 notches, and a stale credit of 1 is left on EP2 ...
-    assert seen["first"] == 3
-    assert seen["stale"] == {(NODE, 2): 1}
-    # ... which takes a notch from the next clean gesture of 6 on EP2.
-    assert seen["second_impulses"] == 6 and seen["second"] == 5
-    assert seen["after"] == {}
-
-
-@pytest.mark.parametrize("name", SCENARIOS)
-@SUSPECTED_CHANNEL_SWITCH_ACCOUNTING
 def test_the_engine_keeps_the_firmware_count(lab, name: str) -> None:
-    """Failing regression contract: the count is conserved and nothing is left over."""
+    """The count is conserved and nothing is left over for the next gesture."""
     seen = scenario(lab, SCENARIOS[name])
+    assert seen["impulses"] == 2 and seen["endpoints"] == [2, 5]
     assert seen["first"] == seen["impulses"]
     assert seen["stale"] == {}
     assert seen["second"] == seen["second_impulses"]

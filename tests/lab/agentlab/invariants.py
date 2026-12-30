@@ -8,7 +8,7 @@ directly (``white_box``); the report says which.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
@@ -167,23 +167,46 @@ def _no_rejected_intent(session: LabSession) -> dict[str, Any]:
     return {"held": not rejected, "detail": {"rejected": rejected}}
 
 
+def notches_first_told(
+    reports: Iterable[tuple[str, int, int | None]],
+) -> list[tuple[int, int]]:
+    """``(endpoint, notches)`` per batch, from one wheel's ``(event, endpoint, count)``
+    scroll reports. The firmware counts a batch per direction, so a notch belongs to
+    the endpoint of the report that first told of it: a group change can move the rest
+    of the batch to another endpoint."""
+    out: list[tuple[int, int]] = []
+    batches: dict[int, dict[int, int]] = {}  # direction -> endpoint -> notches
+    for event, endpoint, count in reports:
+        role = (endpoint - 1) % 3
+        if role not in ROLE_NAME:
+            continue
+        batch = batches.setdefault(role, {})
+        told = sum(batch.values())
+        if event == "InitialPress":
+            now = told + 1
+        elif event in ("MultiPressOngoing", "MultiPressComplete"):
+            now = max(told, count or 0)
+        else:
+            continue
+        if now > told:
+            batch[endpoint] = batch.get(endpoint, 0) + now - told
+        if event == "MultiPressComplete":
+            out.extend(batches.pop(role).items())
+    return out
+
+
 def _notches_by_channel(session: LabSession) -> dict[str, Any]:
-    """Firmware notches per (node, channel, direction) from the endpoint each Complete
-    named, against what the production engine attributed to each channel."""
+    """Firmware notches per (node, channel, direction), by the report that first told
+    of them, against what the production engine attributed to each channel."""
     want: dict[str, int] = {}
     for device in session.devices.values():
         if not isinstance(device.profile, E2490Profile):
             continue
-        for intent in device.profile.intents:
-            role = (intent.endpoint - 1) % 3
-            if (
-                intent.event_name == "MultiPressComplete"
-                and role in ROLE_NAME
-                and intent.count
-            ):
-                channel = (intent.endpoint - 1) // 3 + 1
-                key = f"{device.node_id}:{channel}:{ROLE_NAME[role]}"
-                want[key] = want.get(key, 0) + intent.count
+        reports = ((i.event_name, i.endpoint, i.count) for i in device.profile.intents)
+        for endpoint, notches in notches_first_told(reports):
+            role, channel = (endpoint - 1) % 3, (endpoint - 1) // 3 + 1
+            key = f"{device.node_id}:{channel}:{ROLE_NAME[role]}"
+            want[key] = want.get(key, 0) + notches
     got: dict[str, int] = {}
     for action in session.lab.actions():
         if action["type"] == "rotate":
@@ -216,8 +239,9 @@ INVARIANTS: dict[str, Invariant] = {
         Invariant("all_idle", "every virtual device ended idle", _all_idle),
         Invariant(
             "notch_conservation_by_channel",
-            "notches per channel and direction: what the firmware completed on each "
-            "endpoint triple equals what the integration attributed to that channel",
+            "notches per channel and direction: what the firmware first reported on "
+            "each endpoint triple equals what the integration attributed to that "
+            "channel",
             _notches_by_channel,
         ),
         Invariant(
