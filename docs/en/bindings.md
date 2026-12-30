@@ -73,6 +73,14 @@ the same with a binding, set **Fade of the first notch** under *More rotation
 settings*, for example to 0.4 s. It applies to lights. The default, 0 s, keeps
 the immediate step.
 
+### Saturation in the colour mode
+
+The colour mode changes the hue and keeps the saturation the light has. After
+white light that is low, so the colours look pale. Set **Colour saturation** to
+*Fixed* and choose 0 to 100 % (100 % is a full rainbow): every hue then gets that
+saturation, whatever the light showed before. The brightness does not change. A
+hold that ramps the colour uses the same setting, on a wheel and on a dual button.
+
 ### Adaptive Lighting and other automatic control
 
 Choose a switch in **Switch turned off while turning** and the binding turns it

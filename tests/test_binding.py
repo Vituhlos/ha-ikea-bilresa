@@ -52,6 +52,7 @@ from custom_components.ikea_bilresa.const import (
     CONF_RAMP_MODE,
     CONF_RAMP_NOTCHES,
     CONF_ROTATE_OFF_SWITCH,
+    CONF_SATURATION,
     CONF_STEP,
     CONF_STEP_CURVE,
     CONF_TARGET,
@@ -6742,3 +6743,45 @@ def test_a_channel_without_a_rotation_target_only_presses(monkeypatch) -> None:
     call = hass.services.async_call.call_args
     assert call.args[:2] == ("homeassistant", "toggle")
     assert call.args[2]["entity_id"] == "light.other"
+
+
+@pytest.mark.parametrize(
+    ("saturation", "expected"), [(None, 12.0), (100, 100.0), (0, 0.0)]
+)
+def test_a_fixed_saturation_replaces_the_one_the_light_reports(
+    monkeypatch, saturation, expected
+) -> None:
+    """Issue #96: colours scrolled after white light were pale."""
+    binding = _hold_binding(
+        monkeypatch, 128, **{CONF_MODE: MODE_COLOR, CONF_SATURATION: saturation}
+    )
+    binding.hass.states.get.return_value.attributes["hs_color"] = (30.0, 12.0)
+
+    binding._rotate_by(1, True)
+    binding._handle_action(_action(ACTION_HOLD))
+
+    calls = [call.args[2] for call in binding.hass.services.async_call.call_args_list]
+    assert [data["hs_color"][1] for data in calls] == [expected] * len(calls)
+    assert calls and all("brightness" not in data for data in calls)
+
+
+def test_a_button_ramps_the_colour_at_its_fixed_saturation(monkeypatch) -> None:
+    binding, _, _ = _button_binding(
+        monkeypatch,
+        node_id=101,
+        endpoint_id=1,
+        target="light.test",
+        **{
+            CONF_HOLD_ACTION: HOLD_RAMP,
+            CONF_HOLD_TARGET: "light.test",
+            CONF_RAMP_MODE: MODE_COLOR,
+            CONF_SATURATION: 80,
+        },
+    )
+    binding._rotate_by = LightBinding._rotate_by.__get__(binding)
+    binding.hass.states.get.return_value.attributes["hs_color"] = (30.0, 12.0)
+
+    binding._handle_action(_button_action(101, 1, ACTION_HOLD))
+
+    (call,) = binding.hass.services.async_call.call_args_list
+    assert call.args[2]["hs_color"][1] == 80

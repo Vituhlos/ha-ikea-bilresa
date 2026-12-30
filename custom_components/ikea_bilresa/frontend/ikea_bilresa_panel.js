@@ -76,6 +76,7 @@ const FALLBACK_SCHEMA = {
     first_notch_transition: { min: 0, max: 2, step: 0.1, unit: "s" },
     ramp_interval: { min: 0.2, max: 2, step: 0.1, unit: "s" },
     ramp_notches: { min: 1, max: 10, step: 1, unit: null },
+    saturation: { min: 0, max: 100, step: 1, unit: "%" },
   },
   settings_numbers: {
     step: { min: 1, max: 25, step: 1, unit: null },
@@ -3940,6 +3941,7 @@ class IkeaBilresaPanel extends HTMLElement {
           help: this._t("field_transition_help"),
         }),
       );
+      if (this._editorData.mode === "color") this._saturationFields(rotation);
       // Set-once limits of the rotation range, inside the section they
       // belong to rather than in a catch-all "advanced" group at the foot.
       const more = el("button", "more-toggle");
@@ -4304,6 +4306,32 @@ class IkeaBilresaPanel extends HTMLElement {
       : this._actionHelp(target, "open");
   }
 
+  // Which saturation a turned or ramped colour gets: absent keeps the light's
+  // own, a number is used for every hue.
+  _saturationFields(section) {
+    const fixed = this._editorData.saturation !== undefined;
+    section.appendChild(
+      this._selectField(
+        "saturation_mode",
+        this._t("field_saturation_mode"),
+        ["keep", "fixed"].map((choice) => ({
+          value: choice,
+          label: this._t(`saturation_${choice}`),
+        })),
+        {
+          value: fixed ? "fixed" : "keep",
+          help: this._t("field_saturation_mode_help"),
+          onChoose: (next) => {
+            this._editorData.saturation = next === "fixed" ? 100 : undefined;
+          },
+        },
+      ),
+    );
+    if (fixed) {
+      section.appendChild(this._numberField("saturation", this._t("field_saturation")));
+    }
+  }
+
   // What a hold changes and how fast. A cover held on a button is moved by the
   // cover itself, so none of this applies to it.
   _rampFields(hold, isButton) {
@@ -4343,6 +4371,13 @@ class IkeaBilresaPanel extends HTMLElement {
         },
       ),
     );
+    // A wheel that already turns the colour has this setting under Rotation.
+    if (
+      this._editorData.ramp_mode === "color" &&
+      (isButton || this._editorData.mode !== "color")
+    ) {
+      this._saturationFields(hold);
+    }
     hold.appendChild(
       this._numberField("ramp_interval", this._t("field_ramp_interval"), {
         help: this._t("field_ramp_interval_help"),

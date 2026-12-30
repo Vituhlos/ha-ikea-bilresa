@@ -47,6 +47,7 @@ from .const import (
     CONF_RAMP_MODE,
     CONF_RAMP_NOTCHES,
     CONF_ROTATE_OFF_SWITCH,
+    CONF_SATURATION,
     CONF_SCENES,
     CONF_STEP,
     CONF_STEP_CURVE,
@@ -102,6 +103,7 @@ BINDING_OPTIONAL_FIELDS = (
     CONF_RAMP_NOTCHES,
     CONF_FIRST_NOTCH_TRANSITION,
     CONF_ROTATE_OFF_SWITCH,
+    CONF_SATURATION,
 )
 
 # Each gesture that can run an action sequence, with the field that says what it
@@ -146,6 +148,7 @@ BINDING_EDIT_FIELDS = (
     CONF_RAMP_NOTCHES,
     CONF_FIRST_NOTCH_TRANSITION,
     CONF_ROTATE_OFF_SWITCH,
+    CONF_SATURATION,
 )
 
 BUTTON_BINDING_EDIT_FIELDS = (
@@ -164,6 +167,7 @@ BUTTON_BINDING_EDIT_FIELDS = (
     CONF_RAMP_INTERVAL,
     CONF_RAMP_MODE,
     CONF_RAMP_NOTCHES,
+    CONF_SATURATION,
 )
 
 _ENTITY_ID = vol.Match(r"^[a-z0-9_]+\.[a-z0-9_]+$")
@@ -255,6 +259,7 @@ _WHEEL_SCHEMA = vol.Schema(
             BINDING_NUMBERS[CONF_RAMP_NOTCHES].validator(), vol.Coerce(int)
         ),
         vol.Optional(CONF_RAMP_MODE): vol.In(MODES),
+        vol.Optional(CONF_SATURATION): BINDING_NUMBERS[CONF_SATURATION].validator(),
         vol.Optional(CONF_FIRST_NOTCH_TRANSITION): BINDING_NUMBERS[
             CONF_FIRST_NOTCH_TRANSITION
         ].validator(),
@@ -300,6 +305,7 @@ _BUTTON_SCHEMA = vol.Schema(
             BINDING_NUMBERS[CONF_RAMP_NOTCHES].validator(), vol.Coerce(int)
         ),
         vol.Optional(CONF_RAMP_MODE): vol.In(MODES),
+        vol.Optional(CONF_SATURATION): BINDING_NUMBERS[CONF_SATURATION].validator(),
     },
     extra=vol.PREVENT_EXTRA,
 )

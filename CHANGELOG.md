@@ -24,6 +24,11 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
   leave it empty and set at least one press (single, double, triple, hold or
   scenes). Turning such a channel does nothing. Asked for by @mkoester
   ([#100](https://github.com/Vituhlos/ha-ikea-bilresa/issues/100)).
+- **A fixed saturation for the colour mode.** Turning or holding through the
+  colours used to keep the light's own saturation, which is low after white light
+  and makes the colours pale. Set *Colour saturation* to *Fixed* (0 to 100 %) for
+  the same colours every time; without it nothing changes. Asked for by @cnrd
+  ([#96](https://github.com/Vituhlos/ha-ikea-bilresa/issues/96)).
 
 ### Fixed
 

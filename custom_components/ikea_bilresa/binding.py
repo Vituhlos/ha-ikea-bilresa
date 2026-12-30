@@ -94,6 +94,7 @@ from .const import (
     CONF_RAMP_MODE,
     CONF_RAMP_NOTCHES,
     CONF_ROTATE_OFF_SWITCH,
+    CONF_SATURATION,
     CONF_SCENES,
     CONF_STEP,
     CONF_STEP_CURVE,
@@ -514,7 +515,9 @@ class LightBinding:
         self._tracked: float | None = None
         self._command_authoritative_until = 0.0
         self._last_direction: str | None = None
-        self._saturation = 100.0
+        fixed_saturation = data.get(CONF_SATURATION)
+        self._fixed_saturation = fixed_saturation is not None
+        self._saturation = float(fixed_saturation) if self._fixed_saturation else 100.0
         self._last = 0.0
         self._scroll_gesture = 0
         # One continuous physical rotation, delimited by the scroll authority
@@ -650,6 +653,8 @@ class LightBinding:
             "transition": self._transition,
             "first_notch_transition": self._first_transition,
         }
+        if self._fixed_saturation:
+            config["saturation"] = self._saturation
         if self._multi:
             config["targets"] = list(self._targets)
         return config
@@ -2262,7 +2267,11 @@ class LightBinding:
         # A multi-light binding keeps the saturation it started with: the
         # lights' mean changes as they acknowledge at different times, and
         # taking it again each notch would drift the colour.
-        if hs_color and (not self._multi or self._trace_source == "state"):
+        if (
+            hs_color
+            and not self._fixed_saturation
+            and (not self._multi or self._trace_source == "state")
+        ):
             self._saturation = float(hs_color[1])
         hue = (tracked + self._delta(self._step, 360, notches, up)) % 360
         self._set_target(hue, 360)

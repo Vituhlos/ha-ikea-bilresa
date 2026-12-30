@@ -2261,6 +2261,32 @@ test("a wheel channel may leave its rotation target empty", () => {
   assert.equal(pressOnly.click_target.emptyLabel, undefined);
 });
 
+test("the colour saturation is kept until a fixed one is chosen", () => {
+  const { panel } = actionPanel({ mode: "color" });
+  panel._t = (key) => key;
+  const fields = () => {
+    const seen = {};
+    panel._selectField = (name, _label, _options, options) => {
+      seen[name] = options;
+      return new FakeNode("div");
+    };
+    panel._numberField = (name) => {
+      seen[name] = true;
+      return new FakeNode("div");
+    };
+    withFakeDom(() => panel._saturationFields(new FakeNode("div")));
+    return seen;
+  };
+
+  assert.equal(fields().saturation_mode.value, "keep");
+  assert.equal("saturation" in fields(), false);
+  fields().saturation_mode.onChoose("fixed");
+  assert.equal(panel._editorData.saturation, 100);
+  assert.equal(fields().saturation, true);
+  fields().saturation_mode.onChoose("keep");
+  assert.equal(panel._editorData.saturation, undefined);
+});
+
 test("a gesture that runs actions needs some before it can be saved", () => {
   const { panel } = actionPanel();
   panel._chooseGesture("double_press", "run");

@@ -166,6 +166,7 @@ class RotationTrace:
                     "max_volume",
                     "transition",
                     "first_notch_transition",
+                    "saturation",
                 )
                 if name in config
             }

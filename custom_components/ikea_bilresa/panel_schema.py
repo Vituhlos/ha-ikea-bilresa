@@ -24,6 +24,7 @@ from .const import (
     CONF_MIN_BRIGHTNESS,
     CONF_RAMP_INTERVAL,
     CONF_RAMP_NOTCHES,
+    CONF_SATURATION,
     CONF_STEP,
     CONF_TRANSITION,
     MODE_TARGET_DOMAINS,
@@ -63,6 +64,7 @@ BINDING_NUMBERS: dict[str, NumberField] = {
     # Not below the interval between two commands to one entity.
     CONF_RAMP_INTERVAL: NumberField(0.2, 2, 0.1, "s"),
     CONF_RAMP_NOTCHES: NumberField(1, 10, 1),
+    CONF_SATURATION: NumberField(0, 100, 1, "%"),
 }
 
 # The dial is the 1-100 number entity each channel carries; its step is in the

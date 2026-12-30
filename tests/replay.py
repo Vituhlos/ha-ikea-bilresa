@@ -36,6 +36,7 @@ from custom_components.ikea_bilresa.const import (
     CONF_MAX_VOLUME,
     CONF_MODE,
     CONF_NODE_ID,
+    CONF_SATURATION,
     CONF_STEP,
     CONF_TARGET,
     CONF_TRANSITION,
@@ -196,6 +197,7 @@ def _binding_data(
         CONF_ACCELERATION: config.get("acceleration", 0),
         CONF_TRANSITION: config.get("transition", 0.0),
         CONF_FIRST_NOTCH_TRANSITION: config.get("first_notch_transition", 0.0),
+        CONF_SATURATION: config.get("saturation"),
     }
 
 

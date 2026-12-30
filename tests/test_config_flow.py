@@ -46,6 +46,7 @@ from custom_components.ikea_bilresa.const import (
     CONF_MODE,
     CONF_NODE_ID,
     CONF_RAMP_DIRECTION,
+    CONF_SATURATION,
     CONF_SCENES,
     CONF_SHOW_IN_SIDEBAR,
     CONF_STEP,
@@ -1134,6 +1135,24 @@ async def test_clearing_the_rotation_target_in_the_form_saves_without_it() -> No
 
     assert result["type"] == "abort"
     assert CONF_TARGET not in result["data"]
+
+
+@pytest.mark.parametrize("address", [{"channel": "1"}, {"endpoint": "1"}])
+def test_the_saturation_is_optional_and_bounded(address) -> None:
+    base = {CONF_TARGET: "light.a", CONF_CLICK_TARGET: "light.a"}
+    base[CONF_HOLD_ACTION] = HOLD_NONE
+
+    data, errors = validate_binding_data(base, node_id="3", **address)
+    assert errors == {} and CONF_SATURATION not in data
+    for value in (0, 100):
+        data, errors = validate_binding_data(
+            {**base, CONF_SATURATION: value}, node_id="3", **address
+        )
+        assert errors == {} and data[CONF_SATURATION] == value
+    _, errors = validate_binding_data(
+        {**base, CONF_SATURATION: 101}, node_id="3", **address
+    )
+    assert errors == {CONF_SATURATION: "invalid_value"}
 
 
 async def test_options_flow_configures_sidebar_visibility(hass, monkeypatch) -> None:

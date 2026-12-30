@@ -13,6 +13,7 @@ from custom_components.ikea_bilresa.const import (
     CONF_MIN_BRIGHTNESS,
     CONF_RAMP_INTERVAL,
     CONF_RAMP_NOTCHES,
+    CONF_SATURATION,
     CONF_STEP,
     CONF_TRANSITION,
     MODES,
@@ -35,6 +36,7 @@ def test_every_numeric_binding_field_is_described() -> None:
         CONF_FIRST_NOTCH_TRANSITION,
         CONF_RAMP_INTERVAL,
         CONF_RAMP_NOTCHES,
+        CONF_SATURATION,
     }
 
 

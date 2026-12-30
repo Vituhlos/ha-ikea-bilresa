@@ -60,6 +60,7 @@ from .const import (
     CONF_RAMP_MODE,
     CONF_RAMP_NOTCHES,
     CONF_ROTATE_OFF_SWITCH,
+    CONF_SATURATION,
     CONF_SCENES,
     CONF_SHOW_IN_SIDEBAR,
     CONF_STEP,
@@ -870,7 +871,7 @@ class BindingSubentryFlowHandler(ConfigSubentryFlow):
                 translation_key="scroll_mode",
             )
         )
-        for field in (CONF_RAMP_INTERVAL, CONF_RAMP_NOTCHES):
+        for field in (CONF_RAMP_INTERVAL, CONF_RAMP_NOTCHES, CONF_SATURATION):
             number = BINDING_NUMBERS[field]
             fields[
                 vol.Optional(

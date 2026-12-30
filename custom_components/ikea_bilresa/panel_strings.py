@@ -223,6 +223,14 @@ STRINGS: dict[str, dict[str, str]] = {
             "For example an Adaptive Lighting switch, so that it does not take "
             "your value back. Turn it on again with a button or an automation."
         ),
+        "field_saturation_mode": ("Colour saturation"),
+        "saturation_keep": ("Keep the light's own"),
+        "saturation_fixed": ("Fixed"),
+        "field_saturation_mode_help": (
+            "After white light the kept saturation is low, so the colours look "
+            "pale. A fixed one gives the same colours every time."
+        ),
+        "field_saturation": ("Saturation"),
         "field_min_brightness": "Minimum brightness",
         "field_max_brightness": "Maximum brightness",
         "field_max_volume": "Maximum volume",
@@ -833,6 +841,14 @@ STRINGS: dict[str, dict[str, str]] = {
             "Například přepínač Adaptive Lighting, aby vám nastavenou hodnotu "
             "nepřepsal. Znovu ho zapnete tlačítkem nebo automatizací."
         ),
+        "field_saturation_mode": ("Sytost barvy"),
+        "saturation_keep": ("Ponechat sytost světla"),
+        "saturation_fixed": ("Pevná"),
+        "field_saturation_mode_help": (
+            "Po bílém světle je ponechaná sytost nízká a barvy vypadají bledě. "
+            "Pevná sytost dá pokaždé stejné barvy."
+        ),
+        "field_saturation": ("Sytost"),
         "field_min_brightness": "Minimální jas",
         "field_max_brightness": "Maximální jas",
         "field_max_volume": "Maximální hlasitost",
@@ -1452,6 +1468,14 @@ STRINGS: dict[str, dict[str, str]] = {
             "nicht zurücknimmt. Schalte ihn mit einer Taste oder einer "
             "Automation wieder ein."
         ),
+        "field_saturation_mode": ("Farbsättigung"),
+        "saturation_keep": ("Die der Lampe beibehalten"),
+        "saturation_fixed": ("Fest"),
+        "field_saturation_mode_help": (
+            "Nach weißem Licht ist die beibehaltene Sättigung niedrig, die Farben "
+            "wirken blass. Eine feste ergibt jedes Mal dieselben Farben."
+        ),
+        "field_saturation": ("Sättigung"),
         "field_min_brightness": "Minimale Helligkeit",
         "field_max_brightness": "Maximale Helligkeit",
         "field_max_volume": "Maximale Lautstärke",

@@ -71,6 +71,14 @@ v propojení dosáhnete volbou **Prolnutí prvního cvaknutí** v části *Dalš
 nastavení otáčení*, například 0,4 s. Platí pro světla. Výchozích 0 s zachovává
 okamžitý krok.
 
+### Sytost v režimu barvy
+
+Režim barvy mění odstín a ponechává sytost, kterou světlo má. Po bílém světle je
+nízká, takže barvy vypadají bledě. Nastavte **Sytost barvy** na *Pevná* a zvolte
+0 až 100 % (100 % je plná duha): každý odstín pak dostane tuto sytost bez ohledu
+na to, čím světlo svítilo předtím. Jas se nemění. Podržení, které plynule mění
+barvu, používá stejné nastavení, na kolečku i na dvojitém tlačítku.
+
 ### Adaptive Lighting a jiné automatické řízení
 
 Zvolíte-li přepínač v poli **Přepínač vypnutý při otáčení**, propojení ho vypne

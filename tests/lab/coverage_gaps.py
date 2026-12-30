@@ -55,6 +55,10 @@ GAPS: dict[str, str] = {
         "LAB-01b (deferred): runtime behaviour the lab does not exercise yet"
         " (the cover/tilt ramp mode); unit tested in tests/test_binding.py"
     ),
+    "conf:saturation": (
+        "LAB-01b (deferred): runtime behaviour the lab does not exercise yet"
+        " (the lab light has no colour model); unit tested in tests/test_binding.py"
+    ),
     "conf:acceleration": (
         "LAB-01d: the v2 generator varies it, but no test asserts its effect"
         " (the effect oracles skip accelerated runs)"

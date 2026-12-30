@@ -211,6 +211,9 @@ CONF_RAMP_MODE = "ramp_mode"
 # Lighting, which would otherwise take the value back.
 CONF_FIRST_NOTCH_TRANSITION = "first_notch_transition"
 CONF_ROTATE_OFF_SWITCH = "rotate_off_switch"
+# The saturation of every colour a colour rotation or ramp sets (absent: the
+# light's own is kept).
+CONF_SATURATION = "saturation"
 CONF_SCENES = "scenes"
 
 # Flow-only convenience fields used when creating a binding.
