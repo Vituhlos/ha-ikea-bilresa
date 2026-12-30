@@ -279,7 +279,7 @@ def test_wheel_schema_keeps_rotary_and_triple_press_options() -> None:
         CONF_SCENES,
     } <= keys
     assert CONF_ENDPOINT not in keys
-    assert CONF_RAMP_DIRECTION not in keys
+    assert CONF_RAMP_DIRECTION in keys
 
 
 def test_reconfigure_device_choices_stay_within_the_current_variant() -> None:

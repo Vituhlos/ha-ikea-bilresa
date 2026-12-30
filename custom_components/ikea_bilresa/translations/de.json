@@ -281,6 +281,7 @@
     "ramp_direction": {
       "options": {
         "alternate": "Nach jedem Gedrückthalten wechseln",
+        "bounce": "An den Grenzen umkehren (Lampen: Helligkeit, Farbtemperatur)",
         "up": "Immer aufwärts (heller oder öffnen)",
         "down": "Immer abwärts (dunkler oder schließen)"
       }

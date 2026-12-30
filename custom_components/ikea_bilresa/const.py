@@ -242,13 +242,16 @@ HOLD_RUN = "run"  # run the hold sequence instead of acting on a target
 HOLD_ACTIONS = [HOLD_TOGGLE, HOLD_RAMP, HOLD_NONE, HOLD_RUN]
 DEFAULT_HOLD_ACTION = HOLD_TOGGLE
 
-# A dual-button hold ramp may alternate like the historic wheel behavior or
+# A hold ramp may alternate like the historic wheel behavior or
 # take a fixed role so two endpoints form a software dimmer pair.
 RAMP_DIRECTION_ALTERNATE = "alternate"
 RAMP_DIRECTION_UP = "up"
 RAMP_DIRECTION_DOWN = "down"
+# Alternates too, and also turns around at each limit within one hold.
+RAMP_DIRECTION_BOUNCE = "bounce"
 RAMP_DIRECTIONS = [
     RAMP_DIRECTION_ALTERNATE,
+    RAMP_DIRECTION_BOUNCE,
     RAMP_DIRECTION_UP,
     RAMP_DIRECTION_DOWN,
 ]

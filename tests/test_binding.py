@@ -71,6 +71,7 @@ from custom_components.ikea_bilresa.const import (
     MODE_COVER_TILT,
     MODE_VOLUME,
     RAMP_DIRECTION_ALTERNATE,
+    RAMP_DIRECTION_BOUNCE,
     RAMP_DIRECTION_DOWN,
     RAMP_DIRECTION_UP,
     ROLE_SCROLL_DOWN,
@@ -6785,3 +6786,116 @@ def test_a_button_ramps_the_colour_at_its_fixed_saturation(monkeypatch) -> None:
 
     (call,) = binding.hass.services.async_call.call_args_list
     assert call.args[2]["hs_color"][1] == 80
+
+
+def _bounce_run(monkeypatch, start: dict, ticks: int, **settings) -> list:
+    """The attributes a light goes through while a bouncing hold runs."""
+    binding = _hold_binding(
+        monkeypatch, 128, **{CONF_RAMP_DIRECTION: RAMP_DIRECTION_BOUNCE, **settings}
+    )
+    state = binding.hass.states.get.return_value
+    state.state, state.attributes = start.get("state", "on"), dict(start)
+    seen: list = []
+
+    def call(_domain, service, data, **_kwargs):
+        assert service == "turn_on"
+        state.state = "on"
+        state.attributes.update(data)
+        seen.append(data.get("brightness", data.get("color_temp_kelvin")))
+        return object()
+
+    binding.hass.services.async_call.side_effect = call
+    # Dispatch each step at once, as the rate limit does between two ticks.
+    clock = iter(range(1, 10_000))
+    monkeypatch.setattr(binding_module.time, "monotonic", lambda: float(next(clock)))
+    binding._handle_action(_action(ACTION_HOLD))
+    for _tick in range(ticks):
+        binding._ramp_tick(None)
+    assert binding._ramp_unsub is not None
+    binding._handle_action(_action(ACTION_RELEASE))
+    assert not binding._ramp_active
+    return seen
+
+
+def _turns(values: list) -> list:
+    """The values at which a sequence changes its direction."""
+    return [
+        b
+        for a, b, c in zip(values, values[1:], values[2:], strict=False)
+        if (b - a) * (c - b) < 0
+    ]
+
+
+@pytest.mark.parametrize("curve", ["linear", "perceptual"])
+@pytest.mark.parametrize(("minimum", "low"), [(0, 3), (10, 26)])
+def test_a_bouncing_hold_sweeps_between_its_limits(
+    monkeypatch, curve, minimum, low
+) -> None:
+    """Issue #95: one hold turns around at each end, and never turns it off."""
+    settings = {
+        CONF_STEP: 5,
+        CONF_STEP_CURVE: curve,
+        CONF_MIN_BRIGHTNESS: minimum,
+        "max_brightness": 80,
+    }
+
+    seen = _bounce_run(monkeypatch, {"brightness": 128}, 90, **settings)
+
+    assert _turns(seen)[:4] == [204, low, 204, low]
+    assert min(seen) == low
+
+
+@pytest.mark.parametrize(
+    ("start", "falling"),
+    [
+        ({"brightness": 255}, True),
+        ({"brightness": 3}, False),
+        ({"state": "off"}, False),
+    ],
+)
+def test_a_bouncing_hold_leaves_the_end_it_starts_at_at_once(
+    monkeypatch, start, falling
+) -> None:
+    seen = _bounce_run(monkeypatch, start, 2, **{CONF_STEP: 5})
+
+    assert len(seen) == 3
+    assert seen == sorted(seen, reverse=falling)
+
+
+def test_a_bouncing_hold_of_tiny_steps_does_not_stick_at_the_bottom(
+    monkeypatch,
+) -> None:
+    """A step the light cannot show adds up instead of turning around."""
+    settings = {CONF_STEP: 1, CONF_STEP_CURVE: "perceptual", CONF_MIN_BRIGHTNESS: 0}
+
+    seen = _bounce_run(monkeypatch, {"brightness": 10}, 260, **settings)
+
+    assert _turns(seen)[:2] == [255, 3]
+
+
+def test_a_bouncing_hold_sweeps_the_colour_temperature(monkeypatch) -> None:
+    start = {
+        "color_temp_kelvin": 3000,
+        "min_color_temp_kelvin": 2200,
+        "max_color_temp_kelvin": 4000,
+    }
+
+    seen = _bounce_run(
+        monkeypatch, start, 60, **{CONF_MODE: MODE_COLOR_TEMP, CONF_STEP: 10}
+    )
+
+    assert _turns(seen)[:3] == [4000, 2200, 4000]
+
+
+def test_the_watchdog_and_a_reconnect_end_a_bouncing_hold(monkeypatch) -> None:
+    for end in (
+        lambda binding: binding._ramp_watchdog(None),
+        lambda binding: binding._handle_connection_change(),
+    ):
+        binding = _hold_binding(
+            monkeypatch, 128, **{CONF_RAMP_DIRECTION: RAMP_DIRECTION_BOUNCE}
+        )
+        binding._handle_action(_action(ACTION_HOLD))
+        assert binding._ramp_active
+        end(binding)
+        assert not binding._ramp_active and binding._ramp_unsub is None

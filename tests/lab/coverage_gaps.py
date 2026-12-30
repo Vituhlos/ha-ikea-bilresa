@@ -83,7 +83,7 @@ GAPS: dict[str, str] = {
     "conf:triple_press_sequence": NEEDS_SCRIPT_SPY,
     "conf:hold_sequence": NEEDS_SCRIPT_SPY,
     "conf:max_brightness": "LAB-01a: the brightness ceiling below 100 %",
-    "conf:ramp_direction": "LAB-01c: paired hold ramp of the dual button",
+    "conf:ramp_direction": "LAB-01c: hold ramp direction of both controllers",
     "conf:scenes": "LAB-01c: scene cycling (order, wrap); rc7 only uses a scene",
     # -- values of a setting -------------------------------------------------
     "curve:perceptual": "LAB-01a: the values of the perceptual brightness curve",
@@ -93,6 +93,9 @@ GAPS: dict[str, str] = {
     "press:run": NEEDS_SCRIPT_SPY,
     "press:none": "LAB-01c: a press set to do nothing must send nothing",
     "ramp:alternate": "LAB-01c: ramp direction alternate",
+    "ramp:bounce": (
+        "LAB-01c: ramp direction bounce; unit tested in tests/test_binding.py"
+    ),
     "ramp:up": "LAB-01c: ramp direction up",
     "ramp:down": "LAB-01c: ramp direction down",
     "response:instant": "LAB-01c: a single press that acts at once",

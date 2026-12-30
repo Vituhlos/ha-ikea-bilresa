@@ -1596,6 +1596,21 @@ test("a button hold on a cover warns when it cannot stop or opens a gate", () =>
   assert.equal(help("cover.garage"), "cover_cannot_stop");
 });
 
+test("turning around at the limits is offered for a light's level only", () => {
+  const panel = newPanel();
+  const offered = (data, isButton = false) => {
+    panel._editorData = data;
+    return panel._canBounce(isButton);
+  };
+  assert.equal(offered({ target: "light.a", mode: "brightness" }), true);
+  assert.equal(offered({ target: ["light.a", "light.b"], mode: "color_temp" }), true);
+  assert.equal(offered({ target: "light.a", mode: "color" }), false);
+  assert.equal(offered({ target: "light.a", mode: "color", ramp_mode: "brightness" }), true);
+  assert.equal(offered({ target: "media_player.a", mode: "volume" }), false);
+  assert.equal(offered({ hold_target: "light.a" }, true), true);
+  assert.equal(offered({ hold_target: "cover.a" }, true), false);
+});
+
 test("a hold drops a choice the new target cannot follow", () => {
   const panel = newPanel();
   panel._t = (key) => key;

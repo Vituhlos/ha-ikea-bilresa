@@ -281,6 +281,7 @@
     "ramp_direction": {
       "options": {
         "alternate": "Po každém podržení směr vystřídat",
+        "bounce": "Obracet směr na krajích (světla: jas, teplota bílé)",
         "up": "Vždy nahoru (zesvětlit nebo otevřít)",
         "down": "Vždy dolů (stmívat nebo zavřít)"
       }

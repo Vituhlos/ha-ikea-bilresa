@@ -310,6 +310,11 @@ STRINGS: dict[str, dict[str, str]] = {
             "Each step is this many notches of the change per notch."
         ),
         "ramp_direction_alternate": "Alternate up and down",
+        "ramp_direction_bounce": ("Turn around at the limits"),
+        "ramp_direction_bounce_help": (
+            "The hold keeps going: at the maximum it turns down, at the minimum up, "
+            "until you let go. It never switches the light off."
+        ),
         "ramp_direction_up": "Always up (brighten or open)",
         "ramp_direction_down": "Always down (dim or close)",
         "button_response_instant": "Run on initial press",
@@ -444,6 +449,7 @@ STRINGS: dict[str, dict[str, str]] = {
         "action_cycle_scenes": "Cycle scenes",
         "action_ramp": "Ramp target",
         "action_ramp_alternate": "Ramp up or down",
+        "action_ramp_bounce": ("Ramp up and down"),
         "action_ramp_up": "Brighten",
         "action_ramp_down": "Dim",
         "action_stop_ramp": "Stop ramp",
@@ -929,6 +935,11 @@ STRINGS: dict[str, dict[str, str]] = {
             "Každý krok odpovídá tolika cvaknutím změny na jedno cvaknutí."
         ),
         "ramp_direction_alternate": "Střídat směr nahoru a dolů",
+        "ramp_direction_bounce": ("Obracet směr na krajích"),
+        "ramp_direction_bounce_help": (
+            "Podržení pokračuje, dokud nepustíte: na maximu se otočí dolů, na "
+            "minimu nahoru. Světlo přitom nikdy nevypne."
+        ),
         "ramp_direction_up": "Vždy nahoru (zesílit nebo otevřít)",
         "ramp_direction_down": "Vždy dolů (zeslabit nebo zavřít)",
         "button_response_instant": "Spustit už při prvním stisku",
@@ -1062,6 +1073,7 @@ STRINGS: dict[str, dict[str, str]] = {
         "action_cycle_scenes": "Procházet scény",
         "action_ramp": "Plynule měnit cíl",
         "action_ramp_alternate": "Plynule zesílit nebo zeslabit",
+        "action_ramp_bounce": ("Plynule zesilovat a zeslabovat"),
         "action_ramp_up": "Zesílit",
         "action_ramp_down": "Zeslabit",
         "action_stop_ramp": "Zastavit změnu",
@@ -1560,6 +1572,11 @@ STRINGS: dict[str, dict[str, str]] = {
             "Rasterstufe."
         ),
         "ramp_direction_alternate": "Abwechselnd hoch und runter",
+        "ramp_direction_bounce": ("An den Grenzen umkehren"),
+        "ramp_direction_bounce_help": (
+            "Das Gedrückthalten läuft weiter, bis du loslässt: Am Maximum geht es "
+            "abwärts, am Minimum aufwärts. Die Lampe geht dabei nie aus."
+        ),
         "ramp_direction_up": "Immer aufwärts (heller oder öffnen)",
         "ramp_direction_down": "Immer abwärts (dunkler oder schließen)",
         "button_response_instant": "Beim ersten Drücken ausführen",
@@ -1713,6 +1730,7 @@ STRINGS: dict[str, dict[str, str]] = {
         "action_cycle_scenes": "Szenen durchschalten",
         "action_ramp": "Ziel stufenlos anpassen",
         "action_ramp_alternate": "Hoch- oder runterregeln",
+        "action_ramp_bounce": ("Hoch- und runterregeln"),
         "action_ramp_up": "Heller stellen",
         "action_ramp_down": "Dunkler stellen",
         "action_stop_ramp": "Anpassung stoppen",

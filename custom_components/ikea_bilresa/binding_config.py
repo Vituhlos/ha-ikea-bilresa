@@ -143,6 +143,7 @@ BINDING_EDIT_FIELDS = (
     CONF_DOUBLE_SEQUENCE,
     CONF_TRIPLE_SEQUENCE,
     CONF_HOLD_SEQUENCE,
+    CONF_RAMP_DIRECTION,
     CONF_RAMP_INTERVAL,
     CONF_RAMP_MODE,
     CONF_RAMP_NOTCHES,
@@ -259,6 +260,8 @@ _WHEEL_SCHEMA = vol.Schema(
             BINDING_NUMBERS[CONF_RAMP_NOTCHES].validator(), vol.Coerce(int)
         ),
         vol.Optional(CONF_RAMP_MODE): vol.In(MODES),
+        # Absent: alternate, as every wheel binding saved before did.
+        vol.Optional(CONF_RAMP_DIRECTION): vol.In(RAMP_DIRECTIONS),
         vol.Optional(CONF_SATURATION): BINDING_NUMBERS[CONF_SATURATION].validator(),
         vol.Optional(CONF_FIRST_NOTCH_TRANSITION): BINDING_NUMBERS[
             CONF_FIRST_NOTCH_TRANSITION

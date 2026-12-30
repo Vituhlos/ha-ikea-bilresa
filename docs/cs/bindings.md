@@ -281,11 +281,17 @@ pro jedno světlo vytvořit softwarový pár ve stylu DIRIGERA.
 ### Co podržení mění a jak rychle
 
 U akce podržení **Při podržení plynule měnit nebo posouvat cíl** (světlo) jsou
-tři volitelná nastavení; bez nich se podržení chová jako dřív.
+tato nastavení volitelná; bez nich se podržení chová jako dřív.
 
 - **Co podržení mění.** Kolečko plynule mění to, co otáčí, pokud nevyberete
   jinak: otáčením lze nastavovat teplotu bílé a podržením stmívat stejné světlo.
   Tlačítko stmívá, pokud nevyberete teplotu bílé nebo barvu.
+- **Směr plynulé změny**, na kolečku i na dvojitém tlačítku. *Střídat* (výchozí)
+  jde každým podržením opačně, *Vždy nahoru* a *Vždy dolů* jsou pevné. *Obracet
+  směr na krajích* také střídá, ale na konci se nezastaví: na maximu se podržení
+  otočí dolů, na minimu nahoru, dokud nepustíte. Kraje jsou minimální a maximální
+  jas, nebo rozsah teploty bílé daného světla. Při minimu 0 % se otočí na 1 %,
+  takže světlo nikdy nevypne. Funguje pro jas a teplotu bílé; jiné podržení střídá.
 - Podržení bez uvolnění (ztracená událost) se zastaví po 30 s, u velmi pomalého
   nastavení po době potřebné k přejetí rozsahu, nejdéle po 2 minutách.
 - **Prodleva mezi kroky** (0,2 až 2 s, výchozí 0,2) a **cvaknutí na krok**

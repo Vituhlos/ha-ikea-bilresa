@@ -79,6 +79,7 @@ from .const import (
     MODE_NUMBER,
     MODE_TEMPERATURE,
     MODE_VOLUME,
+    RAMP_DIRECTION_BOUNCE,
     ROLE_BUTTON,
     SUBENTRY_BINDING,
     SUBENTRY_WHEEL,
@@ -521,6 +522,9 @@ def _cover_hold_direction(state: Any, direction: str) -> str | None:
     """
     if state is None:
         return None
+    if direction == RAMP_DIRECTION_BOUNCE:
+        # A cover has no steps to turn around between: it alternates.
+        direction = "alternate"
     features = state.attributes.get(ATTR_SUPPORTED_FEATURES, 0)
     if not features & CoverEntityFeature.STOP:
         return None
@@ -628,9 +632,13 @@ def _wheel_gesture_summaries(
 
     if hold_action == HOLD_RAMP:
         ramp_mode = str(data.get(CONF_RAMP_MODE) or mode)
+        direction = str(data.get(CONF_RAMP_DIRECTION, "alternate"))
         hold_key = "action_ramp"
         if ramp_mode == MODE_COVER and _cover_can_stop(hass, target):
-            hold_key = "action_cover_ramp_alternate"
+            fixed = direction in ("up", "down")
+            hold_key = f"action_cover_ramp_{direction if fixed else 'alternate'}"
+        elif ramp_mode == MODE_BRIGHTNESS and direction != "alternate":
+            hold_key = f"action_ramp_{direction}"
         elif ramp_mode != mode:
             # Name what the hold changes when it is not what turning changes.
             hold_key = _QUANTITY_KEYS.get(ramp_mode, hold_key)

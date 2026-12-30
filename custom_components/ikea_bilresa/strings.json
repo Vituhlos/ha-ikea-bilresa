@@ -281,6 +281,7 @@
     "ramp_direction": {
       "options": {
         "alternate": "Alternate after each hold",
+        "bounce": "Turn around at the limits (lights: brightness, colour temperature)",
         "up": "Always up (brighten or open)",
         "down": "Always down (dim or close)"
       }

@@ -329,6 +329,16 @@ def test_dual_button_bindings_are_independent_and_hide_endpoints(monkeypatch) ->
             "Open or close while held",
         ),
         ({"target": "cover.fixed", "mode": "cover_position"}, "Ramp target"),
+        ({CONF_RAMP_DIRECTION: "bounce"}, "Ramp up and down"),
+        ({CONF_RAMP_DIRECTION: "down"}, "Dim"),
+        (
+            {
+                "target": "cover.blind",
+                "mode": "cover_position",
+                CONF_RAMP_DIRECTION: "bounce",
+            },
+            "Open or close while held",
+        ),
     ],
 )
 def test_a_wheel_ledger_says_what_its_hold_changes(monkeypatch, data, expected) -> None:
@@ -363,6 +373,11 @@ def test_a_wheel_ledger_says_what_its_hold_changes(monkeypatch, data, expected) 
         ({CONF_RAMP_MODE: "color_temp"}, "White temperature"),
         ({CONF_RAMP_MODE: "volume"}, "Volume"),
         ({"hold_target": "cover.blind"}, "Close while held"),
+        ({CONF_RAMP_DIRECTION: "bounce"}, "Ramp up and down"),
+        (
+            {"hold_target": "cover.blind", CONF_RAMP_DIRECTION: "bounce"},
+            "Open or close while held",
+        ),
         (
             {"hold_target": "cover.blind", CONF_RAMP_MODE: "cover_position"},
             "Close while held",

@@ -140,6 +140,7 @@ from .const import (
     MODE_VOLUME,
     MULTI_TARGET_MODES,
     RAMP_DIRECTION_ALTERNATE,
+    RAMP_DIRECTION_BOUNCE,
     RAMP_DIRECTION_DOWN,
     ROLE_BUTTON,
     ROLE_SCROLL_DOWN,
@@ -503,6 +504,14 @@ class LightBinding:
         self._owed_stop_expiry_unsub: Callable[[], None] | None = None
         self._ramp_direction = data.get(CONF_RAMP_DIRECTION, DEFAULT_RAMP_DIRECTION)
         self._ramp_up = self._ramp_direction != RAMP_DIRECTION_DOWN
+        # Whether the way of a hold changes from one hold to the next.
+        self._ramp_alternates = self._ramp_direction in (
+            RAMP_DIRECTION_ALTERNATE,
+            RAMP_DIRECTION_BOUNCE,
+        )
+        # Whether the last step landed on the limit it moved towards; None when
+        # it computed no value (the light is off, or the step still waits).
+        self._at_limit: bool | None = None
         self._ramp_interval = timedelta(
             seconds=float(data.get(CONF_RAMP_INTERVAL, DEFAULT_RAMP_INTERVAL))
         )
@@ -1655,6 +1664,7 @@ class LightBinding:
             return
         self._ramp_active = True
         self._ramp_moved = False
+        self._at_limit = None
         self._ramp_action = self._active_action
         changed = self._ramp_step()
         if not self._ramp_active:
@@ -1707,7 +1717,7 @@ class LightBinding:
         position = state.attributes.get(
             "current_tilt_position" if self._ramp_tilt else "current_position"
         )
-        if self._ramp_direction == RAMP_DIRECTION_ALTERNATE and position in (0, 100):
+        if self._ramp_alternates and position in (0, 100):
             return position == 0
         return self._ramp_up
 
@@ -1785,15 +1795,13 @@ class LightBinding:
         A light just switched on at full brightness has only one way left, as a
         fully open cover has (issue #89). Without this the first hold did
         nothing. Once the hold has moved the target, reaching the other end
-        stops it: one hold never goes back.
+        stops it: one hold never goes back, unless it bounces.
         """
+        if self._bouncing():
+            return self._bounce_step()
         if self._rotate_by(self._ramp_notches, self._ramp_up):
             return True
-        if (
-            self._ramp_moved
-            or not self._ramp_active
-            or self._ramp_direction != RAMP_DIRECTION_ALTERNATE
-        ):
+        if self._ramp_moved or not self._ramp_active or not self._ramp_alternates:
             return False
         self._ramp_up = not self._ramp_up
         if self._rotate_by(self._ramp_notches, self._ramp_up):
@@ -1801,6 +1809,38 @@ class LightBinding:
         # Neither way moves it, so the direction was not the reason.
         self._ramp_up = not self._ramp_up
         return False
+
+    def _bouncing(self) -> bool:
+        """Whether the running hold turns around at its limits.
+
+        Only a light level or a white tone has two ends worth sweeping between;
+        any other hold with this direction alternates.
+        """
+        return (
+            self._ramp_active
+            and self._ramp_direction == RAMP_DIRECTION_BOUNCE
+            and self._mode in (MODE_BRIGHTNESS, MODE_COLOR_TEMP)
+        )
+
+    @callback
+    def _bounce_step(self) -> bool:
+        """Take one step and turn around at the limit it ran into (issue #95).
+
+        The limit is what the step computed, not whether anything was sent: a
+        step too small to show on the light must add up, not turn around.
+        """
+        if self._at_limit:
+            self._ramp_up = not self._ramp_up
+        self._at_limit = None
+        if self._rotate_by(self._ramp_notches, self._ramp_up):
+            return True
+        if self._ramp_active and self._at_limit:
+            # A hold that starts at the end it would move towards.
+            self._ramp_up = not self._ramp_up
+            self._at_limit = None
+            if self._rotate_by(self._ramp_notches, self._ramp_up):
+                return True
+        return self._ramp_active and self._at_limit is not None
 
     @callback
     def _ramp_tick(self, _now) -> None:
@@ -1844,7 +1884,7 @@ class LightBinding:
         if self._ramp_watchdog_unsub is not None:
             self._ramp_watchdog_unsub()
             self._ramp_watchdog_unsub = None
-        if change_direction and self._ramp_direction == RAMP_DIRECTION_ALTERNATE:
+        if change_direction and self._ramp_alternates:
             self._ramp_up = not self._ramp_up
         moving = self._ramp_active and self._ramp_cover
         pending = self._pending_command
@@ -2161,20 +2201,26 @@ class LightBinding:
         state_on = state.state == "on"
         current = state.attributes.get(ATTR_BRIGHTNESS) if state_on else 0
         tracked = self._resync(current, 0)
+        minimum = self._min_units
+        if self._bouncing():
+            # A sweep between two limits must not end in an off light.
+            minimum = max(minimum, _pct_to_units(1))
         if not state_on and tracked <= 0 and not up:
+            self._at_limit = True
             self._report_activity("skipped", reason="light_already_off")
             return False  # don't switch a light on by scrolling down
 
         if not state_on and up:
             first_step = self._brightness_step(0, 1, True)
-            start = max(self._min_units, first_step)
+            start = max(minimum, first_step)
             target = self._brightness_step(start, max(0, notches - 1), True)
         else:
             target = self._brightness_step(tracked, notches, up)
+        self._at_limit = target >= self._max_units if up else target <= minimum
         if target >= self._max_units:
             target = self._max_units
-        elif target <= self._min_units:
-            if self._min_units <= 0:
+        elif target <= minimum:
+            if minimum <= 0:
                 self._set_target(0, 255)
                 self._call(
                     "light",
@@ -2188,7 +2234,7 @@ class LightBinding:
                     ),
                 )
                 return True
-            target = self._min_units
+            target = minimum
         self._set_target(target, 255)
         result = self._value_result(
             "brightness",
@@ -2234,6 +2280,7 @@ class LightBinding:
             state.attributes.get(ATTR_COLOR_TEMP_KELVIN), (min_k + max_k) / 2
         )
         target = tracked + self._delta(self._step, max(max_k - min_k, 1), notches, up)
+        self._at_limit = target >= max_k if up else target <= min_k
         target = min(max_k, max(min_k, target))
         self._set_target(target, max(max_k - min_k, 1))
         result = self._value_result(

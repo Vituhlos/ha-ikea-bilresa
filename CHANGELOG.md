@@ -29,6 +29,13 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
   and makes the colours pale. Set *Colour saturation* to *Fixed* (0 to 100 %) for
   the same colours every time; without it nothing changes. Asked for by @cnrd
   ([#96](https://github.com/Vituhlos/ha-ikea-bilresa/issues/96)).
+- **A hold that turns around at the limits.** The new ramp direction *Turn around
+  at the limits* keeps one hold going: at the maximum it dims, at the minimum it
+  brightens, until you let go. It is for the brightness and the colour
+  temperature of lights, on a dual button and on a wheel, and never switches the
+  light off. A wheel now has the ramp direction setting too; bindings you do not
+  change keep alternating. Asked for by @cnrd
+  ([#95](https://github.com/Vituhlos/ha-ikea-bilresa/issues/95)).
 
 ### Fixed
 

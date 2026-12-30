@@ -4271,23 +4271,42 @@ class IkeaBilresaPanel extends HTMLElement {
         ),
       );
     }
-    if (isButton && this._editorData.hold_action === "ramp") {
+    if (holdAction === "ramp") {
+      const bounce = this._editorData.ramp_direction === "bounce";
       hold.appendChild(
         this._selectField(
           "ramp_direction",
           this._t("field_ramp_direction"),
-          ["alternate", "up", "down"].map((direction) => ({
-            value: direction,
-            label: this._t(`ramp_direction_${direction}`),
-          })),
+          ["alternate", "bounce", "up", "down"]
+            // Offered where it does something; a stored one stays visible.
+            .filter((item) => item !== "bounce" || bounce || this._canBounce(isButton))
+            .map((direction) => ({
+              value: direction,
+              label: this._t(`ramp_direction_${direction}`),
+            })),
           {
             wide: true,
-            help: this._coverHoldHelp(),
+            // A wheel binding saved before the choice existed stores none.
+            value: this._editorData.ramp_direction || "alternate",
+            help:
+              (isButton && this._coverHoldHelp()) ||
+              (bounce ? this._t("ramp_direction_bounce_help") : undefined),
           },
         ),
       );
     }
     if (holdAction === "ramp") this._rampFields(hold, isButton);
+  }
+
+  // Turning around at the limits is for a light's brightness or white tone.
+  _canBounce(isButton) {
+    const data = this._editorData;
+    const target = isButton ? data.hold_target : targetList(data.target)[0];
+    const mode = data.ramp_mode || (isButton ? "brightness" : data.mode);
+    return (
+      ["brightness", "color_temp"].includes(mode) &&
+      (!target || domainOf(target) === "light")
+    );
   }
 
   // What holding a button on a cover needs said before it is saved: a cover

@@ -286,12 +286,19 @@ software DIRIGERA-style pair for one light.
 
 ### What a hold changes and how fast
 
-With the hold action **Ramp or move the target while held** (a light), three
+With the hold action **Ramp or move the target while held** (a light), these
 settings are optional; left alone, a hold behaves as before.
 
 - **What the hold changes.** A wheel ramps what it turns unless you choose
   something else: the dial can set the colour temperature while a hold dims the
   same light. A button dims unless you choose colour temperature or colour.
+- **Ramp direction**, on a wheel and on a dual button. *Alternate* (the default)
+  goes the other way with every hold, *Always up* and *Always down* are fixed.
+  *Turn around at the limits* alternates too, and does not stop at the end: at
+  the maximum the hold turns down, at the minimum up, until you let go. The limits
+  are the minimum and maximum brightness, or the light's colour temperature range.
+  With a minimum of 0 % it turns at 1 %, so it never switches the light off. It
+  works for brightness and colour temperature; any other hold alternates.
 - **Time between steps** (0.2 to 2 s, default 0.2) and **notches per step**
   (1 to 10, default 1) set the speed. More notches per step is faster, a longer
   time is slower. A hold without a release (a lost event) stops after 30 s, or

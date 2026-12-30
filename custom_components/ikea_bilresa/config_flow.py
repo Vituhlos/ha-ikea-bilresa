@@ -871,6 +871,18 @@ class BindingSubentryFlowHandler(ConfigSubentryFlow):
                 translation_key="scroll_mode",
             )
         )
+        fields[
+            vol.Required(
+                CONF_RAMP_DIRECTION,
+                default=defaults.get(CONF_RAMP_DIRECTION, DEFAULT_RAMP_DIRECTION),
+            )
+        ] = selector.SelectSelector(
+            selector.SelectSelectorConfig(
+                options=RAMP_DIRECTIONS,
+                mode=selector.SelectSelectorMode.DROPDOWN,
+                translation_key="ramp_direction",
+            )
+        )
         for field in (CONF_RAMP_INTERVAL, CONF_RAMP_NOTCHES, CONF_SATURATION):
             number = BINDING_NUMBERS[field]
             fields[
@@ -908,19 +920,6 @@ class BindingSubentryFlowHandler(ConfigSubentryFlow):
                 )
             ] = selector.EntitySelector(
                 selector.EntitySelectorConfig(domain="scene", multiple=True)
-            )
-        else:
-            fields[
-                vol.Required(
-                    CONF_RAMP_DIRECTION,
-                    default=defaults.get(CONF_RAMP_DIRECTION, DEFAULT_RAMP_DIRECTION),
-                )
-            ] = selector.SelectSelector(
-                selector.SelectSelectorConfig(
-                    options=RAMP_DIRECTIONS,
-                    mode=selector.SelectSelectorMode.DROPDOWN,
-                    translation_key="ramp_direction",
-                )
             )
         return fields
 
