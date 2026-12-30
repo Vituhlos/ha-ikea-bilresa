@@ -27,7 +27,7 @@ from typing import Any
 import pytest
 
 from custom_components.ikea_bilresa import const
-from custom_components.ikea_bilresa.matter_core import CoreMatterEventSource
+from custom_components.ikea_bilresa.matter_core import _position_path
 
 from .fake_matter import E2490_ENDPOINTS, Wire, e2490_node
 from .known_issues import SUSPECTED_CURRENT_POSITION
@@ -102,9 +102,7 @@ def test_an_invalid_current_position_is_rejected_as_invalid(lab, value) -> None:
 @SUSPECTED_CURRENT_POSITION
 def test_the_core_source_follows_the_specification_path() -> None:
     """The core Matter source watches endpoint/59/1, not endpoint/59/0."""
-    follows = CoreMatterEventSource._is_switch_position_path
-    assert follows(f"{BTN1}/59/{SPEC_CURRENT_POSITION}") is True
-    assert follows(f"{BTN1}/59/{SPEC_NUMBER_OF_POSITIONS}") is False
+    assert _position_path(BTN1) == f"{BTN1}/59/{SPEC_CURRENT_POSITION}"
 
 
 # -- what this branch does today, pinned -------------------------------------
@@ -117,9 +115,7 @@ def test_the_core_source_follows_the_specification_path() -> None:
 def test_observed_today_attribute_zero_is_taken_as_the_position(lab) -> None:
     assert const.ATTR_SWITCH_CURRENT_POSITION == 0
     assert _release_duration(lab, SPEC_NUMBER_OF_POSITIONS, 0) is None
-    follows = CoreMatterEventSource._is_switch_position_path
-    assert follows(f"{BTN1}/59/0") is True
-    assert follows(f"{BTN1}/59/1") is False
+    assert _position_path(BTN1) == f"{BTN1}/59/0"
 
 
 def test_observed_today_the_specification_attribute_is_ignored(lab) -> None:

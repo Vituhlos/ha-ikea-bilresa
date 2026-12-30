@@ -43,6 +43,11 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
   dual button shows them too; in English, Czech and German. Reported by
   @clemenszwerg, German wording by @chrisr79
   ([#87](https://github.com/Vituhlos/ha-ikea-bilresa/issues/87)).
+- With Home Assistant's own Matter client, the integration subscribes only to the
+  switch positions of its own remotes. Updates of other Matter devices cause no
+  work in it any more, however many there are. By @ThomasRitter75
+  ([#98](https://github.com/Vituhlos/ha-ikea-bilresa/pull/98)), a follow-up to
+  [#21](https://github.com/Vituhlos/ha-ikea-bilresa/issues/21).
 - A new light binding made in Home Assistant's own form (Settings, Devices &
   services) shows the target picker again instead of failing with "Value should
   be a list". The form no longer sends an empty default for the target; the
