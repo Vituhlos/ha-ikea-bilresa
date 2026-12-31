@@ -528,7 +528,9 @@ class LightBinding:
         self._last_direction: str | None = None
         fixed_saturation = data.get(CONF_SATURATION)
         self._fixed_saturation = fixed_saturation is not None
-        self._saturation = float(fixed_saturation) if self._fixed_saturation else 100.0
+        self._saturation = (
+            100.0 if fixed_saturation is None else float(fixed_saturation)
+        )
         self._last = 0.0
         self._scroll_gesture = 0
         # One continuous physical rotation, delimited by the scroll authority

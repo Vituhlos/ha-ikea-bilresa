@@ -105,7 +105,9 @@ def _summary(name: str, output: str, code: int) -> tuple[bool, str]:
             else:
                 unknown.append(line)
         # 0 is clean, 1 is "errors found"; anything else is mypy failing to run.
-        ok = code in (0, 1) and not unknown
+        # A missing mypy also exits with 1, but without mypy's own closing line.
+        ran = any(line.startswith(("Success:", "Found ")) for line in lines)
+        ok = ran and code in (0, 1) and not unknown
         text = f"{len(errors)} errors, {len(unknown)} not known"
         return ok, text if ok else (unknown[0] if unknown else lines[-1])
     if name == "node":

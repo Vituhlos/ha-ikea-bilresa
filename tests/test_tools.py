@@ -30,6 +30,9 @@ def test_mypy_is_green_only_for_the_known_errors() -> None:
     assert check._summary("mypy", f"{LEGACY}\nFound 1 error", 1)[0]
     swapped = f"{LEGACY}\n{NEW}\nFound 2 errors in 2 files"
     assert check._summary("mypy", swapped, 1)[0] is False
+    # A missing mypy exits with 1 too and reports no error line.
+    missing = "/usr/bin/python: No module named mypy"
+    assert check._summary("mypy", missing, 1)[0] is False
     # mypy that crashed prints its summary and exits 2.
     assert check._summary("mypy", f"{LEGACY}\nFound 1 error", 2)[0] is False
 

@@ -13,6 +13,9 @@ those needs the owner's word.
 
 **Done**, each in its own commit:
 
+- CI run 52832489171 on `d4569cb` (2026-12-31): everything passed except mypy, one error
+  in the fixed saturation (#96), corrected since. mypy is not installed on this Mac and
+  `tools/check.py` counted that as green; it now fails.
 - PR 103 (sidebar option, #104) and PR 98 (switch-position subscriptions) taken in.
 - #99, #89, #87 (details in the next section).
 - #100: a wheel channel without a rotation target. #96: fixed saturation. #95: the
@@ -23,7 +26,7 @@ those needs the owner's word.
   (newest 0.13.375 does not work with 10). PR 102 is closed. Home Assistant 2026.12.4
   pins 7.2.1, 2027.1.0b0 pins 10.0.1, so the pre-release CI job has no cap.
 
-**Verified:** pytest, node, ruff and mypy green. The full pytest suite also on Home
+**Verified:** pytest, node and ruff green. The full pytest suite also on Home
 Assistant 2026.8.0, 2026.12.4 and 2027.1.0b0 (temporary environments on the Mac). Isolated Home Assistant 2026.12.0
 (disposable Docker, virtual Matter wheel, Demo lights), once per event source: #100,
 #96, #95 and #97 acted as described, the native form opens without a required target,
@@ -31,7 +34,7 @@ and the sidebar option hides the entry while the panel stays registered. The pan
 form was looked at in `tools/panel_preview` (Czech, light, wide).
 
 **Not verified:** a physical remote or lamp; the new fields through Home Assistant's
-own `ha-selector` in a browser; GitHub CI (no runner assigned on 2026-12-30);
+own `ha-selector` in a browser; mypy after the last fix (see CI below);
 Home Assistant 2026.12.3 with matter.js 1.6.2 (#77).
 
 **Remaining:** green CI and the owner's yes for the pre-release; then replies to the
