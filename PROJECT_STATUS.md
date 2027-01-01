@@ -1,5 +1,38 @@
 # Project status and agent handoff
 
+## Discard overdue dimming commands (#105, 2027-01-01)
+
+**Implemented and unit tested on main at 23a3788. Hardware validation pending.**
+In `binding.py` the immediate path cancels the previous timer and drops
+its queued value. The two new `tests/test_binding.py` cases failed before
+the change with a final backward jump, 166 to 151 or 90 to 105. Both pass
+with the fix. This addresses event loop ordering only. See `CHANGELOG.md`.
+
+Local checks on Windows, Python 3.14.5, HA 2026.10.4 and the Windows test
+stand-ins in the virtual environment:
+
+```powershell
+python -m pytest -q -p no:cacheprovider -p bilresa_windows_local --tb=short
+python -m compileall -q custom_components tests
+foreach ($file in @("strings.json","translations/en.json","translations/cs.json")) { python -m json.tool "custom_components/ikea_bilresa/$file" > $null }
+ruff format --check custom_components tests
+ruff check custom_components tests
+mypy --no-site-packages custom_components/ikea_bilresa
+mypy --follow-imports=silent custom_components/ikea_bilresa/binding.py
+mypy custom_components/ikea_bilresa
+node --check custom_components/ikea_bilresa/frontend/ikea_bilresa_panel.js
+node --test tests/panel_frontend.test.mjs tests/iconset_frontend.test.mjs
+python tools/panel_preview/build.py
+git diff --check
+```
+
+546 Python and 47 Node tests passed. Static checks passed except full mypy
+2.5.0 with HA installed, which reported the same 39 errors in four untouched
+modules as on the base commit. No physical device was used.
+
+**Next action** — Check a sustained turn in each direction on hardware,
+comparing decoded steps with the sequence of brightness service calls.
+
 ## CI repair: cap habluetooth below 10 (2026-12-21)
 
 **Status: prepared on branch `fix/ci-habluetooth-pin` (worktree `../ha-ikea-bilresa-ci-fix`); pull request to `main`, not merged.**

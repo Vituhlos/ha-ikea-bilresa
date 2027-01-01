@@ -1542,6 +1542,9 @@ class LightBinding:
                     self._flush_pending_command,
                 )
             return
+        # New input can run before an overdue timer on a busy event loop.
+        # Its older absolute value must never follow the one we send now.
+        self._cancel_pending_command()
         self._last_command_at = now
         self._dispatch_call(domain, service, data, result)
 

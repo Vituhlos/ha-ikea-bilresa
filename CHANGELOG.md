@@ -19,6 +19,10 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
   a pre-release tag, and a stale-issue workflow for issues waiting for information.
 
 ### Fixed
+- A delayed timer can no longer send an older brightness value after a newer
+  command during scrolling (#105).
+- Opožděný časovač už při otáčení neodešle starší hodnotu jasu po novějším
+  příkazu (#105).
 - Reloading IKEA BILRESA with a healthy Matter connection no longer raises a
   false Matter Server disconnect repair after 60 seconds (GitHub issue #84).
 - **A Matter attribute update no longer scans every node.** With Home Assistant's
