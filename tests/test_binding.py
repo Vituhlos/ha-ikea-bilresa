@@ -1750,6 +1750,33 @@ def test_a_burst_of_targets_reaches_the_device_as_one_command(monkeypatch) -> No
     )
 
 
+@pytest.mark.parametrize(("up", "expected"), [(True, [136, 166]), (False, [120, 90])])
+def test_overdue_timer_cannot_undo_a_newer_command(monkeypatch, up, expected) -> None:
+    """The loop can process new wheel input before a timer that is already due."""
+    binding, _, _ = _binding(monkeypatch, **{CONF_STEP: 3})
+    now = 0.0
+    monkeypatch.setattr(
+        "custom_components.ikea_bilresa.binding.time.monotonic", lambda: now
+    )
+    cancel = Mock()
+    schedule = Mock(return_value=cancel)
+    monkeypatch.setattr(
+        "custom_components.ikea_bilresa.binding.async_call_later", schedule
+    )
+
+    binding._rotate_brightness(1, up)
+    now = 0.05
+    binding._rotate_brightness(2, up)
+    overdue = schedule.call_args.args[2]
+    now = 0.21
+    binding._rotate_brightness(2, up)
+    overdue(None)
+
+    calls = binding.hass.services.async_call.call_args_list
+    assert [call.args[2]["brightness"] for call in calls] == expected
+    cancel.assert_called_once()
+
+
 def test_the_first_command_of_a_gesture_is_never_delayed(monkeypatch) -> None:
     """The eager response is the point of this integration; it must not queue."""
     binding, _interval_unsub, _watchdog_unsub = _binding(
