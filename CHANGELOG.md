@@ -15,7 +15,9 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
   further than the turn. What rounding leaves out is now added to the next notch,
   also during a hold. A limit that is not on a step can be reached, and a value
   between two steps no longer moves against the turn. A hold that alternates still
-  turns around when rounding has already brought the value to its limit. (The idea comes from pull
+  turns around when rounding has already brought the value to its limit. When the value
+  is changed from elsewhere, the turn goes on from the new value; only a small change
+  within three seconds of a command may still pass as the answer to it. (The idea comes from pull
   request #71 by @Hinrixx3026.)
 
 ## [0.7.0] - 2027-01-02

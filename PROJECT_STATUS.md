@@ -5,6 +5,21 @@ The dated log up to the first handoff, and the entries `main` wrote on 2026-10-2
 (PR #16, Issue #9 / PRs #14 and #15, PR #13, the 0.6.1 language release), are in
 [docs/archive/PROJECT_STATUS_HISTORY_2026-10-25.md](docs/archive/PROJECT_STATUS_HISTORY_2026-10-25.md).
 
+## 2027-01-02 — a short outside change during a turn (Claude Code)
+
+PR #108 is merged (`02a812e`), not released. CodeRabbit's last finding on it was real:
+a value that was only kept, not sent, made a small outside change (50, 51, 50 with
+step 5) look like our own echo, so the kept part survived and the next notch moved the
+value early. The turn now goes on from the reported value, unless the report repeats the
+last one, answers a value we sent (`_unanswered`, once each, up to 30 s), or lies on the
+way to a command from the last 3 s. Reviews of the first two versions (PR #109) found four
+more corner cases, all covered. Branch `fix/coarse-step-outside-change`, 14 new test cases.
+
+**Verified locally:** full suite, offline lab, ruff. **CI:** see PR #109 (mypy runs only
+there). **Not verified:** a physical wheel or a real slow target (`hardware_claim: none`).
+**Limit:** a small outside change within those 3 s still passes as an answer.
+**Next action:** merge PR #109, then bring PR #110 (panel) up to date with `main`.
+
 ## 2027-01-02 — small steps on coarse targets, PRs #71 and #75 compared (Claude Code)
 
 **Done (PR #108, `hardware_claim: none`):** `_stepped_target` in `binding.py`
