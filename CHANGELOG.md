@@ -81,6 +81,8 @@ browser page once, or the panel may still run its old script.
   wrong attribute of the Matter Switch cluster (the number of positions) and never
   saw one. The position only ends the observed duration of a press; no action
   depends on it.
+- Fast button response: a press right after more quick presses than the remote
+  counts (for example four on a wheel) is no longer ignored for up to two seconds.
 - A new light binding made in Home Assistant's own form (Settings, Devices &
   services) shows the target picker again instead of failing with "Value should
   be a list". The form no longer sends an empty default for the target; the

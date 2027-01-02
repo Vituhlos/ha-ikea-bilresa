@@ -604,6 +604,9 @@ class LightBinding:
             )
         self._fast_single = button_response == BUTTON_RESPONSE_FAST
         self._fast_press_started: float | None = None
+        # The gesture's MultiPressComplete was seen. One past MultiPressMax brings
+        # no press action, so the next raw event ends the suppression instead.
+        self._fast_press_completed = False
         self._latency_trace_sequence = 0
         self._latency_trace_started_at: float | None = None
         self._latency_trace_target_seen = False
@@ -1240,6 +1243,13 @@ class LightBinding:
         """Run an unambiguous early single-press binding exactly once."""
         if not self._fast_single and not self._instant_single:
             return
+        if event_type == _COMPLETE:
+            # A press action, if there is one, still follows this raw event.
+            self._fast_press_completed = True
+            return
+        if self._fast_press_completed:
+            self._fast_press_completed = False
+            self._fast_press_started = None
         now = time.monotonic()
         if event_type == _INITIAL_PRESS:
             if (

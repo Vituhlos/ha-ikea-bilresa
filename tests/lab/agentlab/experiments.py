@@ -291,7 +291,7 @@ EXPERIMENTS: dict[str, Experiment] = {
             "A single press right after a triple press, fast response",
             "Does the deliberate single press after an overflowing triple press act?",
             _after_overflow("fast"),
-            {"both_gestures_act": "violated"},
+            {"both_gestures_act": "held"},
             {"both_gestures_act": _both_gestures_act},
             needs_hardware="how often a user presses again within two seconds of an "
             "overflow",

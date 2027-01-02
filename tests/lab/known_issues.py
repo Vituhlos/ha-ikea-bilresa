@@ -60,7 +60,7 @@ MISSING_FEATURE_VOLUME_OVER_LIMIT = _expected_failure(
     condition=not (HAS_MAX_VOLUME and HAS_VOLUME_OVER_LIMIT),
 )
 
-# The four below come from the Agent Lab experiment pack (tests/lab/agentlab). Each
+# The three below come from the Agent Lab experiment pack (tests/lab/agentlab). Each
 # failed under every tick length tried (the tie order changed no run), and the
 # outage and the duplicate are faults of the lab's DELIVERY MODEL: no physical device
 # has been seen to do either.
@@ -90,14 +90,4 @@ SUSPECTED_DUPLICATE_COMPLETE_RUNS_TWICE = _expected_failure(
     " de-duplication, so a click toggles the light twice"
     " | remove when a repeated event_number is ignored, or a raw capture shows the"
     " transport never repeats an event"
-)
-
-SUSPECTED_FAST_SINGLE_SWALLOWED_AFTER_OVERFLOW = _expected_failure(
-    "SUSPECTED DEFECT (reproduced in the lab; hardware not tested)"
-    " | Agent Lab experiment fast_single_after_overflow: three presses (past"
-    " MultiPressMax, Complete(0)) and a deliberate single press about one second later,"
-    " fast button response | binding.py clears _fast_press_started only on a press"
-    " action, which Complete(0) never produces; the following single is dropped as"
-    " already_dispatched until the 2 s timeout | remove when Complete(0) also ends the"
-    " fast gesture, or the owner decides the 2 s window is intended"
 )

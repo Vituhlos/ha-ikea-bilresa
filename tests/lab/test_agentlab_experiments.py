@@ -28,7 +28,6 @@ from tests.lab.agentlab.session import run
 from .known_issues import (
     SUSPECTED_DUPLICATE_COMPLETE_RUNS_TWICE,
     SUSPECTED_DUPLICATE_INITIAL_COUNTED_TWICE,
-    SUSPECTED_FAST_SINGLE_SWALLOWED_AFTER_OVERFLOW,
     SUSPECTED_STALE_CREDIT_AFTER_OUTAGE,
 )
 
@@ -37,7 +36,7 @@ TABLE = {
     "reconnect_lost_events": ("second_gesture_exact", "violated_in_grid", True),
     "duplicate_initial_press": ("notch_conservation", "violated_in_grid", True),
     "duplicate_complete_click": ("one_toggle", "violated_in_grid", True),
-    "fast_single_after_overflow": ("both_gestures_act", "violated_in_grid", True),
+    "fast_single_after_overflow": ("both_gestures_act", "held_everywhere", True),
     "multi_press_single_after_overflow": (
         "only_the_single_acts",
         "held_everywhere",
@@ -127,7 +126,6 @@ def test_a_repeated_completion_does_not_toggle_twice() -> None:
     _holds("duplicate_complete_click")
 
 
-@SUSPECTED_FAST_SINGLE_SWALLOWED_AFTER_OVERFLOW
 def test_a_single_press_after_an_overflow_acts() -> None:
     _holds("fast_single_after_overflow")
 

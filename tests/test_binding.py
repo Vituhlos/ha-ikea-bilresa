@@ -1842,6 +1842,26 @@ def test_fast_single_press_runs_once_and_suppresses_completion(
     assert binding._single_press.call_count == 2
 
 
+def test_a_fast_press_right_after_an_overflowed_one_runs(monkeypatch) -> None:
+    """MultiPressComplete(0) brings no press action, yet it ends the gesture."""
+    binding, _interval_unsub, _watchdog_unsub = _binding(
+        monkeypatch, **{CONF_BUTTON_RESPONSE: BUTTON_RESPONSE_FAST}
+    )
+    binding._single_press = Mock()
+
+    for _ in range(3):
+        binding._handle_raw_button("initial_press")
+        binding._handle_raw_button("short_release")
+    binding._handle_raw_button("multi_press_complete")
+    binding._single_press.assert_called_once()
+
+    binding._handle_raw_button("initial_press")
+    binding._handle_raw_button("short_release")
+    binding._handle_raw_button("multi_press_complete")
+    binding._handle_action(_action(ACTION_PRESS, presses=1))
+    assert binding._single_press.call_count == 2
+
+
 def test_instant_single_press_runs_on_initial_press_exactly_once(
     monkeypatch,
 ) -> None:

@@ -16,6 +16,13 @@ those needs the owner's word.
 - CI run 52832489171 on `d4569cb` (2026-12-31): everything passed except mypy, one error
   in the fixed saturation (#96), corrected since. mypy is not installed on this Mac and
   `tools/check.py` counted that as green; it now fails.
+- 2027-01-02: `Switch.CurrentPosition` is attribute 1, the integration followed 0
+  (NumberOfPositions), so the PR 98 subscriptions never reported anything. Checked in
+  matter.js, the client library of Home Assistant and the Matter data model. An
+  overflowed fast press (`MultiPressComplete(0)`) no longer swallows the next press.
+  Both shown before and after in isolated Home Assistant 2026.12.0 with the stock
+  Matter Server and a virtual wheel; not on a physical remote.
+- CI run 53308313612 and Devcontainer smoke 53308316415 on `2341366`: all green.
 - PR 103 (sidebar option, #104) and PR 98 (switch-position subscriptions) taken in.
 - #99, #89, #87 (details in the next section).
 - #100: a wheel channel without a rotation target. #96: fixed saturation. #95: the
@@ -34,7 +41,7 @@ and the sidebar option hides the entry while the panel stays registered. The pan
 form was looked at in `tools/panel_preview` (Czech, light, wide).
 
 **Not verified:** a physical remote or lamp; the new fields through Home Assistant's
-own `ha-selector` in a browser; mypy after the last fix (see CI below);
+own `ha-selector` in a browser; GitHub CI for the two fixes of 2027-01-02;
 Home Assistant 2026.12.3 with matter.js 1.6.2 (#77).
 
 **Remaining:** green CI and the owner's yes for the pre-release; then replies to the
