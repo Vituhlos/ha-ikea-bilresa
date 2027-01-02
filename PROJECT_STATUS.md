@@ -5,10 +5,34 @@ The dated log up to the first handoff, and the entries `main` wrote on 2026-10-2
 (PR #16, Issue #9 / PRs #14 and #15, PR #13, the 0.6.1 language release), are in
 [docs/archive/PROJECT_STATUS_HISTORY_2026-10-25.md](docs/archive/PROJECT_STATUS_HISTORY_2026-10-25.md).
 
+## 2027-01-02 — panel fixes after 0.7.0, package 1 (Claude Code)
+
+**Approved by the owner (2027-01-02):** package 1 of the panel review: A1, A2, A3
+(switches), A6, A8, A9 of Codex and C1, C2, C7 of Claude Code. Packages 2 and 3 are not.
+
+**Done (branch `fix/panel-0.7.1`, `hardware_claim: none`):** see
+`CHANGELOG.md`. Worth knowing: `ha-switch` is used directly with its words as content,
+because a label outside `ha-selector` reaches neither its input nor its name. It throws
+when focused before it has drawn; `_focusById` waits for it.
+
+**Checked:** 14 new panel tests; Virtual Lab with Home Assistant 2026.12.0 in Chromium
+(cs, en, de; 400 and 1440 px): switch names, label clicks, keyboard, Back from every tab,
+saving. Missing target and field errors in the offline preview only.
+
+**Not checked:** Home Assistant 2026.8 and 2027.1 in a browser, VoiceOver, a phone, the
+owner's theme.
+
+**Known, not done:** `ha-selector-number` gives its slider and box no accessible name; that
+is Home Assistant's to fix (report not sent).
+
+The first review of PR #110 found lost focus after Back, a Back pressed during a save that
+went nowhere, and a skipped turn replaced by its release; fixed with tests.
+**Next action:** merge PR #110 once its checks and review are clean.
+
 ## 2027-01-02 — a short outside change during a turn (Claude Code)
 
-PR #108 is merged (`02a812e`), not released. CodeRabbit's last finding on it was real:
-a value that was only kept, not sent, made a small outside change (50, 51, 50 with
+PRs #108 (`02a812e`) and #109 (`d5d3821`) are merged, not released. CodeRabbit's last
+finding on #108 was real: a value that was only kept, not sent, made a small outside change (50, 51, 50 with
 step 5) look like our own echo, so the kept part survived and the next notch moved the
 value early. The turn now goes on from the reported value, unless the report repeats the
 last one, answers a value we sent (`_unanswered`, once each, up to 30 s), or lies on the
@@ -18,7 +42,7 @@ more corner cases, all covered. Branch `fix/coarse-step-outside-change`, 14 new 
 **Verified locally:** full suite, offline lab, ruff. **CI:** see PR #109 (mypy runs only
 there). **Not verified:** a physical wheel or a real slow target (`hardware_claim: none`).
 **Limit:** a small outside change within those 3 s still passes as an answer.
-**Next action:** merge PR #109, then bring PR #110 (panel) up to date with `main`.
+CodeRabbit did not review the last version of PR #109 (limit reached); Sourcery did.
 
 ## 2027-01-02 — small steps on coarse targets, PRs #71 and #75 compared (Claude Code)
 

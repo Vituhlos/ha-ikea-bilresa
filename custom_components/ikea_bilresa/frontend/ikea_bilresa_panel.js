@@ -27,6 +27,20 @@ const TRACE = "ikea_bilresa/trace";
 const ACTIVITY_LIMIT = 8;
 // The version this script was loaded for (`?v=` of the module URL). A page left
 // open across an update keeps running its old script until it is reloaded.
+// Why a binding did nothing, for the reasons a person can act on. The first group
+// is not a fault: the gesture has no action, and the Live test says just that.
+const NO_ACTION_REASONS = new Set([
+  "gesture_not_configured",
+  "hold_not_configured",
+  "short_press_not_configured",
+  "target_not_configured",
+]);
+const SKIP_REASONS = {
+  light_is_off: "dispatch_light_is_off",
+  light_already_off: "dispatch_light_is_off",
+  target_unavailable: "dispatch_target_unavailable",
+  invalid_target_range: "dispatch_invalid_range",
+};
 const SCRIPT_VERSION = new URL(import.meta.url).searchParams.get("v");
 
 const MODE_DOMAINS = {
@@ -120,6 +134,8 @@ const ICON = {
   external: "M5,17.59L15.59,7H9V5H19V15H17V8.41L6.41,19L5,17.59Z",
   arrowDown:
     "M11,4H13V16L18.5,10.5L19.92,11.92L12,19.84L4.08,11.92L5.5,10.5L11,16V4Z",
+  trash:
+    "M19,4H15.5L14.5,3H9.5L8.5,4H5V6H19M6,19A2,2 0 0,0 8,21H16A2,2 0 0,0 18,19V7H6V19Z",
   remove:
     "M19,6.41L17.59,5L12,10.59L6.41,5L5,6.41L10.59,12L5,17.59L6.41,19L12,13.41L17.59,19L19,17.59L13.41,12L19,6.41Z",
   refresh:
@@ -643,6 +659,8 @@ const STYLES = `
   }
   .control-card {
     --_card-pad: var(--_space-6);
+    /* Scrolled to, the card's title clears the sticky header. */
+    scroll-margin-block-start: calc(var(--_top) + var(--_space-4));
     min-inline-size: 0;
     container-type: inline-size;
     padding: var(--_card-pad);
@@ -813,22 +831,48 @@ const STYLES = `
     padding-block-start: var(--_space-4);
     border-block-start: 1px solid var(--_border);
   }
-  .channel-external-row {
-    display: flex;
+  .channel-external .field-help { margin-block: 0; }
+  .switch-row {
+    display: inline-flex;
     align-items: center;
     gap: var(--_space-3);
     min-block-size: 44px;
-  }
-  .channel-external-label {
     color: var(--_ink);
     font-size: var(--ha-font-size-m, 14px);
     cursor: pointer;
   }
-  .channel-external .field-help { margin-block: 0; }
-  .channel-switch-label {
-    color: var(--_ink-dim);
-    font-size: var(--ha-font-size-m, 14px);
+  .switch-row input {
+    inline-size: 18px;
+    block-size: 18px;
+    margin: 0;
+    accent-color: var(--_accent);
+    cursor: pointer;
   }
+  .switch-row input:focus-visible {
+    outline: 2px solid var(--_accent);
+    outline-offset: 2px;
+  }
+  /* Home Assistant's switch stacks its row over an unused hint. */
+  ha-switch.switch-row {
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+  }
+  .switch-row::part(base) { align-items: center; gap: var(--_space-3); }
+  .switch-row::part(label) { margin: 0; line-height: var(--ha-line-height-normal, 1.6); }
+  /* "Active" reads before its switch, and a detail only a screen reader gets. */
+  .switch-row[data-label-first="true"] { color: var(--_ink-dim); }
+  .switch-row[data-label-first="true"]:not(ha-switch),
+  .switch-row[data-label-first="true"]::part(base) { flex-direction: row-reverse; }
+  .switch-detail {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .binding-form:focus { outline: none; }
   .settings-toggle input:focus-visible {
     outline: 2px solid var(--_accent);
     outline-offset: 2px;
@@ -960,8 +1004,11 @@ const STYLES = `
     opacity: 0.4;
     filter: grayscale(1);
   }
-  .channel-action[data-state="warning"] .channel-action-value {
-    color: var(--error-color, var(--_ink));
+  .channel-action-target .channel-warn {
+    inline-size: 18px;
+    block-size: 18px;
+    margin-inline-end: var(--_space-1);
+    vertical-align: text-bottom;
   }
   /* The footer's line spans the card like every other line in the editor. */
   .channel-detail .form-actions,
@@ -1001,10 +1048,12 @@ const STYLES = `
   }
   /* A running trace must not look like a stopped one. */
   .facts dd[data-state="recording"] {
-    color: var(--error-color, #db4437);
     font-weight: 600;
   }
-  .facts dd[data-state="recording"]::before { content: "\\25CF\\00a0"; }
+  .facts dd[data-state="recording"]::before {
+    content: "\\25CF\\00a0";
+    color: var(--error-color, #db4437);
+  }
   .facts {
     margin: 0;
     padding: 0;
@@ -1074,8 +1123,8 @@ const STYLES = `
   }
   .action-button[data-danger="true"] {
     border-color: var(--error-color, var(--_ink));
-    color: var(--error-color, var(--_ink));
   }
+  .action-button[data-danger="true"] svg { fill: var(--error-color, currentColor); }
   .action-button[data-apart="true"] {
     margin-inline-start: auto;
     border-color: transparent;
@@ -1217,11 +1266,12 @@ const STYLES = `
   .discard-button { display: inline-grid; }
   .discard-button > span { grid-area: 1 / 1; }
   .discard-button > [data-hidden="true"] { visibility: hidden; }
-  /* Armed: one more press throws the changes away. */
+  /* Armed: one more press throws the changes away. White on the error colour
+     is short of 4.5:1, so the colour is a tint and a ring, not the ground. */
   .discard-button[data-armed="true"] {
     border-color: var(--error-color, #db4437);
-    background: var(--error-color, #db4437);
-    color: var(--text-primary-color, #fff);
+    background: color-mix(in srgb, var(--error-color, #db4437) 16%, var(--_card));
+    box-shadow: inset 0 0 0 1px var(--error-color, #db4437);
   }
   .scene-button:disabled { opacity: 0.35; cursor: default; }
   .scene-add { display: grid; gap: var(--_space-1); }
@@ -1262,8 +1312,12 @@ const STYLES = `
   }
   .field-check { display: flex; align-items: center; gap: var(--_space-2, 8px); }
   .field-error {
-    color: var(--error-color, var(--_ink));
+    color: var(--_ink);
     font-weight: var(--ha-font-weight-medium, 500);
+  }
+  .field-error::before {
+    content: "\\25CF\\00a0";
+    color: var(--error-color, currentColor);
   }
   .form-message {
     margin: 0;
@@ -1917,6 +1971,7 @@ class IkeaBilresaPanel extends HTMLElement {
     this._started = false;
     this._open = null;
     this._view = "channels";
+    this._pendingFocus = null;
     this._activities = [];
     this._activityUnsub = null;
     this._activityPending = false;
@@ -1928,6 +1983,7 @@ class IkeaBilresaPanel extends HTMLElement {
     this._editorChoices = {};
     this._editorBaseline = null;
     this._discardArmed = null;
+    this._afterBusy = null;
     this._discardTimer = null;
     this._editorBinding = null;
     this._editorErrors = {};
@@ -2266,7 +2322,53 @@ class IkeaBilresaPanel extends HTMLElement {
     if (this._view === "diagnostics") this._startTraceStatus();
   }
 
+  // Going elsewhere over unsaved changes first asks, the way switching to
+  // another channel does: the editor's own Discard is armed, with the way out
+  // to follow. It is brought into view, or nobody would see the question.
+  _leaveEditor(then) {
+    const device = this._openDevice();
+    if (!device || !this._editorDirty()) {
+      then();
+      return;
+    }
+    this._setView(this._viewsFor(device)[0]);
+    this._askToDiscard(then);
+  }
+
+  // Nothing can be thrown away while a save is under way: its outcome decides
+  // whether there is still anything to ask about.
+  _askToDiscard(then) {
+    if (this._editorBusy) this._afterBusy = then;
+    else this._armDiscard(then);
+    this._showEditor();
+  }
+
+  // A save or delete has ended: go where the person asked to go meanwhile.
+  _leaveAfterBusy() {
+    const then = this._afterBusy;
+    this._afterBusy = null;
+    if (!then) return false;
+    if (this._editorDirty()) {
+      this._askToDiscard(then);
+    } else {
+      this._closeEditor();
+      then();
+    }
+    return true;
+  }
+
+  _showEditor() {
+    this.shadowRoot
+      ?.getElementById(`control-${this._open}-${this._editingChannel}`)
+      ?.scrollIntoView?.({ block: "start", behavior: "smooth" });
+  }
+
   _backToOverview() {
+    this._leaveEditor(() => this._showOverview());
+  }
+
+  _showOverview() {
+    const left = this._open;
     this._stopTraceStatus();
     this._stopActivity();
     this._view = "channels";
@@ -2274,6 +2376,7 @@ class IkeaBilresaPanel extends HTMLElement {
     this._activities = [];
     this._closeEditor();
     this._render();
+    this._focusById(`device-${left}`);
   }
 
   _viewsFor(device) {
@@ -2447,6 +2550,7 @@ class IkeaBilresaPanel extends HTMLElement {
 
   _wheel(wheel) {
     const card = el("button", "wheel");
+    card.id = `device-${wheel.key}`;
     card.type = "button";
     card.setAttribute(
       "aria-label",
@@ -2637,6 +2741,37 @@ class IkeaBilresaPanel extends HTMLElement {
     this._editorMessage = null;
     this._deleteConfirm = false;
     this._render();
+    this._focusEditor();
+  }
+
+  // The button that opened the editor is gone, and keyboard focus with it. The
+  // form takes it: it is named after the channel, and Tab reaches its first
+  // field, without a phone opening a keyboard or a list nobody asked for.
+  _focusEditor() {
+    const form = this.shadowRoot?.querySelector?.(".binding-form");
+    if (!form) return;
+    form.focus({ preventScroll: true });
+  }
+
+  _focusEdit(number) {
+    this._focusById(`edit-${this._open}-${number}`);
+  }
+
+  // Home Assistant's controls have nothing inside to focus until they have
+  // drawn once, and its switch throws when asked before. Until then the id is
+  // remembered, so a second redraw in between does not lose it.
+  _focusById(id) {
+    const node = this.shadowRoot?.getElementById(id);
+    if (!node?.updateComplete) {
+      node?.focus?.({ preventScroll: true });
+      return;
+    }
+    this._pendingFocus = id;
+    node.updateComplete.then(() => {
+      if (this._pendingFocus !== id || !node.isConnected) return;
+      this._pendingFocus = null;
+      if (!this.shadowRoot.activeElement) node.focus({ preventScroll: true });
+    });
   }
 
   // Two press choices are not stored as such: "cycle scenes" is a short press
@@ -2727,12 +2862,19 @@ class IkeaBilresaPanel extends HTMLElement {
   // away: a press within half a second of arming is a double click, not a
   // decision, and an armed button falls back after four seconds.
   _discard() {
+    const number = this._editingChannel;
+    const armed = this._discardArmed;
     if (!this._editorDirty()) {
+      // A save may have left nothing to throw away since the question came up.
       this._closeEditor();
+      if (armed?.then) {
+        armed.then();
+        return;
+      }
       this._render();
+      this._focusEdit(number);
       return;
     }
-    const armed = this._discardArmed;
     if (!armed) {
       this._armDiscard(null);
       return;
@@ -2740,8 +2882,12 @@ class IkeaBilresaPanel extends HTMLElement {
     if (Date.now() - armed.at < DISCARD_DOUBLE_CLICK_MS) return;
     const then = armed.then;
     this._closeEditor();
-    if (then) then();
-    else this._render();
+    if (then) {
+      then();
+      return;
+    }
+    this._render();
+    this._focusEdit(number);
   }
 
   _armDiscard(then) {
@@ -2768,10 +2914,7 @@ class IkeaBilresaPanel extends HTMLElement {
       this._startEditor(device, control);
       return;
     }
-    this._armDiscard(() => this._startEditor(device, control));
-    this.shadowRoot
-      ?.getElementById(`control-${this._open}-${this._editingChannel}`)
-      ?.scrollIntoView({ block: "start", behavior: "smooth" });
+    this._askToDiscard(() => this._startEditor(device, control));
   }
 
   // "Discard" and "Discard?" share one cell, so arming does not resize it.
@@ -3826,12 +3969,13 @@ class IkeaBilresaPanel extends HTMLElement {
       });
     } finally {
       this._editorBusy = false;
-      this._render();
+      if (!this._leaveAfterBusy()) this._render();
     }
   }
 
   async _deleteBinding() {
     if (this._editorBusy || !this._editorBinding) return;
+    const number = this._editingChannel;
     this._editorBusy = true;
     this._editorMessage = null;
     this._render();
@@ -3862,7 +4006,10 @@ class IkeaBilresaPanel extends HTMLElement {
       });
     } finally {
       this._editorBusy = false;
-      this._render();
+      if (!this._leaveAfterBusy()) {
+        this._render();
+        if (this._editingChannel === null) this._focusEdit(number);
+      }
     }
   }
 
@@ -3870,6 +4017,7 @@ class IkeaBilresaPanel extends HTMLElement {
     const isButton = wheel.variant === "dual_button";
     const number = this._controlNumber(wheel, control);
     const form = el("form", "binding-form");
+    form.tabIndex = -1;
     form.setAttribute(
       "aria-label",
       this._t(
@@ -3953,6 +4101,7 @@ class IkeaBilresaPanel extends HTMLElement {
       // belong to rather than in a catch-all "advanced" group at the foot.
       const more = el("button", "more-toggle");
       more.type = "button";
+      more.id = this._fieldId("rotation-more");
       more.setAttribute("aria-expanded", String(this._advancedOpen));
       more.appendChild(el("span", null, this._t("rotation_more")));
       more.appendChild(svg(ICON.chevron, "more-chevron"));
@@ -4145,6 +4294,7 @@ class IkeaBilresaPanel extends HTMLElement {
 
     const actions = el("div", "form-actions");
     const save = el("button", "action-button", this._t("save_binding"));
+    save.id = `save-${this._open}-${this._editingChannel}-form`;
     save.type = "submit";
     save.dataset.primary = "true";
     save.disabled = this._editorBusy;
@@ -4154,6 +4304,8 @@ class IkeaBilresaPanel extends HTMLElement {
       const remove = el("button", "action-button", this._t("delete_binding"));
       remove.type = "button";
       remove.dataset.danger = "true";
+      remove.id = `delete-${this._open}-${this._editingChannel}`;
+      remove.prepend(svg(ICON.trash));
       // Pushed to the far end of the row: a slip next to Save must not land on
       // the one action that throws the binding away.
       remove.dataset.apart = "true";
@@ -4187,6 +4339,7 @@ class IkeaBilresaPanel extends HTMLElement {
       );
       deleteButton.type = "button";
       deleteButton.dataset.danger = "true";
+      deleteButton.prepend(svg(ICON.trash));
       deleteButton.addEventListener("click", () => this._deleteBinding());
       confirm.appendChild(deleteButton);
       const keep = el("button", "action-button", this._t("keep_binding"));
@@ -4211,9 +4364,11 @@ class IkeaBilresaPanel extends HTMLElement {
     // is the same, and an empty one simply starts from the defaults.
     const edit = el("button", "action-button", this._t("edit_binding"));
     edit.type = "button";
+    edit.id = `edit-${this._open}-${number}`;
     edit.addEventListener("click", () => this._requestEditor(wheel, channel));
     const busy = el("div", "header-editing");
     const save = el("button", "action-button", this._t("save_short"));
+    save.id = `save-${this._open}-${number}-header`;
     save.type = "button";
     save.dataset.primary = "true";
     save.disabled = this._editorBusy;
@@ -4602,9 +4757,13 @@ class IkeaBilresaPanel extends HTMLElement {
         item.appendChild(label);
         item.appendChild(el("span", "channel-action-value", row.action));
         item.appendChild(el("span", "channel-action-dot", row.target ? "·" : ""));
-        item.appendChild(
-          el("span", "channel-action-value channel-action-target", row.target || ""),
+        const target = el(
+          "span",
+          "channel-action-value channel-action-target",
+          row.target || "",
         );
+        if (row.warning) target.prepend(svg(ICON.alert, "channel-warn"));
+        item.appendChild(target);
         actions.appendChild(item);
       }
       card.appendChild(actions);
@@ -4859,7 +5018,7 @@ class IkeaBilresaPanel extends HTMLElement {
   // Back to the control that was used, unless the owner went elsewhere.
   _restoreSettingsFocus(id) {
     if (!id || this.shadowRoot?.activeElement) return;
-    this.shadowRoot?.getElementById(id)?.focus?.({ preventScroll: true });
+    this._focusById(id);
   }
 
   // Unsaved fields, including ones edited during the refresh, stay the owner's;
@@ -4930,6 +5089,50 @@ class IkeaBilresaPanel extends HTMLElement {
 
   // Whether a selector position exists at all. A switch applies at once, like
   // every other switch in Home Assistant, so there is no Save for it.
+  // A switch with its words inside it: one target to press, one name to read
+  // out, one line to sit on. ha-switch does all three when its label is its
+  // content; a label outside it reaches neither its input nor its centre line.
+  _switch({ id, label, detail, checked, describedBy, onChange }) {
+    const native = Boolean(customElements.get("ha-switch"));
+    const node = el(native ? "ha-switch" : "label", "switch-row");
+    const input = native ? node : el("input");
+    if (!native) {
+      input.type = "checkbox";
+      node.appendChild(input);
+      this._redrawWithSwitch();
+    }
+    input.id = id;
+    input.checked = checked;
+    input.disabled = this._settingsBusy;
+    // The change is saved at once, which is when Home Assistant vibrates.
+    if (native) input.haptic = true;
+    if (describedBy) input.setAttribute("aria-describedby", describedBy);
+    input.addEventListener("change", () => onChange(input.checked));
+    node.appendChild(el("span", null, label));
+    if (detail) node.appendChild(el("span", "switch-detail", ` · ${detail}`));
+    return node;
+  }
+
+  // Home Assistant loads its switch when a page first needs one. Opened before
+  // that, the panel shows its own box and takes the switch over when it comes.
+  _redrawWithSwitch() {
+    if (this._awaitsSwitch || !customElements.whenDefined) return;
+    this._awaitsSwitch = true;
+    customElements.whenDefined("ha-switch").then(() => {
+      if (this._editingChannel !== null && this._formHasFocus()) {
+        this._renderDeferred = true;
+      } else {
+        this._render();
+      }
+    });
+    // Its boolean selector brings the switch along; off screen, never shown.
+    if (!customElements.get("ha-selector")) return;
+    const loader = document.createElement("ha-selector");
+    loader.hidden = true;
+    loader.selector = { boolean: {} };
+    this.shadowRoot?.appendChild?.(loader);
+  }
+
   _channelSwitch(wheel, channel) {
     const draft = this._settingsStateFor(wheel);
     const key = String(channel.channel);
@@ -4945,40 +5148,16 @@ class IkeaBilresaPanel extends HTMLElement {
       this._saveSettings(wheel, "channels");
     };
     const id = `settings-${wheel.key}-channel-${key}`;
-    // No visible label, as the switches in Home Assistant's automation list:
-    // a fixed "Active" beside it read the same in both states, and the
-    // dimmed card with its note already says when the channel is off.
-    const control = this._haSelector({
+    const control = this._switch({
       id,
-      selector: { boolean: {} },
-      value: draft.channel_enabled[key] !== false,
-      required: false,
+      label: this._t("channel_switch_label"),
+      // Three switches called "Active" are one too many to tell apart by ear.
+      detail: this._t("channel_title", { channel: channel.channel }),
+      checked: draft.channel_enabled[key] !== false,
       onChange: apply,
     });
-    if (control) {
-      control.disabled = this._settingsBusy;
-      control.setAttribute(
-        "aria-label",
-        this._t("settings_channel_enabled", { channel: channel.channel }),
-      );
-      wrap.appendChild(control);
-    } else {
-      const row = el("label", "settings-toggle");
-      const box = el("input");
-      box.id = id;
-      box.type = "checkbox";
-      box.checked = draft.channel_enabled[key] !== false;
-      box.disabled = this._settingsBusy;
-      box.setAttribute(
-        "aria-label",
-        this._t("settings_channel_enabled", { channel: channel.channel }),
-      );
-      box.addEventListener("change", () => apply(box.checked));
-      row.appendChild(box);
-      wrap.appendChild(row);
-    }
-    // Names the switch, so it is not mistaken for the note switch below.
-    wrap.prepend(el("span", "channel-switch-label", this._t("channel_switch_label")));
+    control.dataset.labelFirst = "true";
+    wrap.appendChild(control);
     if (this._settingsMessageChannel === key) {
       // Left of the switch, so a failure message does not push it aside.
       const status = this._settingsStatus("channels");
@@ -5005,38 +5184,15 @@ class IkeaBilresaPanel extends HTMLElement {
     const id = `settings-${wheel.key}-external-${key}`;
     const label = this._t("channel_external_switch");
     const helpId = `${id}-help`;
-    // The label is ours, not the selector's: the selector would push it to
-    // one edge and its switch to the other.
-    const control = this._haSelector({
-      id,
-      selector: { boolean: {} },
-      value: external,
-      required: false,
-      onChange: apply,
-    });
-    const row = el("div", "channel-external-row");
-    if (control) {
-      control.disabled = this._settingsBusy;
-      control.setAttribute("aria-label", label);
-      control.setAttribute("aria-describedby", helpId);
-      row.appendChild(control);
-      const text = el("label", "channel-external-label", label);
-      text.setAttribute("for", id);
-      row.appendChild(text);
-    } else {
-      const box = el("input");
-      box.id = id;
-      box.type = "checkbox";
-      box.checked = external;
-      box.disabled = this._settingsBusy;
-      box.setAttribute("aria-describedby", helpId);
-      box.addEventListener("change", () => apply(box.checked));
-      const text = el("label", "channel-external-label", label);
-      text.setAttribute("for", id);
-      row.appendChild(box);
-      row.appendChild(text);
-    }
-    wrap.appendChild(row);
+    wrap.appendChild(
+      this._switch({
+        id,
+        label,
+        checked: external,
+        describedBy: helpId,
+        onChange: apply,
+      }),
+    );
     const help = el("p", "field-help", this._t("channel_external_body"));
     help.id = helpId;
     wrap.appendChild(help);
@@ -5144,6 +5300,14 @@ class IkeaBilresaPanel extends HTMLElement {
     return wrap;
   }
 
+  _rotateText(channel, direction, delta) {
+    return this._t(delta === 1 ? "gesture_rotate_one" : "gesture_rotate", {
+      channel,
+      direction,
+      delta,
+    });
+  }
+
   _gestureLabel(activity) {
     const button = activity.button;
     if (button !== null && button !== undefined) {
@@ -5167,11 +5331,7 @@ class IkeaBilresaPanel extends HTMLElement {
       const direction = this._t(
         activity.direction === "down" ? "direction_down" : "direction_up",
       );
-      return this._t("gesture_rotate", {
-        channel,
-        direction,
-        delta: activity.notches ?? 0,
-      });
+      return this._rotateText(channel, direction, activity.notches ?? 0);
     }
     if (activity.gesture === "press") {
       const key =
@@ -5214,7 +5374,41 @@ class IkeaBilresaPanel extends HTMLElement {
     })}`;
   }
 
+  _skipReason(activity) {
+    if (activity.dispatch_status !== "skipped") return null;
+    return NO_ACTION_REASONS.has(activity.reason)
+      ? "dispatch_no_action"
+      : SKIP_REASONS[activity.reason] || null;
+  }
+
+  // What the big card shows: the newest activity, except that a hold or a
+  // release without an action does not push out the outcome of the gesture
+  // before it, also when that was why nothing happened. Letting go of the
+  // wheel after a turn is not news. Gestures still without an outcome are
+  // passed over.
+  _featuredActivity() {
+    const [latest, ...earlier] = this._activities;
+    const idle = (item) =>
+      ["hold", "release"].includes(item.gesture) &&
+      (item.dispatch_status === "received" ||
+        this._skipReason(item) === "dispatch_no_action");
+    if (!latest || !idle(latest)) return latest;
+    const previous = earlier.find(
+      (item) =>
+        !idle(item) && !["received", "pending"].includes(item.dispatch_status),
+    );
+    return previous &&
+      previous.channel === latest.channel &&
+      previous.button === latest.button
+      ? previous
+      : latest;
+  }
+
   _dispatchLabel(activity) {
+    const reason = this._skipReason(activity);
+    if (reason) {
+      return [reason === "dispatch_no_action" ? "unknown" : "failed", reason];
+    }
     const labels = {
       accepted: ["success", "dispatch_accepted"],
       pending: ["unknown", "dispatch_pending"],
@@ -5311,6 +5505,7 @@ class IkeaBilresaPanel extends HTMLElement {
 
   _liveExplanation(activity) {
     if (activity.result !== null && activity.result !== undefined) return null;
+    if (this._skipReason(activity)) return null;
     if (activity.dispatch_status === "not_configured") {
       return this._t(
         activity.button !== null && activity.button !== undefined
@@ -5334,9 +5529,13 @@ class IkeaBilresaPanel extends HTMLElement {
       (item) => this._controlNumber(wheel, item) === number,
     );
     if (!control) return;
-    this._stopActivity();
-    this._activityError = false;
-    this._view = wheel.variant === "dual_button" ? "buttons" : "channels";
+    this._setView(this._viewsFor(wheel)[0]);
+    if (this._editorDirty()) {
+      // The draft stays. Another channel asks for it first.
+      if (this._editingChannel !== number) this._requestEditor(wheel, control);
+      else this._showEditor();
+      return;
+    }
     this._startEditor(wheel, control);
     // Every control is on the page; bring the one being configured into view.
     this.shadowRoot
@@ -5505,11 +5704,7 @@ class IkeaBilresaPanel extends HTMLElement {
     const strip = el("div", "detent-strip");
     strip.setAttribute(
       "aria-label",
-      this._t("gesture_rotate", {
-        channel: "",
-        direction: "",
-        delta: active,
-      }).trim(),
+      this._rotateText("", "", active).trim(),
     );
     for (let index = 0; index < total; index += 1) {
       const detent = el("span", "detent");
@@ -5544,7 +5739,7 @@ class IkeaBilresaPanel extends HTMLElement {
     );
     output.appendChild(listening);
 
-    const latest = this._activities[0];
+    const latest = this._featuredActivity();
     const body = el("div", "live-body");
     if (!latest) {
       body.appendChild(
@@ -6087,14 +6282,15 @@ class IkeaBilresaPanel extends HTMLElement {
   }
 
   _render() {
-    const focused = this.shadowRoot.activeElement?.id || null;
+    const focused = this.shadowRoot.activeElement?.id || this._pendingFocus;
     const style = document.createElement("style");
     style.textContent = STYLES;
     const main = el("main");
     main.appendChild(this._body());
     this.shadowRoot.replaceChildren(style, this._header(), main);
     this._readableLabel();
-    if (focused) this.shadowRoot.getElementById(focused)?.focus({ preventScroll: true });
+    this._pendingFocus = null;
+    if (focused) this._focusById(focused);
   }
 
   // A theme may give the accent and the text on it one colour (issue #22). The

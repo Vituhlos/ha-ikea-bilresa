@@ -2200,6 +2200,9 @@ class FakeNode {
   append(...children) {
     this.children.push(...children);
   }
+  prepend(...children) {
+    this.children.unshift(...children);
+  }
   addEventListener(name, handler) {
     this.listeners[name] = handler;
   }
@@ -3405,4 +3408,341 @@ test("a page left open across an update asks for a reload", () => {
   assert.equal(panel._outdatedBanner(null), null);
   assert.deepEqual(shown, []);
   assert.equal(panel._outdatedBanner("0.7.0-rc.8"), "Reload");
+});
+
+// -- what the Live test says ------------------------------------------------
+
+const turn = {
+  channel: 1,
+  gesture: "rotate",
+  direction: "up",
+  notches: 1,
+  dispatch_status: "accepted",
+  result: { kind: "brightness", before: 39, after: 49, unit: "%" },
+};
+
+test("a hold or release without an action leaves the last result on the card", () => {
+  const panel = newPanel();
+  const hold = {
+    channel: 1,
+    gesture: "hold",
+    dispatch_status: "skipped",
+    reason: "hold_not_configured",
+    result: null,
+  };
+  const release = { ...hold, gesture: "release", reason: "gesture_not_configured" };
+
+  panel._activities = [release, hold, turn];
+  assert.equal(panel._featuredActivity(), turn);
+  // The raw gesture comes first and its outcome a moment later: no flicker.
+  panel._activities = [{ ...release, dispatch_status: "received" }, hold, turn];
+  assert.equal(panel._featuredActivity(), turn);
+  // Why the turn did nothing is an outcome too.
+  const dark = { ...turn, dispatch_status: "skipped", reason: "light_already_off", result: null };
+  panel._activities = [release, dark, turn];
+  assert.equal(panel._featuredActivity(), dark);
+  // A turn whose outcome is still on its way does not hide the one before it.
+  panel._activities = [release, { ...turn, dispatch_status: "received", result: null }, turn];
+  assert.equal(panel._featuredActivity(), turn);
+  // Nothing to keep, or a result of another channel: show what happened.
+  panel._activities = [release, hold];
+  assert.equal(panel._featuredActivity(), release);
+  panel._activities = [{ ...release, channel: 2 }, turn];
+  assert.equal(panel._featuredActivity().gesture, "release");
+});
+
+test("a release that does something, and a failed hold, take the card", () => {
+  const panel = newPanel();
+  const done = {
+    channel: 1,
+    gesture: "release",
+    dispatch_status: "completed",
+    result: { kind: "hold", action: "ramp_stopped" },
+  };
+  const failed = {
+    channel: 1,
+    gesture: "hold",
+    dispatch_status: "skipped",
+    reason: "target_unavailable",
+    result: null,
+  };
+  for (const activity of [done, failed]) {
+    panel._activities = [activity, turn];
+    assert.equal(panel._featuredActivity(), activity);
+  }
+});
+
+test("a skipped gesture says why, and a missing action is not a fault", () => {
+  const panel = newPanel();
+  const skipped = (reason) => ({ channel: 1, dispatch_status: "skipped", reason });
+
+  for (const reason of ["hold_not_configured", "gesture_not_configured",
+    "short_press_not_configured", "target_not_configured"]) {
+    assert.deepEqual(panel._dispatchLabel(skipped(reason)), [
+      "unknown", "dispatch_no_action",
+    ]);
+    assert.equal(panel._liveExplanation(skipped(reason)), null);
+  }
+  assert.deepEqual(panel._dispatchLabel(skipped("light_is_off")), [
+    "failed", "dispatch_light_is_off",
+  ]);
+  assert.deepEqual(panel._dispatchLabel(skipped("target_unavailable")), [
+    "failed", "dispatch_target_unavailable",
+  ]);
+  // A reason this script does not know keeps the general words.
+  assert.deepEqual(panel._dispatchLabel(skipped("something_new")), [
+    "failed", "dispatch_skipped",
+  ]);
+});
+
+test("one notch is singular", () => {
+  const panel = newPanel();
+  panel._panel = { config: { labels: {
+    gesture_rotate: "{delta} notches",
+    gesture_rotate_one: "{delta} notch",
+  } } };
+  const label = (notches) => panel._gestureLabel({ ...turn, notches });
+
+  assert.deepEqual([1, 2, 5, 0].map(label), [
+    "1 notch", "2 notches", "5 notches", "0 notches",
+  ]);
+});
+
+// -- leaving the editor -----------------------------------------------------
+
+const editing = (view = "channels") => {
+  const panel = newPanel();
+  const wheel = {
+    key: "wheel-a",
+    variant: "wheel",
+    channels: [{ channel: 1 }, { channel: 2 }],
+  };
+  panel._snapshot = { wheels: [wheel] };
+  panel._startTraceStatus = () => undefined;
+  panel._startActivity = () => undefined;
+  panel._startEditor(wheel, { channel: 1, binding: { data: { target: "light.a" } } });
+  panel._view = view;
+  return { panel, wheel };
+};
+
+test("Back asks about unsaved changes, from every view", () => {
+  for (const view of ["channels", "live", "diagnostics"]) {
+    const { panel } = editing(view);
+    panel._editorData.step = 17;
+
+    panel._backToOverview();
+
+    assert.equal(panel._open, "wheel-a");
+    assert.equal(panel._view, "channels");
+    assert.equal(panel._editorData.step, 17);
+    assert.notEqual(panel._discardArmed, null);
+
+    panel._discardArmed.at -= 1000;
+    panel._discard();
+    assert.equal(panel._open, null);
+    assert.equal(panel._editorData, null);
+  }
+});
+
+test("Back closes an untouched editor, and always leaves a lost device", () => {
+  const { panel } = editing();
+  panel._backToOverview();
+  assert.equal(panel._open, null);
+
+  const lost = editing().panel;
+  lost._editorData.step = 17;
+  lost._snapshot = { wheels: [] };
+  lost._backToOverview();
+  assert.equal(lost._open, null);
+});
+
+test("setting up a channel from the Live test keeps a draft", () => {
+  const { panel, wheel } = editing("live");
+  panel._editorData.step = 17;
+
+  panel._configureFromLive(wheel, { channel: 1 });
+  assert.equal(panel._editorData.step, 17);
+  assert.equal(panel._discardArmed, null);
+
+  panel._view = "live";
+  panel._configureFromLive(wheel, { channel: 2 });
+  assert.equal(panel._view, "channels");
+  assert.equal(panel._editingChannel, 1);
+  assert.equal(panel._editorData.step, 17);
+
+  panel._discardArmed.at -= 1000;
+  panel._discard();
+  assert.equal(panel._editingChannel, 2);
+});
+
+// -- switches and keyboard focus --------------------------------------------
+
+test("a switch carries its words inside and reports one change", () => {
+  for (const native of [false, true]) {
+    const panel = newPanel();
+    if (native) registry.set("ha-switch", class {});
+    try {
+      withFakeDom(() => {
+        const changes = [];
+        const node = panel._switch({
+          id: "x",
+          label: "Active",
+          detail: "Channel 1",
+          checked: true,
+          onChange: (value) => changes.push(value),
+        });
+        assert.equal(node.tag, native ? "ha-switch" : "label");
+        const input = walk(node).find((item) => item.id === "x");
+        assert.equal(input.checked, true);
+        const words = node.children.map((child) => child.textContent).join("");
+        assert.equal(words, "Active · Channel 1");
+
+        input.checked = false;
+        input.listeners.change();
+        assert.deepEqual(changes, [false]);
+      });
+    } finally {
+      registry.delete("ha-switch");
+    }
+  }
+});
+
+// Draws with the panel's own methods; focus goes to what was really drawn.
+const drawn = (panel, draw) => {
+  const focused = [];
+  let nodes = [];
+  panel._panel = { config: { labels: {} } };
+  panel._render = () => {
+    nodes = walk(draw());
+  };
+  panel.shadowRoot.getElementById = (id) => {
+    const node = nodes.find((item) => item.id === id);
+    return node && { focus: () => focused.push(id) };
+  };
+  return focused;
+};
+
+test("closing the editor gives the focus back to the drawn Edit button", () => {
+  withFakeDom(() => {
+    const { panel, wheel } = editing();
+    const focused = drawn(panel, () =>
+      panel._headerActions(wheel, wheel.channels[0], 1),
+    );
+
+    panel._discard();
+
+    assert.deepEqual(focused, ["edit-wheel-a-1"]);
+  });
+});
+
+test("going back gives the focus to the drawn card of the device", () => {
+  withFakeDom(() => {
+    const { panel, wheel } = editing();
+    const focused = drawn(panel, () => panel._wheel(wheel));
+    panel._editorData.step = 17;
+
+    panel._backToOverview();
+    panel._discardArmed.at -= 1000;
+    panel._discard();
+
+    assert.deepEqual(focused, ["device-wheel-a"]);
+  });
+});
+
+test("Back pressed during a save follows its outcome", async () => {
+  for (const ok of [true, false]) {
+    const { panel, wheel } = editing();
+    panel._editorData.step = 17;
+    const saved = { id: "b", revision: "r2", data: { ...panel._editorData } };
+    let answer;
+    panel._hass = { callWS: () => new Promise((resolve) => { answer = resolve; }) };
+    panel._refreshSnapshot = async () => {
+      panel._snapshot = { wheels: [{ ...wheel, channels: [{ channel: 1, binding: saved }] }] };
+    };
+
+    const saving = panel._saveBinding(wheel, wheel.channels[0]);
+    panel._backToOverview();
+    assert.equal(panel._open, "wheel-a");
+    assert.equal(panel._discardArmed, null);
+    answer(ok ? { ok: true, binding: saved } : { ok: false, error: "x" });
+    await saving;
+
+    // Saved: on the way. Not saved: the draft is still there, and it asks.
+    assert.equal(panel._open, ok ? null : "wheel-a");
+    assert.equal(panel._editorData?.step, ok ? undefined : 17);
+    assert.equal(panel._discardArmed === null, ok);
+    panel._disarmDiscard();
+  }
+});
+
+test("a question answered after a save still goes where it was asked", () => {
+  const { panel } = editing();
+  panel._editorData.step = 17;
+  panel._backToOverview();
+  panel._editorDirty = () => false;
+
+  panel._discard();
+
+  assert.equal(panel._open, null);
+});
+
+test("focus waiting for a control follows it through a redraw", async () => {
+  const panel = newPanel();
+  delete panel._render;
+  const body = (ready, log, name) => ({
+    isConnected: true, updateComplete: ready, focus: () => log.push(name),
+  });
+  const log = [];
+  const nodes = [
+    body(Promise.resolve(), log, "old"),
+    body(Promise.resolve(), log, "new"),
+  ];
+  let shown = 0;
+  panel.shadowRoot.activeElement = null;
+  panel.shadowRoot.getElementById = () => nodes[shown];
+  panel.shadowRoot.replaceChildren = () => {
+    nodes[shown].isConnected = false;
+    shown += 1;
+  };
+  panel._body = () => new FakeNode("div");
+  panel._header = () => new FakeNode("div");
+  panel._readableLabel = () => undefined;
+
+  panel._focusById("x");
+  withFakeDom(() => panel._render());
+  await new Promise((resolve) => setImmediate(resolve));
+
+  assert.deepEqual(log, ["new"]);
+});
+
+test("a control that has not drawn yet is focused once it has", async () => {
+  const panel = newPanel();
+  let drawn = false;
+  let focused = 0;
+  const control = {
+    isConnected: true,
+    updateComplete: Promise.resolve().then(() => {
+      drawn = true;
+    }),
+    focus() {
+      if (!drawn) throw new Error("nothing to focus yet");
+      focused += 1;
+    },
+  };
+  panel.shadowRoot.getElementById = () => control;
+
+  panel._focusById("x");
+  assert.equal(panel._pendingFocus, "x");
+  await control.updateComplete;
+  await null;
+
+  assert.equal(focused, 1);
+  assert.equal(panel._pendingFocus, null);
+
+  // Replaced by another redraw meanwhile: the new one is not this one's work.
+  control.isConnected = false;
+  panel._focusById("x");
+  await control.updateComplete;
+  await null;
+  assert.equal(focused, 1);
 });
