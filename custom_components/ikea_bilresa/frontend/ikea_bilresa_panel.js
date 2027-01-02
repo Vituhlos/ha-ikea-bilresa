@@ -657,6 +657,8 @@ const STYLES = `
   }
   .control-card {
     --_card-pad: var(--_space-6);
+    /* Scrolled to, the card's title clears the sticky header. */
+    scroll-margin-block-start: calc(var(--_top) + var(--_space-4));
     min-inline-size: 0;
     container-type: inline-size;
     padding: var(--_card-pad);
@@ -2280,7 +2282,31 @@ class IkeaBilresaPanel extends HTMLElement {
     if (this._view === "diagnostics") this._startTraceStatus();
   }
 
+  // Going elsewhere over unsaved changes first asks, the way switching to
+  // another channel does: the editor's own Discard is armed, with the way out
+  // to follow. It is brought into view, or nobody would see the question.
+  _leaveEditor(then) {
+    const device = this._openDevice();
+    if (!device || !this._editorDirty()) {
+      then();
+      return;
+    }
+    this._setView(this._viewsFor(device)[0]);
+    this._armDiscard(then);
+    this._showEditor();
+  }
+
+  _showEditor() {
+    this.shadowRoot
+      ?.getElementById(`control-${this._open}-${this._editingChannel}`)
+      ?.scrollIntoView?.({ block: "start", behavior: "smooth" });
+  }
+
   _backToOverview() {
+    this._leaveEditor(() => this._showOverview());
+  }
+
+  _showOverview() {
     this._stopTraceStatus();
     this._stopActivity();
     this._view = "channels";
@@ -2783,9 +2809,7 @@ class IkeaBilresaPanel extends HTMLElement {
       return;
     }
     this._armDiscard(() => this._startEditor(device, control));
-    this.shadowRoot
-      ?.getElementById(`control-${this._open}-${this._editingChannel}`)
-      ?.scrollIntoView({ block: "start", behavior: "smooth" });
+    this._showEditor();
   }
 
   // "Discard" and "Discard?" share one cell, so arming does not resize it.
@@ -5378,9 +5402,13 @@ class IkeaBilresaPanel extends HTMLElement {
       (item) => this._controlNumber(wheel, item) === number,
     );
     if (!control) return;
-    this._stopActivity();
-    this._activityError = false;
-    this._view = wheel.variant === "dual_button" ? "buttons" : "channels";
+    this._setView(this._viewsFor(wheel)[0]);
+    if (this._editorDirty()) {
+      // The draft stays. Another channel asks for it first.
+      if (this._editingChannel !== number) this._requestEditor(wheel, control);
+      else this._showEditor();
+      return;
+    }
     this._startEditor(wheel, control);
     // Every control is on the page; bring the one being configured into view.
     this.shadowRoot

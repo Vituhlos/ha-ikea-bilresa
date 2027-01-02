@@ -3487,3 +3487,70 @@ test("a skipped gesture says why, and a missing action is not a fault", () => {
     "failed", "dispatch_skipped",
   ]);
 });
+
+// -- leaving the editor -----------------------------------------------------
+
+const editing = (view = "channels") => {
+  const panel = newPanel();
+  const wheel = {
+    key: "wheel-a",
+    variant: "wheel",
+    channels: [{ channel: 1 }, { channel: 2 }],
+  };
+  panel._snapshot = { wheels: [wheel] };
+  panel._startTraceStatus = () => undefined;
+  panel._startActivity = () => undefined;
+  panel._startEditor(wheel, { channel: 1, binding: { data: { target: "light.a" } } });
+  panel._view = view;
+  return { panel, wheel };
+};
+
+test("Back asks about unsaved changes, from every view", () => {
+  for (const view of ["channels", "live", "diagnostics"]) {
+    const { panel } = editing(view);
+    panel._editorData.step = 17;
+
+    panel._backToOverview();
+
+    assert.equal(panel._open, "wheel-a");
+    assert.equal(panel._view, "channels");
+    assert.equal(panel._editorData.step, 17);
+    assert.notEqual(panel._discardArmed, null);
+
+    panel._discardArmed.at -= 1000;
+    panel._discard();
+    assert.equal(panel._open, null);
+    assert.equal(panel._editorData, null);
+  }
+});
+
+test("Back closes an untouched editor, and always leaves a lost device", () => {
+  const { panel } = editing();
+  panel._backToOverview();
+  assert.equal(panel._open, null);
+
+  const lost = editing().panel;
+  lost._editorData.step = 17;
+  lost._snapshot = { wheels: [] };
+  lost._backToOverview();
+  assert.equal(lost._open, null);
+});
+
+test("setting up a channel from the Live test keeps a draft", () => {
+  const { panel, wheel } = editing("live");
+  panel._editorData.step = 17;
+
+  panel._configureFromLive(wheel, { channel: 1 });
+  assert.equal(panel._editorData.step, 17);
+  assert.equal(panel._discardArmed, null);
+
+  panel._view = "live";
+  panel._configureFromLive(wheel, { channel: 2 });
+  assert.equal(panel._view, "channels");
+  assert.equal(panel._editingChannel, 1);
+  assert.equal(panel._editorData.step, 17);
+
+  panel._discardArmed.at -= 1000;
+  panel._discard();
+  assert.equal(panel._editingChannel, 2);
+});
