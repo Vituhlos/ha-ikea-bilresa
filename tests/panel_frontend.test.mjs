@@ -3746,3 +3746,106 @@ test("a control that has not drawn yet is focused once it has", async () => {
   await null;
   assert.equal(focused, 1);
 });
+
+const shown = (node) =>
+  walk(node).map((item) => item.textContent).filter((text) => text !== "");
+
+test("the recent list says what came of every gesture", () => {
+  const panel = newPanel();
+  panel._t = (key) => key;
+  panel._formatTime = (value) => value;
+  const wheel = { key: "wheel-a", variant: "wheel", settings: { channel_external: { 3: true } } };
+  const turn = { channel: 1, gesture: "rotate", direction: "up", notches: 2, received_at: "t" };
+  const item = (activity) =>
+    withFakeDom(() => panel._recentItem(wheel, { ...turn, ...activity }));
+
+  const sent = item({
+    dispatch_status: "accepted",
+    result: { kind: "brightness", before: 10, after: 20, unit: "%" },
+  });
+  assert.ok(shown(sent).includes("result_kind_brightness 10 → 20 %"));
+  // Accepted by Home Assistant is all the panel knows, never that it happened.
+  assert.ok(shown(sent).includes("dispatch_accepted"));
+
+  const skipped = item({ dispatch_status: "skipped", reason: "light_is_off", result: null });
+  assert.ok(shown(skipped).includes("dispatch_light_is_off"));
+  assert.ok(!walk(skipped).some((node) => node.className === "recent-result"));
+
+  const unbound = { dispatch_status: "not_configured", result: null };
+  assert.ok(shown(item(unbound)).includes("dispatch_not_configured"));
+  assert.ok(shown(item({ ...unbound, channel: 3 })).includes("channel_external"));
+
+  panel._liveControls = () => new FakeNode("section");
+  panel._testPanel = () => new FakeNode("section");
+  panel._activities = [{ ...turn, dispatch_status: "accepted" }];
+  assert.ok(shown(withFakeDom(() => panel._liveView(wheel))).includes("live_recent_note"));
+});
+
+test("a turn is named by the hand's direction", () => {
+  const panel = newPanel();
+  panel._t = (key, values) => (values ? `${key}:${values.direction}` : key);
+  const turn = (direction) =>
+    panel._gestureLabel({ channel: 1, gesture: "rotate", direction, notches: 2 });
+  assert.equal(turn("up"), "gesture_rotate:direction_up");
+  assert.equal(turn("down"), "gesture_rotate:direction_down");
+});
+
+test("an empty channel offers to add a binding, a bound one to edit it", () => {
+  const panel = newPanel();
+  panel._t = (key) => key;
+  const wheel = { key: "wheel-a", variant: "wheel" };
+  const words = (configured) =>
+    shown(withFakeDom(() => panel._headerActions(wheel, { channel: 1, configured }, 1)));
+  assert.ok(words(false).includes("add_binding"));
+  assert.ok(!words(false).includes("edit_binding"));
+  assert.ok(words(true).includes("edit_binding"));
+  assert.ok(!words(true).includes("add_binding"));
+});
+
+test("a kept recording is offered for download and replaced only when confirmed", (t) => {
+  t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: 1000 });
+  const panel = newPanel();
+  panel._t = (key) => key;
+  const requests = [];
+  panel._traceRequest = (action) => requests.push(action);
+  const button = (action) => withFakeDom(() => walk(panel._rotationTraceSection())
+    .find((node) => node.id === `rotation-trace-${action}`));
+
+  panel._traceStatus = { enabled: false, row_count: 0, truncated: false };
+  assert.equal(button("start").dataset.primary, "true");
+  assert.equal(button("download").dataset.primary, undefined);
+  button("start").listeners.click();
+  assert.deepEqual(requests, ["start"], "nothing to lose, so one press starts");
+
+  panel._traceStatus = { enabled: false, row_count: 4, truncated: false };
+  assert.equal(button("start").dataset.primary, undefined);
+  assert.equal(button("download").dataset.primary, "true");
+  button("start").listeners.click();
+  assert.equal(requests.length, 1);
+  assert.equal(button("start").textContent, "trace_replace_armed");
+  button("start").listeners.click();
+  assert.equal(requests.length, 1, "a double click is not a confirmation");
+  t.mock.timers.tick(600);
+  button("start").listeners.click();
+  assert.deepEqual(requests, ["start", "start"]);
+
+  panel._disarmTrace();
+  button("start").listeners.click();
+  t.mock.timers.tick(4001);
+  assert.equal(button("start").textContent, "trace_start", "the question expires");
+  button("start").listeners.click();
+  panel._stopTraceStatus();
+  assert.equal(button("start").textContent, "trace_start", "leaving withdraws it");
+});
+
+test("downloading or refreshing never answers the replace question", async () => {
+  const panel = newPanel();
+  panel._view = "diagnostics";
+  panel._hass = { callWS: async () => ({ enabled: false, row_count: 4, truncated: false }) };
+  panel._traceStatus = { enabled: false, row_count: 4, truncated: false };
+  panel._startTrace();
+  await panel._traceRequest();
+  assert.ok(panel._traceArmed, "the regular status read keeps the question");
+  await panel._traceRequest("stop");
+  assert.equal(panel._traceArmed, null);
+});

@@ -61,8 +61,7 @@ entirely optional.
    are in the [getting started guide](docs/en/getting-started.md).
 3. **Add the integration** in **Settings → Devices & Services → Add Integration →
    IKEA BILRESA**, then open **IKEA BILRESA** in the sidebar, choose a device and
-   press **Edit binding** on a channel (in the stable v0.6.1 a channel with no
-   binding yet offers **Add a control binding** instead).
+   press **Add binding** on a channel (**Edit binding** in v0.7.0).
 
 Details, and what to do when something does not work, are in the guides below.
 

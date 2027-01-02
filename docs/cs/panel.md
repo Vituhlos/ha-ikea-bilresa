@@ -2,9 +2,9 @@
 
 [README](../../README.cs.md) · [Všichni průvodci](../README.md) · [English](../en/panel.md) · **Čeština**
 
-Tento průvodce popisuje panel předběžných vydání 0.7. Stabilní v0.6.1 má starší
-rozložení; například kanál bez propojení tam místo **Upravit propojení** nabízí
-**Přidat propojení**.
+Tento průvodce popisuje současný panel. Verze 0.7.0 se liší v drobnostech;
+například kanál bez propojení tam místo **Přidat propojení** nabízí
+**Upravit propojení**.
 
 Home Assistant ve výchozím nastavení přidá do postranního menu položku **IKEA
 BILRESA** (jen pro administrátory). Položku v postranním menu můžete vypnout v
@@ -18,15 +18,19 @@ uživatele jako každý jiný panel. Tady vše vidíte a nastavíte bez YAML.
   neexistuje.
 - **Stránka zařízení** má tři záložky. *Kanály* (u dvoutlačítka *Tlačítka*)
   vypíše každý kanál s tím, co dělá které gesto a na čem, a tlačítko **Upravit
-  propojení**; přepínač u kanálu ho vypne a vypnutý kanál nedělá nic, dokud ho
+  propojení** (dokud žádné nemá, **Přidat propojení**); přepínač u kanálu ho vypne a vypnutý kanál nedělá nic, dokud ho
   znovu nezapnete. *Živý test* ukazuje každé gesto, jak je rozpoznáno, a akci,
-  kterou poslalo svému cíli, ale jen dokud je záložka otevřená. *Diagnostika* je
+  kterou poslalo svému cíli, ale jen dokud je záložka otevřená. Seznam
+  posledních gest uvádí u každého výsledek. „Home Assistant akci přijal“ znamená,
+  že se akce odeslala, ne že ji zařízení provedlo. Otočení doprava odpovídá ve
+  spouštěčích automatizací události „otočeno nahoru“, doleva „otočeno dolů“.
+  *Diagnostika* je
   pohled jen pro čtení na dostupnost, spojení s Matterem, použitý zdroj událostí
   a propojení se zařízením; soukromé identifikátory Matteru se neukazují.
   Diagnostika kolečka nabízí také **Záznam otáčení**.
   Spusťte záznam, zopakujte problém, zastavte jej a stáhněte JSON. Sdílený
   záznam po pěti minutách přestane přijímat řádky i po opuštění panelu; nový
-  záznam nahradí starý. Zaznamenává aktivitu napříč propojeními, nejen vybrané
+  záznam nahradí starý, proto se tlačítko nejdřív zeptá. Zaznamenává aktivitu napříč propojeními, nejen vybrané
   kolečko. Před změnou nastavení jej zastavte; různá nastavení zaznamenejte
   do samostatných souborů. Stažený soubor nahrazuje identifikátory uzlů a entit
   zástupnými hodnotami; před sdílením jej zkontrolujte. Nic se automaticky

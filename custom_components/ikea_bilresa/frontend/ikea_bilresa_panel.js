@@ -828,9 +828,16 @@ const STYLES = `
      it reads as one control and not as another status line. */
   .channel-external {
     margin-block-start: var(--_space-4);
-    padding-block-start: var(--_space-4);
+    padding-block-start: var(--_space-3);
     border-block-start: 1px solid var(--_border);
   }
+  /* A note, so smaller than the channel's own switch above it. */
+  .channel-external .switch-row {
+    --ha-switch-size: 18px;
+    --ha-switch-width: 36px;
+    --ha-switch-thumb-size: 12px;
+  }
+  .channel-external .switch-row > span { color: var(--_ink-dim); }
   .channel-external .field-help { margin-block: 0; }
   .switch-row {
     display: inline-flex;
@@ -1352,6 +1359,7 @@ const STYLES = `
     transform: rotate(90deg);
     transition: transform var(--_fast) var(--_ease-out);
   }
+  details[open] > summary .more-chevron,
   .more-toggle[aria-expanded="true"] .more-chevron { transform: rotate(-90deg); }
   @media (prefers-reduced-motion: reduce) {
     .more-chevron { transition: none; }
@@ -1377,6 +1385,7 @@ const STYLES = `
     min-block-size: 56px;
     display: flex;
     align-items: center;
+    gap: var(--_space-1);
     padding: var(--_space-3) var(--_space-4);
     cursor: pointer;
     font-size: var(--ha-font-size-l, 16px);
@@ -1527,11 +1536,29 @@ const STYLES = `
     font-size: var(--ha-font-size-m, 14px);
   }
   .recent li + li { border-block-start: 1px solid var(--_divider); }
-  .recent time {
-    display: block;
-    margin-block-start: var(--_space-1);
+  .recent-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    column-gap: var(--_space-3);
+  }
+  .recent time,
+  .recent .dispatch,
+  .recent-note {
     color: var(--_ink-dim);
     font-size: var(--ha-font-size-s, 12px);
+  }
+  .recent .dispatch { margin-block-start: var(--_space-1); }
+  .recent-result {
+    margin-block-start: var(--_space-1);
+    overflow-wrap: anywhere;
+    font-weight: var(--ha-font-weight-medium, 500);
+  }
+  .recent-note {
+    margin: 0;
+    padding: var(--_space-3) var(--_space-4);
+    border-block-start: 1px solid var(--_divider);
   }
 
   .health-hero {
@@ -1570,6 +1597,7 @@ const STYLES = `
     min-block-size: 52px;
     display: flex;
     align-items: center;
+    gap: var(--_space-1);
     padding-inline: var(--_space-4);
     cursor: pointer;
     font-size: var(--ha-font-size-m, 14px);
@@ -1628,10 +1656,16 @@ const STYLES = `
     .channel-detail-head { display: grid; grid-template-columns: minmax(0, 1fr); }
     .channel-detail-tools { justify-content: flex-start; }
     .channel-action {
-      grid-template-columns: minmax(0, 0.8fr) 1.5em minmax(0, 1fr);
-      row-gap: var(--_space-2);
+      grid-template-columns: fit-content(50%) 1.5em minmax(0, 1fr);
+      row-gap: var(--_space-1);
+      /* Under the gesture's name, past its glyph. */
+      padding-inline-start: calc(var(--_card-pad, 0px) + 24px + var(--_space-3));
     }
-    .channel-action-label { grid-column: 1 / -1; }
+    .channel-action-label {
+      grid-column: 1 / -1;
+      margin-inline-start: calc(-24px - var(--_space-3));
+    }
+    .channel-action-value:not(.channel-action-target) { text-align: start; }
     .fact {
       grid-template-columns: minmax(0, 1fr);
       gap: var(--_space-1);
@@ -1984,6 +2018,7 @@ class IkeaBilresaPanel extends HTMLElement {
     this._editorBaseline = null;
     this._discardArmed = null;
     this._afterBusy = null;
+    this._traceArmed = null;
     this._discardTimer = null;
     this._editorBinding = null;
     this._editorErrors = {};
@@ -4360,9 +4395,11 @@ class IkeaBilresaPanel extends HTMLElement {
   _headerActions(wheel, channel, number) {
     const editing = this._editingChannel === number;
     const stack = el("div", "header-actions");
-    // One wording whether or not a binding exists yet: the editor it opens
-    // is the same, and an empty one simply starts from the defaults.
-    const edit = el("button", "action-button", this._t("edit_binding"));
+    const edit = el(
+      "button",
+      "action-button",
+      this._t(this._isConfigured(channel) ? "edit_binding" : "add_binding"),
+    );
     edit.type = "button";
     edit.id = `edit-${this._open}-${number}`;
     edit.addEventListener("click", () => this._requestEditor(wheel, channel));
@@ -5404,6 +5441,38 @@ class IkeaBilresaPanel extends HTMLElement {
       : latest;
   }
 
+  // The state dot and words for one activity. A channel marked as handled
+  // elsewhere has no action here on purpose.
+  _liveStatus(wheel, activity) {
+    const external = wheel.variant !== "dual_button" &&
+      activity.dispatch_status === "not_configured" &&
+      wheel.settings?.channel_external?.[String(activity.channel)] === true;
+    const [state, key] = external
+      ? ["unknown", "channel_external"]
+      : this._dispatchLabel(activity);
+    const node = el("div", "dispatch");
+    node.appendChild(this._statusDot(state));
+    node.appendChild(el("span", null, this._t(key)));
+    return { node, external };
+  }
+
+  _recentItem(wheel, activity) {
+    const item = el("li");
+    const head = el("div", "recent-head");
+    head.appendChild(el("span", null, this._gestureLabel(activity)));
+    const time = el("time", null, this._formatTime(activity.received_at));
+    time.dateTime = activity.received_at;
+    head.appendChild(time);
+    item.appendChild(head);
+    if (activity.result !== null && activity.result !== undefined) {
+      item.appendChild(
+        el("div", "recent-result", this._formatResult(activity.result)),
+      );
+    }
+    item.appendChild(this._liveStatus(wheel, activity).node);
+    return item;
+  }
+
   _dispatchLabel(activity) {
     const reason = this._skipReason(activity);
     if (reason) {
@@ -5571,7 +5640,9 @@ class IkeaBilresaPanel extends HTMLElement {
 
   _testPanel(wheel) {
     const panel = el("details", "detail-card test-panel");
-    panel.appendChild(el("summary", null, this._t("test_controls_heading")));
+    const summary = el("summary", null, this._t("test_controls_heading"));
+    summary.appendChild(svg(ICON.chevron, "more-chevron"));
+    panel.appendChild(summary);
     const isButton = wheel.variant === "dual_button";
     panel.appendChild(
       el(
@@ -5772,14 +5843,7 @@ class IkeaBilresaPanel extends HTMLElement {
           el("div", "live-explanation", explanation),
         );
       }
-      const external = !isButton && latest.dispatch_status === "not_configured" &&
-        wheel.settings?.channel_external?.[String(latest.channel)] === true;
-      const [dispatchState, dispatchKey] = external
-        ? ["unknown", "channel_external"]
-        : this._dispatchLabel(latest);
-      const dispatch = el("div", "dispatch");
-      dispatch.appendChild(this._statusDot(dispatchState));
-      dispatch.appendChild(el("span", null, this._t(dispatchKey)));
+      const { node: dispatch, external } = this._liveStatus(wheel, latest);
       body.appendChild(dispatch);
       if (latest.dispatch_status === "not_configured" && !external) {
         const number = isButton ? latest.button : latest.channel;
@@ -5828,14 +5892,11 @@ class IkeaBilresaPanel extends HTMLElement {
       list.tabIndex = 0;
       list.setAttribute("aria-labelledby", recentHeading.id);
       for (const activity of this._activities) {
-        const item = el("li");
-        item.appendChild(el("span", null, this._gestureLabel(activity)));
-        const time = el("time", null, this._formatTime(activity.received_at));
-        time.dateTime = activity.received_at;
-        item.appendChild(time);
-        list.appendChild(item);
+        list.appendChild(this._recentItem(wheel, activity));
       }
       recent.appendChild(list);
+      // What was sent is known here, what the device then did is not.
+      recent.appendChild(el("p", "recent-note", this._t("live_recent_note")));
       side.appendChild(recent);
     }
     layout.appendChild(side);
@@ -5863,6 +5924,7 @@ class IkeaBilresaPanel extends HTMLElement {
   _stopTraceStatus() {
     if (this._traceTimer !== null) clearInterval(this._traceTimer);
     this._traceTimer = null;
+    this._disarmTrace();
     // Ignore a response from an earlier view or disconnected browser.
     this._traceReadPending = null;
   }
@@ -5889,8 +5951,33 @@ class IkeaBilresaPanel extends HTMLElement {
     }
   }
 
+  // A new recording replaces the last one. While there is one to lose, the
+  // first press asks and only a second one starts, as with Discard.
+  _startTrace() {
+    const armed = this._traceArmed;
+    if (!armed && this._traceStatus?.row_count) {
+      this._traceArmed = {
+        at: Date.now(),
+        timer: setTimeout(() => {
+          this._disarmTrace();
+          this._render();
+        }, DISCARD_ARMED_MS),
+      };
+      this._render();
+      return;
+    }
+    if (armed && Date.now() - armed.at < DISCARD_DOUBLE_CLICK_MS) return;
+    void this._traceRequest("start");
+  }
+
+  _disarmTrace() {
+    if (this._traceArmed) clearTimeout(this._traceArmed.timer);
+    this._traceArmed = null;
+  }
+
   async _traceRequest(action = "status") {
     const reading = action === "status";
+    if (!reading) this._disarmTrace();
     if (this._traceBusy || (reading && this._traceReadPending)) return;
     const epoch = reading ? this._traceEpoch : ++this._traceEpoch;
     const request = {};
@@ -5989,12 +6076,28 @@ class IkeaBilresaPanel extends HTMLElement {
       button.id = "rotation-trace-" + action;
       button.disabled = disabled || this._traceBusy;
       if (primary) button.dataset.primary = "true";
-      button.addEventListener("click", () => void this._traceRequest(action));
+      button.addEventListener("click", () => {
+        if (action === "start") this._startTrace();
+        else void this._traceRequest(action);
+      });
       actions.appendChild(button);
+      return button;
     };
-    add("trace_start", "start", !ready || status.enabled, true);
+    // A stopped recording is there to be downloaded; a new one would replace it.
+    const kept = ready && !status.enabled && status.row_count > 0;
+    const armed = kept && Boolean(this._traceArmed);
+    const start = add(
+      armed ? "trace_replace_armed" : "trace_start",
+      "start",
+      !ready || status.enabled,
+      !kept,
+    );
+    if (armed) {
+      start.className += " discard-button";
+      start.dataset.armed = "true";
+    }
     add("trace_stop", "stop", !ready || !status.enabled);
-    add("trace_download", "download", !ready || status.enabled || !status.row_count);
+    add("trace_download", "download", !kept, kept);
     add("trace_refresh", "status", false);
     section.appendChild(actions);
     if (this._traceError) {
@@ -6107,9 +6210,9 @@ class IkeaBilresaPanel extends HTMLElement {
     }
 
     const technical = el("details", "detail-card technical-details");
-    technical.appendChild(
-      el("summary", null, this._t("diagnostic_technical_details")),
-    );
+    const summary = el("summary", null, this._t("diagnostic_technical_details"));
+    summary.appendChild(svg(ICON.chevron, "more-chevron"));
+    technical.appendChild(summary);
     const technicalFacts = el("dl", "facts");
     technicalFacts.appendChild(
       this._fact(

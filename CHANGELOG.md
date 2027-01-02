@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ## [Unreleased]
 
+### Changed
+- **Panel, Live test: the recent gestures show what came of them**, such as
+  "Brightness 40 → 52 %", and whether the action was sent, skipped or failed. A note
+  says that the panel knows what was sent, not what the device then did.
+- Panel: the Live test and the test buttons call the directions "right" and "left",
+  as the channel card does, instead of "up" and "down". Turning right is what the
+  automation triggers call "rotated up"; the triggers themselves are unchanged.
+- Panel: a channel without a binding offers "Add binding" instead of "Edit binding",
+  and its note "handled outside this panel" is smaller.
+- Panel: when a recorded rotation trace is waiting, "Download trace" is the main
+  button and starting a new recording asks "Replace recording?" first.
+- Panel: "Technical details" and "Test configured actions" have an arrow that shows
+  they open, and on a phone a channel's actions line up under the gesture's name.
+
 ### Fixed
 - **Panel, Live test: it says why nothing happened.** A gesture without an action
   reads "This gesture has no action set" instead of "Binding skipped the action";

@@ -34,7 +34,7 @@ STRINGS: dict[str, dict[str, str]] = {
         "unknown": "Not reporting",
         # channels
         "not_configured": "Not configured",
-        "add_binding": "Add a control binding",
+        "add_binding": "Add binding",
         "edit_binding": "Edit binding",
         "community_tool_link": "Design labels for your switches",
         "community_tool_note": "Community tool by Liquidmasl",
@@ -591,8 +591,8 @@ STRINGS: dict[str, dict[str, str]] = {
         ),
         "test_channel": "Test channel {channel}",
         "test_button": "Test button {button}",
-        "test_rotate_down": "Rotate down",
-        "test_rotate_up": "Rotate up",
+        "test_rotate_down": "Rotate left",
+        "test_rotate_up": "Rotate right",
         "test_single": "Single press",
         "test_double": "Double press",
         "test_triple": "Triple press",
@@ -600,8 +600,8 @@ STRINGS: dict[str, dict[str, str]] = {
         "test_release": "Release hold",
         "test_no_bindings": "Configure a channel to enable panel tests.",
         "test_no_button_bindings": "Configure a button to enable panel tests.",
-        "direction_up": "up",
-        "direction_down": "down",
+        "direction_up": "right",
+        "direction_down": "left",
         "gesture_rotate": "Channel {channel} · rotate {direction} · {delta} notches",
         "gesture_rotate_one": "Channel {channel} · rotate {direction} · {delta} notch",
         "gesture_press_single": "Channel {channel} · single press",
@@ -619,6 +619,9 @@ STRINGS: dict[str, dict[str, str]] = {
         "gesture_observed_duration": "{duration} s observed",
         "live_buttons_heading": "Buttons",
         "live_recent": "Latest events",
+        "live_recent_note": (
+            "Shows what was sent. Whether the device did it, the panel cannot see."
+        ),
         "live_setup_channel": "Configure channel {channel}",
         "live_setup_button": "Configure button {button}",
         # diagnostics
@@ -655,6 +658,7 @@ STRINGS: dict[str, dict[str, str]] = {
             "recording if possible."
         ),
         "trace_start": "Start recording",
+        "trace_replace_armed": "Replace recording?",
         "trace_stop": "Stop recording",
         "trace_download": "Download trace",
         "trace_refresh": "Refresh status",
@@ -1239,8 +1243,8 @@ STRINGS: dict[str, dict[str, str]] = {
         ),
         "test_channel": "Test kanálu {channel}",
         "test_button": "Test tlačítka {button}",
-        "test_rotate_down": "Otočit dolů",
-        "test_rotate_up": "Otočit nahoru",
+        "test_rotate_down": "Otočit doleva",
+        "test_rotate_up": "Otočit doprava",
         "test_single": "Jednoduchý stisk",
         "test_double": "Dvojitý stisk",
         "test_triple": "Trojitý stisk",
@@ -1248,8 +1252,8 @@ STRINGS: dict[str, dict[str, str]] = {
         "test_release": "Uvolnit podržení",
         "test_no_bindings": "Pro testování nejdřív nastavte některý kanál.",
         "test_no_button_bindings": ("Pro testování nejdřív nastavte některé tlačítko."),
-        "direction_up": "nahoru",
-        "direction_down": "dolů",
+        "direction_up": "doprava",
+        "direction_down": "doleva",
         "gesture_rotate": ("Kanál {channel} · otočení {direction} · {delta} cvaknutí"),
         "gesture_rotate_one": (
             "Kanál {channel} · otočení {direction} · {delta} cvaknutí"
@@ -1269,6 +1273,9 @@ STRINGS: dict[str, dict[str, str]] = {
         "gesture_observed_duration": "zachyceno {duration} s",
         "live_buttons_heading": "Tlačítka",
         "live_recent": "Poslední události",
+        "live_recent_note": (
+            "Ukazuje, co se odeslalo. Zda to zařízení provedlo, panel nevidí."
+        ),
         "live_setup_channel": "Nastavit kanál {channel}",
         "live_setup_button": "Nastavit tlačítko {button}",
         "diagnostics_heading": "Stav zařízení",
@@ -1306,6 +1313,7 @@ STRINGS: dict[str, dict[str, str]] = {
             "pořiďte kratší záznam."
         ),
         "trace_start": "Spustit záznam",
+        "trace_replace_armed": "Nahradit záznam?",
         "trace_stop": "Zastavit záznam",
         "trace_download": "Stáhnout záznam",
         "trace_refresh": "Obnovit stav",
@@ -1339,7 +1347,7 @@ STRINGS: dict[str, dict[str, str]] = {
         "unavailable": "Nicht verfügbar",
         "unknown": "Keine Rückmeldung",
         "not_configured": "Nicht konfiguriert",
-        "add_binding": "Steuerungszuweisung hinzufügen",
+        "add_binding": "Zuweisung hinzufügen",
         "edit_binding": "Zuweisung bearbeiten",
         "community_tool_link": "Beschriftungen für deine Schalter gestalten",
         "community_tool_note": "Community-Werkzeug von Liquidmasl",
@@ -1928,8 +1936,8 @@ STRINGS: dict[str, dict[str, str]] = {
         ),
         "test_channel": "Kanal {channel} testen",
         "test_button": "Taste {button} testen",
-        "test_rotate_down": "Nach unten drehen",
-        "test_rotate_up": "Nach oben drehen",
+        "test_rotate_down": "Nach links drehen",
+        "test_rotate_up": "Nach rechts drehen",
         "test_single": "Einfach drücken",
         "test_double": "Doppelt drücken",
         "test_triple": "Dreifach drücken",
@@ -1939,8 +1947,8 @@ STRINGS: dict[str, dict[str, str]] = {
         "test_no_button_bindings": (
             "Konfiguriere eine Taste, um Panel-Tests zu aktivieren."
         ),
-        "direction_up": "hoch",
-        "direction_down": "runter",
+        "direction_up": "nach rechts",
+        "direction_down": "nach links",
         "gesture_rotate": (
             "Kanal {channel} · {direction} drehen · {delta} Rasterstufen"
         ),
@@ -1962,6 +1970,10 @@ STRINGS: dict[str, dict[str, str]] = {
         "gesture_observed_duration": "{duration} s erfasst",
         "live_buttons_heading": "Tasten",
         "live_recent": "Letzte Ereignisse",
+        "live_recent_note": (
+            "Zeigt, was gesendet wurde. Ob das Gerät es ausgeführt hat, sieht das "
+            "Panel nicht."
+        ),
         "live_setup_channel": "Kanal {channel} konfigurieren",
         "live_setup_button": "Taste {button} konfigurieren",
         "diagnostics_heading": "Gerätestatus",
@@ -1999,6 +2011,7 @@ STRINGS: dict[str, dict[str, str]] = {
             "möglichst eine kürzere Aufzeichnung."
         ),
         "trace_start": "Aufzeichnung starten",
+        "trace_replace_armed": "Aufzeichnung ersetzen?",
         "trace_stop": "Aufzeichnung beenden",
         "trace_download": "Aufzeichnung herunterladen",
         "trace_refresh": "Status aktualisieren",
