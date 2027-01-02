@@ -39,6 +39,13 @@ hned, ale podmínka *Tlačítko je drženo* může po obnovení spojení platit 
 konce těch 30 sekund. Nová entita hlásí stisky tak, jak je ovladač vyhodnotí, jednoduchý
 stisk tedy přijde až po okně pro dvojitý.
 
+**Od Home Assistantu 2027.1** hlásí tyto události sama integrace Matter a přidá
+k ovladači vlastní entitu tlačítka, používejte tedy ji. Entity stisku z této
+integrace by ji jen opakovaly: nové jsou proto vypnuté a ty, které už máte, fungují
+dál, jen se přesunou do *Diagnostiky*. Automatizace mířená na celé zařízení by se
+jinak při každém stisku spustila dvakrát. Matter přidá také entitu otáčení pro každý
+kanál kolečka; na propojeních z této integrace nezávisí.
+
 Pro jedno gesto použijte **buď** nativní automatizaci, **nebo** propojení; jinak
 se provedou obě. Tlačítkové spouštěče nabízejí jen entity, které hlásí
 standardní události tlačítek: z této integrace entity stisku (výchozí název

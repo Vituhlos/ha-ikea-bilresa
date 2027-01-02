@@ -11,11 +11,7 @@ from collections.abc import Mapping
 from typing import Any
 
 from homeassistant.components.light import (
-    ATTR_BRIGHTNESS_PCT,
-    ATTR_COLOR_TEMP_KELVIN,
-    ATTR_HS_COLOR,
-    ATTR_SUPPORTED_COLOR_MODES,
-    ATTR_TRANSITION,
+    LightEntityCapabilityAttribute,
     brightness_supported,
     color_supported,
     color_temp_supported,
@@ -34,6 +30,13 @@ from .const import (
     ON_COLOR,
     ON_COLOR_TEMP,
 )
+
+# Fields of light.turn_on. Home Assistant 2027.1 deprecates its constants for
+# them, and the enum that replaces them does not exist in 2026.8 yet.
+_BRIGHTNESS_PCT = "brightness_pct"
+_COLOR_TEMP_KELVIN = "color_temp_kelvin"
+_HS_COLOR = "hs_color"
+_TRANSITION = "transition"
 
 
 class TurnOnDefaults:
@@ -59,24 +62,27 @@ class TurnOnDefaults:
 
     def data(self, state: State) -> dict[str, Any]:
         """The ``light.turn_on`` data this light can follow; empty for none."""
-        modes = state.attributes.get(ATTR_SUPPORTED_COLOR_MODES) or ()
+        modes = (
+            state.attributes.get(LightEntityCapabilityAttribute.SUPPORTED_COLOR_MODES)
+            or ()
+        )
         data: dict[str, Any] = {}
         if self._brightness is not None and brightness_supported(modes):
-            data[ATTR_BRIGHTNESS_PCT] = self._brightness
+            data[_BRIGHTNESS_PCT] = self._brightness
         if self._color_mode == ON_COLOR_TEMP and self._kelvin is not None:
             # Home Assistant shows a white on a colour-only light as a colour.
             if color_temp_supported(modes):
-                data[ATTR_COLOR_TEMP_KELVIN] = self._within(state, self._kelvin)
+                data[_COLOR_TEMP_KELVIN] = self._within(state, self._kelvin)
             elif color_supported(modes):
-                data[ATTR_COLOR_TEMP_KELVIN] = round(self._kelvin)
+                data[_COLOR_TEMP_KELVIN] = round(self._kelvin)
         elif (
             self._color_mode == ON_COLOR
             and self._hue is not None
             and color_supported(modes)
         ):
-            data[ATTR_HS_COLOR] = [self._hue, self._saturation]
+            data[_HS_COLOR] = [self._hue, self._saturation]
         if self._transition:
-            data[ATTR_TRANSITION] = self._transition
+            data[_TRANSITION] = self._transition
         return data
 
     @staticmethod

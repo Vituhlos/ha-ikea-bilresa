@@ -5,7 +5,8 @@ entity with this integration's event types. From Home Assistant 2026.12 every
 physical button also has an entity that reports the standard button events, so
 the native *button pressed*, *held* and *hold ended* automations work. It is a
 separate entity because rotation events on a channel entity would end a hold,
-and because the existing event types must keep meaning what they meant.
+and because the existing event types must keep meaning what they meant. From 2027.1
+Home Assistant's own Matter integration reports the same standard events.
 """
 
 from __future__ import annotations
@@ -14,6 +15,7 @@ import logging
 
 from homeassistant.components import event as ha_event
 from homeassistant.components.event import EventDeviceClass, EventEntity
+from homeassistant.const import MAJOR_VERSION, MINOR_VERSION, EntityCategory
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
@@ -57,6 +59,10 @@ ATTR_PRESS_COUNT = "press_count"
 NATIVE_BUTTON_EVENTS = SINGLE_PRESS in {
     str(value) for value in getattr(ha_event, "ButtonEventType", ())
 }
+
+# Whether Home Assistant's own Matter integration reports them for the same button.
+# Two such entities on one device would run an automation aimed at the device twice.
+CORE_BUTTON_EVENTS = (MAJOR_VERSION, MINOR_VERSION) >= (2027, 1)
 
 
 def native_button_event_types(endpoint: SwitchEndpoint) -> list[str]:
@@ -378,6 +384,11 @@ class BilresaNativeButton(EventEntity):
         self._channel = endpoint.channel
         self._attr_unique_id = f"{wheel.node_id}_ep{endpoint.endpoint_id}_button"
         self._attr_event_types = native_button_event_types(endpoint)
+        if CORE_BUTTON_EVENTS and link.device is not None:
+            # A device, area or label target skips diagnostic entities, so only the
+            # Matter entity answers it; an automation that names this one still works.
+            self._attr_entity_category = EntityCategory.DIAGNOSTIC
+            self._attr_entity_registry_enabled_default = False
         if endpoint.channel is None:
             self._attr_translation_key = "button_press"
             self._attr_translation_placeholders = {"button": str(button_index)}

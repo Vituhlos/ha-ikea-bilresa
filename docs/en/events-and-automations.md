@@ -39,6 +39,13 @@ repeats stop at once, but *is being held* can stay true for the rest of those
 30 seconds after the connection returns. The new entity reports presses as the remote concludes them,
 so a single press arrives after the double-press window.
 
+**From Home Assistant 2027.1** the Matter integration reports these events itself
+and adds its own button entity to the remote, so use that one. The *press* entities
+of this integration would only repeat it: new ones start disabled, and ones you
+already have keep working but move to *Diagnostic*. Otherwise an automation aimed at
+the whole device would run twice for each press. Matter also adds a *Rotary* entity
+for each channel of the wheel; it is independent of this integration's bindings.
+
 Use **either** a native automation **or** a binding for one gesture; both would
 act. The button triggers offer only entities that report the standard button
 events: of this integration, the *press* entities (named *Button N press* or

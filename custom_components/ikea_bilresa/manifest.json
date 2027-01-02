@@ -4,6 +4,7 @@
   "categories": ["buttons_remotes"],
   "codeowners": ["@Vituhlos"],
   "config_flow": true,
+  "connectivity": ["matter"],
   "dependencies": ["frontend", "http", "matter", "panel_custom", "websocket_api"],
   "documentation": "https://github.com/Vituhlos/ha-ikea-bilresa",
   "integration_type": "hub",

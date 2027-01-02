@@ -50,8 +50,17 @@ browser page once, or the panel may still run its old script.
   changes. Asked for by @cnrd
   ([#97](https://github.com/Vituhlos/ha-ikea-bilresa/issues/97)).
 
+### Changed
+
+- **Home Assistant 2027.1 reports button presses of Matter remotes itself.** The
+  *press* entities of this integration would repeat them, and an automation aimed at
+  the whole device would run twice. On 2027.1 new ones therefore start disabled;
+  existing ones keep working and move to *Diagnostic*. Nothing changes on older
+  versions.
+
 ### Fixed
 
+- No more warnings about deprecated constants in the log of Home Assistant 2027.1.
 - Switching the wheel to another group right after turning it no longer moves the
   new group as well. The wheel reports the end of that turn on the new group, and
   the integration counted the whole turn again there (18 notches instead of 0 in a
