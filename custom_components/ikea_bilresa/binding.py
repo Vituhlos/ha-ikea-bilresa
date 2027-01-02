@@ -524,6 +524,9 @@ class LightBinding:
         self._ramp_unsub: Callable[[], None] | None = None
         self._ramp_watchdog_unsub: Callable[[], None] | None = None
         self._tracked: float | None = None
+        # The part of a turn a number or thermostat could not show yet, with
+        # the value it belongs to; see `_stepped_target`.
+        self._step_rest: tuple[float, float] = (0.0, 0.0)
         self._command_authoritative_until = 0.0
         self._last_direction: str | None = None
         fixed_saturation = data.get(CONF_SATURATION)
@@ -2419,6 +2422,34 @@ class LightBinding:
         self._invalidate_tracking("invalid_target_range")
         return False
 
+    def _stepped_target(
+        self, tracked: float, delta: float, limits: tuple[float, float], step: float
+    ) -> tuple[float, bool]:
+        """Return the value to send on the entity's own steps, and whether it moved.
+
+        A notch may be smaller than half a step of the entity. Rounding alone
+        would then return to the same value forever, so what rounding left out
+        is kept and added to the next turn. It belongs to the value it was left
+        over from: once the entity stands somewhere else, it no longer counts.
+        "Moved" includes a turn too small to send; only a limit stops it.
+        """
+        low, high = limits
+        base, rest = self._step_rest
+        if not math.isclose(base, tracked, abs_tol=abs(step) * 1e-3):
+            rest = 0.0
+        start = tracked + rest
+        exact = min(high, max(low, start + delta))
+        if exact in limits:
+            # A limit is a valid value even when it is not on a step.
+            target = exact
+        else:
+            target = min(high, max(low, round(exact / step) * step))
+            if low <= tracked <= high and (target - tracked) * delta < 0:
+                # A value between two steps must not move against the turn.
+                target = tracked
+        self._step_rest = (target, exact - target)
+        return target, exact != start
+
     @callback
     def _rotate_temperature(self, notches: int, up: bool) -> bool:
         state = self._target_state()
@@ -2432,8 +2463,12 @@ class LightBinding:
         tracked = self._resync(
             _as_float(state.attributes.get("temperature")), (min_t + max_t) / 2
         )
-        target = tracked + self._delta(self._step, max(max_t - min_t, 1), notches, up)
-        target = min(max_t, max(min_t, round(target / temp_step) * temp_step))
+        target, moved = self._stepped_target(
+            tracked,
+            self._delta(self._step, max(max_t - min_t, 1), notches, up),
+            limits,
+            temp_step,
+        )
         self._set_target(target, max(max_t - min_t, 1))
         result = self._value_result(
             "temperature",
@@ -2441,7 +2476,7 @@ class LightBinding:
             round(target, 2),
             str(state.attributes.get("unit_of_measurement") or "°"),
         )
-        return self._call_value_if_changed(
+        sent = self._call_value_if_changed(
             "climate",
             "set_temperature",
             {"temperature": round(target, 2)},
@@ -2449,6 +2484,7 @@ class LightBinding:
             after=round(target, 2),
             result=result,
         )
+        return sent or moved
 
     @callback
     def _rotate_fan(self, notches: int, up: bool) -> bool:
@@ -2482,10 +2518,12 @@ class LightBinding:
         num_step = _as_float(state.attributes.get("step")) or 1.0
         current = _as_float(state.state)
         tracked = self._resync(current, (min_n + max_n) / 2)
-        target = tracked + self._delta(
-            self._step, max(max_n - min_n, num_step), notches, up
+        target, moved = self._stepped_target(
+            tracked,
+            self._delta(self._step, max(max_n - min_n, num_step), notches, up),
+            limits,
+            num_step,
         )
-        target = min(max_n, max(min_n, round(target / num_step) * num_step))
         self._set_target(target, max(max_n - min_n, num_step))
         domain = self._target.split(".", 1)[0]
         result = self._value_result(
@@ -2494,7 +2532,7 @@ class LightBinding:
             round(target, 4),
             str(state.attributes.get("unit_of_measurement") or ""),
         )
-        return self._call_value_if_changed(
+        sent = self._call_value_if_changed(
             domain,
             "set_value",
             {"value": round(target, 4)},
@@ -2502,6 +2540,7 @@ class LightBinding:
             after=round(target, 4),
             result=result,
         )
+        return sent or moved
 
     def _lit_state(self) -> State | None:
         state = self._target_state()

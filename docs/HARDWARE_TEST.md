@@ -192,6 +192,9 @@ Repeat on all three channels:
       the wheel turns; the live activity shows `invalid_target_range` and nothing
       in the log raises. With a valid range, including a limit of 0, rotation
       works as before.
+- [ ] On a number or thermostat whose own step is larger than one notch (for
+      example 0 to 100 by 5, with 1% per notch), slow single notches add up: the
+      value moves one step after a few notches, in both directions.
 
 ## D. Convenience features
 
@@ -1056,6 +1059,23 @@ reports `on` before cycling scenes. [Hue recipe](en/events-and-automations.md#re
 The result covers one installation. The unavailable-state guard was checked
 against the Home Assistant action schema and by inspection. Wheel firmware
 and behaviour with multiple lights in the Hue group were not verified.
+
+### 2026-11-21 — a limit of 0 on a number helper
+
+- @Hinrixx3026 reported this run in pull request #71: one BILRESA scroll wheel
+  (firmware `1.9.15`, hardware `P2.0`) on Home Assistant Core `2026.11.2` with
+  Matter Server app `9.3.0`, and `v0.7.0-rc.7` **with a manual local edit** that
+  treats a limit of 0 as a limit. It was not a released build.
+- Target: an `input_number` from -10 to 0 in steps of 1, 10% per notch, 1 s
+  smoothing, no acceleration. Before the edit (2026-11-13) one notch up at -1
+  calculated 10.
+- One notch up at -1 set the helper to 0. Another notch up at 0 left it at 0. One
+  notch down at 0 set it to -1.
+
+**PASS WITH LIMITATIONS**
+
+Not tested: a released version, a thermostat, other or unusable ranges, and whether
+the notch at the limit sent a needless command.
 
 ### 2026-12-09 — filtered CurrentPosition subscriptions
 

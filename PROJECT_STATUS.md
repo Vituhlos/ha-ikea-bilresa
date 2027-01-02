@@ -5,6 +5,21 @@ The dated log up to the first handoff, and the entries `main` wrote on 2026-10-2
 (PR #16, Issue #9 / PRs #14 and #15, PR #13, the 0.6.1 language release), are in
 [docs/archive/PROJECT_STATUS_HISTORY_2026-10-25.md](docs/archive/PROJECT_STATUS_HISTORY_2026-10-25.md).
 
+## 2027-01-02 — small steps on coarse targets, PRs #71 and #75 compared (Claude Code)
+
+**Done (local, not pushed, `hardware_claim: none`):** `_stepped_target` in `binding.py`
+keeps the part of a turn that rounding to the entity's step leaves out, for numbers and
+thermostats. It is stored with the value it belongs to, so a value changed elsewhere drops
+it without a reset. A rotation too small to send returns "moved", or a hold would stop as
+if at a limit. 14 new test cases in `tests/test_binding.py` fail on `v0.7.0` and pass now.
+
+**Compared with 0.7.0:** PR #75 is taken in completely. Of PR #71 the fix is in (its 16
+tests pass on `v0.7.0`), the sub-step part is this change, and its hardware run is now in
+`docs/HARDWARE_TEST.md`. Both can be closed on the owner's word.
+
+**Known, not done:** two bindings turning the same light at once can still send an older
+queued brightness (read from the code, not reproduced); #106 invites a separate issue.
+
 ## 2027-01-02 — stable 0.7.0 released, Home Assistant 2027.1 (Claude Code)
 
 **Owner's decisions (2027-01-02):** no further release candidate, go to stable
@@ -39,11 +54,10 @@ integration and our entities side by side; the panel in a browser on 2027.1; the
 
 **Later the same day:** `main` is on 0.7.0 (PR #107, merge commit `3073d28`). The *Rotary*
 fault is reported as home-assistant/core issue 201163. Replies posted to #87, #89, #95, #96,
-#97, #99, #100, #104 and PRs #98, #103; nothing was closed.
+#97, #99, #100, #104, #105 and PRs #98, #103, #106. PRs #98 and #103 are closed (taken in).
 
-**Remaining, each needs the owner's word:** close PRs #98 and #103 (taken in) and the issues
-done; answer #105 / PR #106 (only the 0.6 line has the fault, their test passes on 0.7.0);
-brand, README and panel review by Codex in its own branch; then `docs/HA_2027_1_PLAN.md`.
+**Remaining, each needs the owner's word:** close the issues done; PR #106 waits for its
+author (offered: reduce it to the test, or we add the test with credit); brand, README and panel review by Codex in its own branch; then `docs/HA_2027_1_PLAN.md`.
 
 ## 2026-12-30 — 0.7.0-rc.9 prepared locally (Claude Code)
 

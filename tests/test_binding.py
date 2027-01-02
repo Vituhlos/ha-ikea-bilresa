@@ -5933,6 +5933,120 @@ def test_a_valid_value_range_still_dispatches(
     assert payload["value" if mode == "number" else "temperature"] == expected
 
 
+# -- steps smaller than the target's own step ---------------------------------
+# The idea of keeping the lost part of a turn comes from an earlier version of
+# pull request #71 (Hinrixx3026).
+
+
+class _SteppedTarget:
+    """A number or thermostat that takes every value sent to it."""
+
+    def __init__(
+        self, monkeypatch, mode: str, value: float, low: float, high: float, grid: float
+    ) -> None:
+        self.now = [0.0]
+        monkeypatch.setattr(
+            "custom_components.ikea_bilresa.binding.time.monotonic",
+            lambda: self.now[0],
+        )
+        self.binding = _numeric_binding(monkeypatch, mode)
+        self.binding._rotate_by = LightBinding._rotate_by.__get__(self.binding)
+        self.binding._min_command_interval = 0
+        self.key = "value" if mode == "number" else "temperature"
+        self.mode, self.low, self.high, self.grid = mode, low, high, grid
+        self.set(value)
+
+    def set(self, value: float) -> None:
+        state = _numeric_state(self.mode, value, self.low, self.high)
+        step = "step" if self.mode == "number" else "target_temp_step"
+        state.attributes[step] = self.grid
+        self.binding.hass.states.get.return_value = state
+
+    def turn(self, notches: int, up: bool = True, pause: float = 0.3) -> list[float]:
+        """Turn notch by notch and return the values sent."""
+        call = self.binding.hass.services.async_call
+        before = call.call_count
+        for _ in range(notches):
+            self.now[0] += pause
+            count = call.call_count
+            self.binding._rotate_by(1, up)
+            if call.call_count > count:
+                self.set(call.call_args.args[2][self.key])
+        return [c.args[2][self.key] for c in call.call_args_list[before:]]
+
+
+@pytest.mark.parametrize("pause", [0.3, 10.0])  # within one scroll, and far apart
+@pytest.mark.parametrize(
+    ("mode", "value", "low", "high", "grid", "step", "up", "expected"),
+    [
+        ("number", 50, 0, 100, 5, 1, True, [55, 60]),
+        ("number", 50, 0, 100, 5, 1, False, [45, 40]),
+        ("temperature", 20, 5, 35, 1, 1, True, [21, 22, 23]),
+        ("temperature", 20, 5, 35, 1, 1, False, [19, 18, 17]),
+    ],
+)
+def test_slow_turns_add_up_to_the_targets_own_step(
+    monkeypatch, pause, mode, value, low, high, grid, step, up, expected
+) -> None:
+    """One notch is less than half a step of the target, yet it must count."""
+    target = _SteppedTarget(monkeypatch, mode, value, low, high, grid)
+    target.binding._step = step
+
+    assert target.turn(10, up, pause) == expected
+
+
+def test_a_fine_turn_covers_the_same_distance_as_on_a_fine_target(monkeypatch) -> None:
+    """Rounding up must not make a turn run ahead either."""
+    target = _SteppedTarget(monkeypatch, "number", 0, 0, 100, 5)
+    target.binding._step = 4
+
+    assert target.turn(20)[-1] == 80
+
+
+@pytest.mark.parametrize(("up", "limit"), [(True, 100), (False, 0)])
+def test_a_turn_reaches_a_limit_off_the_targets_steps(monkeypatch, up, limit) -> None:
+    target = _SteppedTarget(monkeypatch, "number", 51, 0, 100, 3)
+    target.binding._step = 1
+
+    assert target.turn(60, up)[-1] == limit
+    # Nothing is saved up past the limit: the way back starts at once.
+    back = target.turn(3, not up)
+    assert back and abs(back[-1] - limit) <= 4
+
+
+def test_a_change_from_elsewhere_drops_the_saved_part_of_a_turn(monkeypatch) -> None:
+    target = _SteppedTarget(monkeypatch, "number", 50, 0, 100, 5)
+    target.binding._step = 1
+    assert target.turn(2) == []
+
+    target.binding._forget_target("test")
+    target.set(20)
+
+    assert target.turn(2) == []
+    assert target.turn(1) == [25]
+
+
+def test_a_value_between_the_steps_never_moves_against_the_turn(monkeypatch) -> None:
+    target = _SteppedTarget(monkeypatch, "number", 52, 0, 100, 5)
+    target.binding._step = 0.2
+
+    assert target.turn(2) == []  # 52.4 is nearer to 50, but the turn goes up
+    assert target.turn(1) == [55]
+
+
+def test_a_hold_keeps_going_while_its_steps_add_up(monkeypatch) -> None:
+    """A tick too small to send is progress, not the end of the range."""
+    target = _SteppedTarget(monkeypatch, "number", 50, 0, 100, 5)
+    target.binding._step = 1
+
+    assert target.binding._rotate_by(1, True)
+    target.binding.hass.services.async_call.assert_not_called()
+
+    target.set(100)
+    target.binding._forget_target("test")
+    assert not target.binding._rotate_by(1, True)
+
+
 @pytest.mark.parametrize("mode", ["number", "temperature"])
 @pytest.mark.parametrize("rotate_again", [True, False])
 def test_a_queued_value_is_dropped_when_the_range_becomes_invalid(
