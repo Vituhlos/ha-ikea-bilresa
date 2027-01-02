@@ -1,9 +1,42 @@
 # Project status and agent handoff
 
-Last updated: **2026-12-30 by Claude Code** (0.7.0-rc.9 prepared locally); before that **2026-12-04 by ChatGPT** (maintainer accepts Gate D; P1 remains open); before that **2026-12-04 by ChatGPT** (PR #93 hold adoption evidence follow-up); before that **2026-12-04 by Copilot** (PR #93 CodeRabbit follow-up); before that **2026-12-03 by Copilot** (PR #93 last rc.8 stabilization round, 12 findings, see the first section); before that **2026-12-03 by Copilot** (PR #93 final rc.8 stabilization); before that **2026-12-03 by Copilot** (PR #93 second review round); before that **2026-12-03 by Copilot** (PR #93 CodeRabbit full-review fixes, see the first section); before that **2026-12-03 by Copilot** (PR #93 retry and switch-order review follow-up; see the first section); before that **2026-12-03 by Copilot** (PR #93 release-readiness follow-up); before that **2026-12-03 by Claude Code** (stable 0.7.0 work branch); before that **2026-11-16 by Claude Code** (branch `agent/panel-0.6.1`: PR #11 merged; `0.7.0-rc.2` released and deployed; `0.7.0-rc.3` released and deployed; PR #19 merged: scene and script gesture targets; `0.7.0-rc.4` released and deployed; PR #25 and PR #20 merged on 2026-10-29: the theme variables and an action per gesture, BILRESA-21; `0.7.0-rc.5` released and deployed on 2026-10-29; AI-BOOT-00 (BILRESA-61): pull request #78 is open, see `## Done`).
+Last updated: **2027-01-02 by Claude Code** (stable 0.7.0 prepared locally, analysis of Home Assistant 2027.1); before that **2026-12-30 by Claude Code** (0.7.0-rc.9 prepared locally, never released); before that **2026-12-04 by ChatGPT** (maintainer accepts Gate D; P1 remains open); before that **2026-12-04 by ChatGPT** (PR #93 hold adoption evidence follow-up); before that **2026-12-04 by Copilot** (PR #93 CodeRabbit follow-up); before that **2026-12-03 by Copilot** (PR #93 last rc.8 stabilization round, 12 findings, see the first section); before that **2026-12-03 by Copilot** (PR #93 final rc.8 stabilization); before that **2026-12-03 by Copilot** (PR #93 second review round); before that **2026-12-03 by Copilot** (PR #93 CodeRabbit full-review fixes, see the first section); before that **2026-12-03 by Copilot** (PR #93 retry and switch-order review follow-up; see the first section); before that **2026-12-03 by Copilot** (PR #93 release-readiness follow-up); before that **2026-12-03 by Claude Code** (stable 0.7.0 work branch); before that **2026-11-16 by Claude Code** (branch `agent/panel-0.6.1`: PR #11 merged; `0.7.0-rc.2` released and deployed; `0.7.0-rc.3` released and deployed; PR #19 merged: scene and script gesture targets; `0.7.0-rc.4` released and deployed; PR #25 and PR #20 merged on 2026-10-29: the theme variables and an action per gesture, BILRESA-21; `0.7.0-rc.5` released and deployed on 2026-10-29; AI-BOOT-00 (BILRESA-61): pull request #78 is open, see `## Done`).
 The dated log up to the first handoff, and the entries `main` wrote on 2026-10-25
 (PR #16, Issue #9 / PRs #14 and #15, PR #13, the 0.6.1 language release), are in
 [docs/archive/PROJECT_STATUS_HISTORY_2026-10-25.md](docs/archive/PROJECT_STATUS_HISTORY_2026-10-25.md).
+
+## 2027-01-02 — stable 0.7.0 prepared, Home Assistant 2027.1 (Claude Code)
+
+**Owner's decisions (2027-01-02):** no further release candidate, go to stable
+**0.7.0**; P1 Run A (stopping a real cover) is waived as a condition and stated as a
+limitation. It was **not done** and stays open. `hardware_claim: none`.
+
+**Done, local commits only:**
+
+- `0.7.0-rc.9` became `0.7.0` in the manifest, CHANGELOG (with a summary since 0.6.1),
+  both READMEs and guides. The waiver is in `AGENTS.md`, `CONTRIBUTING.md`,
+  `docs/DEVELOPMENT.md`, `docs/HARDWARE_TEST.md`, `docs/MATTERJS_COMPATIBILITY.md`.
+- `origin/main` merged in. Its code was already here (#84, the habluetooth cap); new is
+  `actions/github-script` 9 and the reload record in `docs/HARDWARE_TEST.md`.
+- Home Assistant 2027.1: see `docs/HA_2027_1_PLAN.md`. Core now has its own button and
+  *Rotary* entities for the remotes. Ours for the standard button events start disabled
+  and are diagnostic there, because an automation aimed at the device ran twice.
+  Deprecated constants removed, `connectivity` added to the manifest.
+- Found in core, not reported: its *Rotary* entity counts a turn again when the group
+  is switched right after it (18 and 18 more, core's own handler run on the sequence
+  recorded from a real wheel).
+
+**Verified on this Mac:** full pytest (2891 passed, 5 skipped, 8 xfailed), node 141, ruff
+lint; the suite without the lab on Home Assistant 2026.8.0 (1792), 2026.12.4 and
+2027.1.0b0 (1796 each), all green. mypy is not installed here and was not run.
+
+**Not verified:** a physical remote, lamp or cover; 2027.1 with the real core Matter
+integration and our entities side by side; the panel in a browser on 2027.1; the final
+2027.1; GitHub CI for these commits (hassfest must accept `connectivity`).
+
+**Remaining, each needs the owner's word:** push and CI; merge to `main`; tag `v0.7.0`
+and a release by hand (`python tools/release_notes.py notes v0.7.0`; set the date in the
+CHANGELOG to the release day); then the replies to reporters; then the plan for 2027.1.
 
 ## 2026-12-30 — 0.7.0-rc.9 prepared locally (Claude Code)
 
@@ -677,7 +710,7 @@ PR #73, then complete maintainer-approved CI and fresh reviews before merging.
 
 ## Goal
 
-- **Stable line:** `v0.6.1` is the latest stable release on `main`. Stable releases stay deferred until the hardware checks pass (`AGENTS.md`).
+- **Stable line:** `v0.7.0` is the latest stable release once it is tagged (prepared 2027-01-02); until then `v0.6.1` on `main`.
 - **Development line:** branch `agent/panel-0.6.1` carries the redesigned panel, the binding editor, actions by kind of target, action sequences with the panel editor, one binding for several lights and everything on `main` up to the Issue #21 fix. It becomes **0.7.0**. The newest pre-release is `v0.7.0-rc.7` (2026-11-09; the tag is recorded in the next entry once it exists); the earlier candidates are `v0.7.0-rc.1` to `rc.6` and, on `main`, `v0.6.2-rc.1` and `rc.2`.
 - **Nearest step:** the owner tries `v0.7.0-rc.7` in the owner's Home Assistant (2026.11, installed through the Marketplace, where HACS has moved) and reports what the panel, the action editor and the new actions do; the hardware checks stay open and postponed by the owner (tracker BILRESA-12, `docs/HARDWARE_TEST.md`).
 - **Do not** install `0.6.2-rc.*` or `0.6.1` on the owner's instance: they have the old panel layout. Do not deploy, tag or release without the owner's explicit word.

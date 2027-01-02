@@ -63,9 +63,10 @@ nebo `script.turn_on`, na zvolené entitě. Přes Matter integrace nic neposíl�
     není nastaveno *Prolnutí prvního cvaknutí*), takže první cvaknutí reaguje hned.
     Přechod mnohem kratší než mezera vypadá schodovitě, delší než mezera ho další
     dávka přeruší.
-  - Strop 8 cvaknutí patří vlastní Matter integraci Home Assistantu, která po
-    skončení otáčení nahlásí jeden součet. Tato integrace čte průběžný čítač,
-    takže rychlé otáčení neořízne.
+  - Do Home Assistantu 2026.12 hlásí jeho vlastní Matter integrace až po skončení
+    otáčení jeden součet, nejvýš 8 cvaknutí. Tato integrace čte průběžný čítač,
+    takže rychlé otáčení neořízne. Od verze 2027.1 hlásí Home Assistant otáčení
+    průběžně také, jako event entitu pro vaše vlastní automatizace.
 - Cílová světla jdou přes Home Assistant (ne přímý Matter/Zigbee bind), což přidá
   malou, obvykle nepostřehnutelnou LAN latenci.
 - Gesto působí na jednu entitu (akcemi, které jí sedí), spustí jednu scénu či
@@ -81,20 +82,14 @@ Co obsahuje které vydání, je v [CHANGELOG](../../CHANGELOG.md). Tady je, kam 
 míří; nic z toho není slib ani termín a každá položka ještě potřebuje své kontroly
 v [docs/HARDWARE_TEST.md](../HARDWARE_TEST.md).
 
-**Stabilní (v0.6.1).** Event entity, spouštěče automatizací, entity číselníku a
+**Stabilní (v0.7.0).** Event entity, spouštěče automatizací, entity číselníku a
 tlačítka, ovládací propojení s několika režimy otáčení, zrychlením, procházením
-scén a plynulou změnou při podržení, dvoutlačítko, panel BILRESA, využití
-Matter klienta Home Assistantu s WebSocketem jen pro čtení jako zálohou, česky a
-anglicky.
-
-**V předběžném vydání, bez ověření na hardwaru** (až `v0.7.0-rc.9`). Přepracovaný
-panel a jeho editor propojení, událost `short_release`, opravy světelných skupin
-Zigbee2MQTT, vypnuté kanály, které mlčí, scény a skripty jako cíle gest, vlastní
-akce pro každé gesto (skripty se dozvědí, které gesto je spustilo) a oprava
-zamrzání při Matter aktualizacích, akce podle typu cíle, akce Home Assistantu
-nastavené v panelu, jedno propojení, které stmívá víc světel, kanál kolečka jen
-pro stisk, pevná sytost barev, podržení, které se na krajích obrací, a nastavené
-hodnoty při zapnutí světla stiskem.
+scén a podržením, dvoutlačítko, přepracovaný panel BILRESA a editor propojení,
+vlastní akce pro každé gesto, akce Home Assistantu nastavené v panelu, jedno
+propojení pro víc světel, nastavené hodnoty při zapnutí světla stiskem, využití
+Matter klienta Home Assistantu s WebSocketem jen pro čtení jako zálohou, česky,
+anglicky a německy. Část z toho nebyla ověřená na hardwaru; viz
+[docs/HARDWARE_TEST.md](../HARDWARE_TEST.md).
 
 **Plánováno, zhruba v tomto pořadí.**
 

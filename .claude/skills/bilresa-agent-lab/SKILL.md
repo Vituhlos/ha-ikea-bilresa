@@ -49,8 +49,8 @@ or device. Every result is a simulation: `hardware_claim` is `none`, always.
   Document its procedure and possible outcomes in the hardware test plan.
 
 Report the evidence class and tested boundary. Gate D was accepted by the
-maintainer on 2026-12-04. It still requires a physical
-P1 Run A before stable 0.7.0. [Hardware test plan](../../../docs/HARDWARE_TEST.md)
+maintainer on 2026-12-04. The physical P1 Run A was waived for
+stable 0.7.0 on 2027-01-02; it was not done and stays open. [Hardware test plan](../../../docs/HARDWARE_TEST.md)
 
 ## Method
 

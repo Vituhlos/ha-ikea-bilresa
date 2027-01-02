@@ -131,8 +131,8 @@ pull request.
 > **Status: accepted by the maintainer on 2026-12-04.** The evidence
 > hierarchy below is the rule for 0.7.0. Acceptance is not hardware validation:
 > the targeted cover-stop check (`docs/HARDWARE_TEST.md` section I, P1 Run A)
-> stays required for a stable release. A clearly labelled pre-release may be
-> used to obtain this evidence, as described in section 5.
+> was waived by the maintainer for stable 0.7.0 on 2027-01-02, as a limitation
+> stated in the release notes. It was not done and stays open.
 
 A change to event decoding, bindings, timing, reconnect behaviour or supported
 targets is release-ready when every behaviour it touches has the strongest

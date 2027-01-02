@@ -67,9 +67,10 @@ sends nothing over Matter.
     single notch, unless *Fade of the first notch* is set), so the first notch
     reacts at once. A transition much shorter than the gap looks steppy; one
     longer than the gap is interrupted by the next batch.
-  - The cap of 8 notches belongs to Home Assistant's own Matter integration,
-    which reports one total after you stop. This integration reads the running
-    counter instead, so a fast scroll is not cut off.
+  - Up to Home Assistant 2026.12 its own Matter integration reports one total of
+    at most 8 notches after you stop. This integration reads the running counter
+    instead, so a fast scroll is not cut off. From 2027.1 Home Assistant reports the
+    rotation as it happens too, as an event entity for your own automations.
 - Target lights round-trip through Home Assistant (rather than a direct
   Matter/Zigbee bind), adding small, usually imperceptible LAN latency.
 - A gesture acts on one entity (with the actions that suit its kind), runs one
@@ -85,21 +86,14 @@ What each release contains is in the [CHANGELOG](../../CHANGELOG.md). This is wh
 project is going; none of it is a promise or a date, and each item still needs
 its checks in [docs/HARDWARE_TEST.md](../HARDWARE_TEST.md).
 
-**Stable (v0.6.1).** Event entities, automation triggers, dial and button
+**Stable (v0.7.0).** Event entities, automation triggers, dial and button
 entities, control bindings with several scroll modes, acceleration, scene
-cycling and hold-to-ramp, the dual button, the BILRESA panel, reuse of Home
-Assistant's Matter client with a read-only WebSocket fallback, English and
-Czech.
-
-**In pre-release, not hardware-validated** (up to `v0.7.0-rc.9`). The
-redesigned panel and its binding editor, the `short_release` event, Zigbee2MQTT
-light-group fixes, disabled channels that stay silent, scenes and scripts as
-gesture targets, an action of its own for every gesture (scripts are told which
-gesture started them), the fix for the freeze on Matter attribute updates,
-actions by kind of target, Home Assistant actions set in the panel, one
-binding that dims several lights, a wheel channel for its button alone, a fixed
-saturation, a hold that turns around at the limits, and set values when a press
-switches a light on.
+cycling and holds, the dual button, the redesigned BILRESA panel and binding
+editor, an action of its own for every gesture, Home Assistant actions set in the
+panel, one binding for several lights, set values when a press switches a light
+on, reuse of Home Assistant's Matter client with a read-only WebSocket fallback,
+in English, Czech and German. Parts of it were not checked on hardware; see
+[docs/HARDWARE_TEST.md](../HARDWARE_TEST.md).
 
 **Planned, roughly in this order.**
 

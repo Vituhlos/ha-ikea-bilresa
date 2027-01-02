@@ -45,8 +45,9 @@ guardrails the task touches.
   (`docs/DEVELOPMENT.md`, Gate D). The evidence-based Gate D was **accepted by the
   maintainer on 2026-12-04**. Physical checks are required where firmware
   emulation, the lab and an isolated Home Assistant cannot reach. The cover-stop
-  check (P1 Run A, `docs/HARDWARE_TEST.md` section I) remains required for stable;
-  acceptance does not establish a hardware result.
+  check (P1 Run A, `docs/HARDWARE_TEST.md` section I) was waived by the maintainer
+  for stable 0.7.0 on 2027-01-02. It was not done, stays open and must be stated as
+  a limitation; neither decision establishes a hardware result.
   A maintainer-authorized GitHub pre-release may be published earlier solely as
   a clearly labelled hardware-test candidate when installation is needed to
   perform the checks. Its release notes must list pending hardware checks, the

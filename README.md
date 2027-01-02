@@ -17,22 +17,15 @@ react while you turn it, not only after you stop. The remote still sends scroll
 input in batches, so this is responsive stepped control rather than truly analog
 scrolling.
 
-> **Stable release:** the latest stable release is **v0.6.1**. The 0.6 line added the dual button, the BILRESA
-> panel, more binding targets and an automation trigger for every gesture. It
-> needs Home Assistant 2026.8 or newer and replaces the old device triggers:
-> take a backup and read the upgrade notes in the [CHANGELOG](CHANGELOG.md)
-> before upgrading from 0.5.x.
+> **Stable release:** the latest stable release is **v0.7.0**. It brings a redesigned
+> panel and binding editor, an action for every gesture, one binding for several
+> lights, Home Assistant actions set in the panel and the fix for the Matter freeze
+> (GitHub #21). It needs Home Assistant 2026.8 or newer and is ready for 2027.1. Take
+> a backup and read the upgrade notes in the [CHANGELOG](CHANGELOG.md) first.
 >
-> **Test candidate:** the pre-release **v0.7.0-rc.9** has a redesigned panel and
-> binding editor that the stable release does not have, an action for every
-> gesture, actions by kind of target, Home Assistant actions set in the panel,
-> one binding for several lights, set values when a press switches a light on, a
-> wheel channel for its button alone, the fix for the Matter freeze (GitHub #21),
-> plus the fixes of
-> `v0.6.2-rc.2` (Zigbee2MQTT light groups, the `short_release` event, disabled
-> channels). It is not hardware-validated, and some device and gesture
-> combinations still wait for validation; see the
-> [hardware checklist](docs/HARDWARE_TEST.md).
+> Not every feature was checked on a physical remote. In particular, nobody has yet
+> confirmed on a real cover that a hold stops it when the Matter Server restarts in
+> the middle; see the [hardware checklist](docs/HARDWARE_TEST.md).
 
 If this integration saves you time, you can support its development. It is
 entirely optional.

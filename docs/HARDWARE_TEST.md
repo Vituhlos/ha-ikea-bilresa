@@ -401,10 +401,11 @@ controls. Record the Home Assistant version, browser, theme and language.
 > **Status: the evidence-based Gate D was accepted by the maintainer on
 > 2026-12-04** (`docs/DEVELOPMENT.md`). The evidence classes below describe what
 > each block already has; acceptance does not establish a hardware result.
-> P1 Run A remains required before stable 0.7.0. The maintainer owns no
-> motorised blinds, so P1 stays open until someone with a real cover and
-> Thread/Matter setup observes a passing result. A clearly labelled
-> pre-release may be used for this test.
+> **P1 Run A was not done.** The maintainer owns no motorised blinds and nobody
+> else has run it. On 2027-01-02 the maintainer decided to release stable 0.7.0
+> without it, as a limitation stated in the release notes. That is a waiver, not a
+> result: P1 stays open until someone with a real cover and Thread/Matter setup
+> observes a passing result.
 
 Under the accepted rule, physical tests are required only where no other
 evidence class reaches. The classes are those of `.claude/skills/bilresa-agent-lab/references/evidence.md`:
@@ -420,7 +421,7 @@ evidence class reaches. The classes are those of `.claude/skills/bilresa-agent-l
 * **P**: a physical BILRESA, recorded below.
 
 The gesture decoder has one change in counting since the hardware-validated 0.6
-line: a turn that ends on another wheel group keeps its count (0.7.0-rc.9, from a
+line: a turn that ends on another wheel group keeps its count (0.7.0, from a
 recording of a real wheel, not re-tested on one). Besides that, 0.7.0
 adds a `counted` flag on a completed press, reads the switch feature map from
 the node, drops a Matter event delivered twice (remembered across a reload and
@@ -478,7 +479,7 @@ Matter Server only after up to five seconds; fixed in `0.7.0-rc.8`.
 The guards fail safe: a real hold whose press is lost, or that reaches Home
 Assistant more than ten seconds late, does nothing and the user holds again.
 
-### Required before stable 0.7.0: one targeted physical check
+### Open after stable 0.7.0: one targeted physical check
 
 - [ ] **P1. Restart of the Matter Server during a hold.**
   **Run A — recovery without a competing command.** With the release candidate
@@ -513,18 +514,17 @@ Assistant more than ten seconds late, does nothing and the user holds again.
   If the order cannot be established from the available logs and observation,
   mark this run inconclusive. Do not infer delivery or cancellation from a
   successful service response alone.
-  *Why it is required:* source inspection shows Home Assistant awaits the Matter
+  *Why it is needed:* source inspection shows Home Assistant awaits the Matter
   cover service and the Matter client/server propagate reported command errors;
   local tests inject that failure and verify reconnect retry. These are not
   observations of matterjs-server 1.6.1 with a Thread cover. A successful
   service result still cannot prove the motor stopped, and an ambiguous delivery
   result could leave the integration unable to distinguish a missed stop from
-  an acknowledged command. Run A is the required delivery/actuation check; Run
+  an acknowledged command. Run A is the delivery/actuation check; Run
   B is separate and must not be attempted if its ordering or safety is uncertain.
   This is one unresolved delivery/actuation gap, not a blanket hardware-testing
   requirement. Keep Run A open until observed with the real server and device.
-  A pre-release may be installed only as a clearly labelled test candidate, not
-  as evidence of a stable release.
+  Releasing 0.7.0 without it (waived 2027-01-02) is not evidence that it works.
 
 A check of quick presses after a restart of the remote (P2 in the earlier
 draft) is no longer asked for: an event repeats only when both its number and

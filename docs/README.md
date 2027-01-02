@@ -31,6 +31,7 @@ The live state of the project is in [PROJECT_STATUS.md](../PROJECT_STATUS.md).
 | [Scroll wheel device reference](DEVICE_REFERENCE.md) | What the wheel sends over Matter. |
 | [Dual button device reference](DEVICE_REFERENCE_BUTTON.md) | What the dual button (E2489) sends. |
 | [Matter.js Server compatibility](MATTERJS_COMPATIBILITY.md) | Behaviour with the Matter.js Server. |
+| [Home Assistant 2027.1](HA_2027_1_PLAN.md) | What 2027.1 changes for the integration and the proposed next steps. |
 | [Scroll performance decision](SCROLL_PERFORMANCE.md) | The evidence behind how scrolling is handled (batches and deltas). |
 | [Discovery decision](DISCOVERY.md) | Why Home Assistant cannot offer the integration automatically. |
 | [Discovering a target's usable range](TARGET_RANGE_DISCOVERY.md) | A proposal, not implemented, for reading a target's usable range. |

@@ -17,21 +17,16 @@ může reagovat už během otáčení, ne až po zastavení. Ovladač ale stále
 cvaknutí v dávkách, takže jde o svižné stupňovité ovládání, nikoli o skutečně
 analogové plynulé posouvání.
 
-> **Stabilní vydání:** poslední stabilní vydání je **v0.6.1**. Řada 0.6 přidala dvoutlačítko, panel BILRESA,
-> další cíle propojení a spouštěč automatizace pro každé gesto. Vyžaduje Home
-> Assistant 2026.8 nebo novější a nahrazuje dřívější spouštěče zařízení: před
-> přechodem z 0.5.x udělejte zálohu a přečtěte si poznámky k přechodu v
+> **Stabilní vydání:** poslední stabilní vydání je **v0.7.0**. Přináší přepracovaný
+> panel a editor propojení, akci pro každé gesto, jedno propojení pro víc světel,
+> akce Home Assistantu nastavené v panelu a opravu zamrzání při Matter aktualizacích
+> (GitHub #21). Vyžaduje Home Assistant 2026.8 nebo novější a je připravené na 2027.1.
+> Nejdřív udělejte zálohu a přečtěte si poznámky k přechodu v
 > [CHANGELOGu](CHANGELOG.md).
 >
-> **Testovací kandidát:** předběžné vydání **v0.7.0-rc.9** má přepracovaný panel
-> a editor propojení, které stabilní vydání nemá, akci pro každé gesto, akce
-> podle typu cíle, akce Home Assistantu nastavené v panelu, jedno propojení pro
-> víc světel, nastavené hodnoty při zapnutí světla stiskem, kanál kolečka jen pro
-> stisk, opravu zamrzání při Matter aktualizacích (GitHub #21) a opravy z
-> `v0.6.2-rc.2`
-> (světelné skupiny Zigbee2MQTT, událost `short_release`, vypnuté kanály).
-> Není ověřené na hardwaru a některé kombinace zařízení a gest stále čekají na
-> ověření; viz [hardwarový kontrolní seznam](docs/HARDWARE_TEST.md).
+> Ne všechny funkce byly vyzkoušené na skutečném ovladači. Hlavně zatím nikdo
+> nepotvrdil na skutečné žaluzii, že ji podržení zastaví, když se Matter Server
+> uprostřed restartuje; viz [hardwarový kontrolní seznam](docs/HARDWARE_TEST.md).
 
 Pokud vám tato integrace šetří čas, můžete podpořit její vývoj. Je to zcela
 dobrovolné.

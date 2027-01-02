@@ -7,14 +7,52 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ## [Unreleased]
 
-## [0.7.0-rc.9] - 2026-12-30
+## [0.7.0] - 2027-01-02
 
-A candidate with the open wishes and reports from GitHub. Not hardware-validated.
-The Matter Server restart-during-hold check in `docs/HARDWARE_TEST.md` section I
-remains open and is required before a stable release. After updating, reload the
-browser page once, or the panel may still run its old script.
+The first stable release since 0.6.1. The sections `0.6.2-rc.1` to `0.7.0-rc.8`
+below keep the detail; the part *Since 0.7.0-rc.8* here is new in this release.
 
-### Added
+### Before you upgrade
+- **Reload the browser page once** after updating, or the panel may still run its
+  old script. From this version on the panel asks for it itself.
+- **Take a backup.** Your bindings, settings, entities and automations stay as they
+  are, but going back to 0.6.1 is not safe once a binding uses something 0.6.1 does
+  not know (several lights, *Run actions*, a cover or helper action, the new hold
+  and turn-on settings). Restore the backup instead of downgrading.
+- **What behaves differently:** holding a wheel's centre button on a cover moves the
+  cover and stops it on release instead of stepping its position; the
+  `ikea_bilresa_event` bus also carries `short_release`; the smooth-dimming
+  blueprint is no longer shipped (automations made from it keep working).
+
+### Not verified on hardware
+- **Stopping a real cover when the Matter Server restarts during a hold.** The
+  integration retries the stop after the connection returns, for at most two
+  minutes. This was tested in an isolated Home Assistant only. Until somebody has
+  seen it work, do not rely on a hold as the only way to stop a motor: keep another
+  way at hand.
+- The additions under *Since 0.7.0-rc.8* were tested with a virtual remote and demo
+  lights, not with a physical remote or lamp, unless an entry says otherwise. The
+  open checks are in `docs/HARDWARE_TEST.md`.
+
+### Highlights since 0.6.1
+- **A redesigned panel and binding editor** that show what each gesture will do, in
+  English, Czech and German.
+- **An action for every gesture.** A double press, a triple press and a hold each
+  have their own action and target: lights, covers (also tilt), media players,
+  helpers, scenes, scripts, or any Home Assistant actions set in the panel.
+- **One binding for several lights**, which keep following the wheel together.
+- **Holds that do more:** move a cover and stop it on release, change the colour
+  temperature or colour, with an adjustable speed.
+- **Home Assistant's own button triggers** for both remotes from 2026.12.
+- **Far less work on installations with many Matter devices**, where updates of other
+  devices could freeze Home Assistant. (Issue #21.)
+- **Fixes for scrolling** with Zigbee2MQTT light groups, slow fades and Adaptive
+  Lighting, and for a press right after a scroll.
+- **Ready for Home Assistant 2027.1**; the minimum stays 2026.8.
+
+### Since 0.7.0-rc.8
+
+#### Added
 
 - **Rotation trace in the panel.** Start, stop and download a bounded,
   pseudonymized diagnostic capture from wheel Diagnostics. Panel recordings
@@ -50,7 +88,7 @@ browser page once, or the panel may still run its old script.
   changes. Asked for by @cnrd
   ([#97](https://github.com/Vituhlos/ha-ikea-bilresa/issues/97)).
 
-### Changed
+#### Changed
 
 - **Home Assistant 2027.1 reports button presses of Matter remotes itself.** The
   *press* entities of this integration would repeat them, and an automation aimed at
@@ -58,7 +96,7 @@ browser page once, or the panel may still run its old script.
   existing ones keep working and move to *Diagnostic*. Nothing changes on older
   versions.
 
-### Fixed
+#### Fixed
 
 - No more warnings about deprecated constants in the log of Home Assistant 2027.1.
 - Switching the wheel to another group right after turning it no longer moves the
@@ -1795,8 +1833,8 @@ cannot be undone without a backup. Take a backup first.
 - Single-instance config flow with automatic Matter Server URL detection.
 - English and Czech translations.
 
-[Unreleased]: https://github.com/Vituhlos/ha-ikea-bilresa/compare/v0.7.0-rc.9...HEAD
-[0.7.0-rc.9]: https://github.com/Vituhlos/ha-ikea-bilresa/compare/v0.7.0-rc.8...v0.7.0-rc.9
+[Unreleased]: https://github.com/Vituhlos/ha-ikea-bilresa/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/Vituhlos/ha-ikea-bilresa/compare/v0.6.1...v0.7.0
 [0.7.0-rc.8]: https://github.com/Vituhlos/ha-ikea-bilresa/compare/v0.7.0-rc.7...v0.7.0-rc.8
 [0.7.0-rc.7]: https://github.com/Vituhlos/ha-ikea-bilresa/compare/v0.7.0-rc.6...v0.7.0-rc.7
 [0.7.0-rc.6]: https://github.com/Vituhlos/ha-ikea-bilresa/compare/v0.7.0-rc.5...v0.7.0-rc.6

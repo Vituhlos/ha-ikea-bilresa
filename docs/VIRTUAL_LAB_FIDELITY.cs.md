@@ -145,7 +145,7 @@ Každý krok končí důkazem. Bez něj se nepokračuje.
    typ, endpoint a počet shodné u všech gest, kde není doložená ztráta v síti.
    Čas do 20 ms (jeden sken) po odečtení naměřeného zpoždění sítě.
 
-P1 Run A (zastavení skutečné žaluzie) zůstává samostatná podmínka stabilní 0.7.0.
+P1 Run A (zastavení skutečné žaluzie) neproběhla. Vlastník ji pro stabilní 0.7.0 dne 2. 1. 2027 prominul, zůstává otevřená.
 
 ## Hranice
 
