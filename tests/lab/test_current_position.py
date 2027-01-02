@@ -13,11 +13,9 @@ Sources, both read on 2026-11-17: project-chip/connectedhomeip
 ``packages/model/src/standard/elements/switch.element.ts``.
 
 What a position means to the engine: ``GestureEngine.observe_position`` is told
-the button went back to 0, which ends the host-observed press time. So a
-CurrentPosition of 0 reported during a hold makes the release carry no duration.
-
-The mismatch with the specification is shown here. That it changes anything on
-real hardware is **not** proven; the expected failures say so.
+the button went back to 0. That ends the host-observed press time, so a release
+that arrives later carries the duration up to that report. Until 0.7.0-rc.9 the
+integration followed attribute 0x0000 and never saw a position.
 """
 
 from __future__ import annotations
@@ -26,11 +24,9 @@ from typing import Any
 
 import pytest
 
-from custom_components.ikea_bilresa import const
 from custom_components.ikea_bilresa.matter_core import _position_path
 
 from .fake_matter import E2490_ENDPOINTS, Wire, e2490_node
-from .known_issues import SUSPECTED_CURRENT_POSITION
 
 NODE = 14
 BTN1 = E2490_ENDPOINTS[1]["button"]
@@ -67,19 +63,16 @@ def test_without_a_position_report_the_hold_is_timed_to_the_release(lab) -> None
     assert _release_duration(lab, None) == 1400
 
 
-@SUSPECTED_CURRENT_POSITION
 def test_a_current_position_of_zero_ends_the_observed_press(lab) -> None:
-    """CurrentPosition (0x0001) back at 0 during a hold: the release has no time."""
-    assert _release_duration(lab, SPEC_CURRENT_POSITION, 0) is None
+    """CurrentPosition (0x0001) back at 0 after 0.9 s: the press lasted 0.9 s."""
+    assert _release_duration(lab, SPEC_CURRENT_POSITION, 0) == 900
 
 
-@SUSPECTED_CURRENT_POSITION
 def test_number_of_positions_is_never_a_button_position(lab) -> None:
     """Attribute 0x0000 is NumberOfPositions: reporting it must not touch the press."""
     assert _release_duration(lab, SPEC_NUMBER_OF_POSITIONS, 0) == 1400
 
 
-@SUSPECTED_CURRENT_POSITION
 def test_number_of_positions_is_classified_as_irrelevant_not_invalid(lab) -> None:
     """A valid NumberOfPositions (2) is not a position and is not malformed."""
     lab.load(e2490_node(NODE))
@@ -88,7 +81,6 @@ def test_number_of_positions_is_classified_as_irrelevant_not_invalid(lab) -> Non
     assert lab.record()["ignored"] == {"irrelevant_attribute_update": 1}
 
 
-@SUSPECTED_CURRENT_POSITION
 @pytest.mark.parametrize("value", [2, 5, -1, True, "0", None])
 def test_an_invalid_current_position_is_rejected_as_invalid(lab, value) -> None:
     """CurrentPosition must be 0 or 1 here; anything else is refused and counted."""
@@ -99,28 +91,9 @@ def test_an_invalid_current_position_is_rejected_as_invalid(lab, value) -> None:
     assert lab.actions() == []
 
 
-@SUSPECTED_CURRENT_POSITION
 def test_the_core_source_follows_the_specification_path() -> None:
     """The core Matter source watches endpoint/59/1, not endpoint/59/0."""
     assert _position_path(BTN1) == f"{BTN1}/59/{SPEC_CURRENT_POSITION}"
-
-
-# -- what this branch does today, pinned -------------------------------------
-#
-# These pass now and fail once the constant follows the specification. They show
-# that the expected failures above fail for the declared reason. Delete them with
-# the SUSPECTED_CURRENT_POSITION markers.
-
-
-def test_observed_today_attribute_zero_is_taken_as_the_position(lab) -> None:
-    assert const.ATTR_SWITCH_CURRENT_POSITION == 0
-    assert _release_duration(lab, SPEC_NUMBER_OF_POSITIONS, 0) is None
-    assert _position_path(BTN1) == f"{BTN1}/59/0"
-
-
-def test_observed_today_the_specification_attribute_is_ignored(lab) -> None:
-    assert _release_duration(lab, SPEC_CURRENT_POSITION, 0) == 1400
-    assert lab.record()["ignored"]["irrelevant_attribute_update"] == 1
 
 
 # -- controlled rejection that does not depend on the constant ---------------

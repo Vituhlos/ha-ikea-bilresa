@@ -77,6 +77,10 @@ browser page once, or the panel may still run its old script.
   work in it any more, however many there are. By @ThomasRitter75
   ([#98](https://github.com/Vituhlos/ha-ikea-bilresa/pull/98)), a follow-up to
   [#21](https://github.com/Vituhlos/ha-ikea-bilresa/issues/21).
+- The integration now reads the remote's real switch position. It followed the
+  wrong attribute of the Matter Switch cluster (the number of positions) and never
+  saw one. The position only ends the observed duration of a press; no action
+  depends on it.
 - A new light binding made in Home Assistant's own form (Settings, Devices &
   services) shows the target picker again instead of failing with "Value should
   be a list". The form no longer sends an empty default for the target; the

@@ -36,7 +36,7 @@ WebSocket interface. The integration relies only on this passive subset:
   refreshes BILRESA metadata but is never interpreted as a physical gesture.
 - `attribute_updated` uses
   `[node_id, "endpoint/cluster/attribute", value]`. Switch
-  `CurrentPosition` (`*/59/0`) is consumed only as a button release/stuck-state
+  `CurrentPosition` (`*/59/1`; `*/59/0` is NumberOfPositions) is consumed only as a button release/stuck-state
   safety hint. A rotary endpoint returns to zero for an individual notch while
   its cumulative multi-press sequence may still be active, so the attribute
   never clears rotary counts. Attribute updates may be coalesced under
@@ -146,7 +146,7 @@ still open for these versions.
 - Through the core client, `Switch.CurrentPosition` is received through
   `subscribe_events(callback, event_filter, node_filter, attr_path_filter)`, with
   one subscription per BILRESA node and switch endpoint (path
-  `<endpoint>/59/0`). The callback is called only with `(event, new_value)`, so
+  `<endpoint>/59/1`). The callback is called only with `(event, new_value)`, so
   node and path are bound to it when it is registered. Node and server events
   (`node_added`, `node_updated`, `node_removed`, `node_event`,
   `server_shutdown`) are subscribed one by one with an event filter each, so no
@@ -159,7 +159,9 @@ still open for these versions.
   kept a catch-all subscription for node and server events) was tested on Home
   Assistant 2026.12.1 with a scroll wheel and a dual button. The
   per-event-type subscriptions (`8d0ca27`) were tested afterwards by the same
-  contributor, including rotation and presses. See the
+  contributor, including rotation and presses. Both followed `*/59/0`, which
+  never changes; the path `*/59/1` (2027-01-02) has run with the stock server and a
+  virtual wheel only. See the
   two 2026-12-09 entries in `docs/HARDWARE_TEST.md`.
 - The tests run against 2026.11 need Home Assistant's own test package
   (`pytest-homeassistant`); the community package stopped at 2026.10.4. The tests

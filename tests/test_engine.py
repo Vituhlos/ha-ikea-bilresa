@@ -675,17 +675,53 @@ def test_hold_duration_uses_one_uninterrupted_monotonic_press(
     assert release.observed_duration_ms == 2250
 
 
-def test_current_position_release_invalidates_observed_duration(
+def test_current_position_release_bounds_observed_duration(
     wheel: BilresaWheel,
 ) -> None:
-    engine = GestureEngine(clock=lambda: 10.0)
+    """A position report can precede LongRelease; the duration must survive it."""
+    now = 10.0
+    engine = GestureEngine(clock=lambda: now)
     engine.process(wheel, _decoded(3, ROLE_BUTTON, "initial_press"))
+    engine.observe_position(NODE, 3, 1)
+    now = 12.0
     engine.observe_position(NODE, 3, 0)
+    now = 12.5
 
     release = engine.process(wheel, _decoded(3, ROLE_BUTTON, "long_release"))
 
     assert release is not None
-    assert release.observed_duration_ms is None
+    assert release.observed_duration_ms == 2000
+
+
+def test_a_pressed_position_after_a_stale_release_report_keeps_the_press(
+    wheel: BilresaWheel,
+) -> None:
+    now = 10.0
+    engine = GestureEngine(clock=lambda: now)
+    engine.process(wheel, _decoded(3, ROLE_BUTTON, "initial_press"))
+    engine.observe_position(NODE, 3, 0)
+    engine.observe_position(NODE, 3, 1)
+    now = 13.0
+
+    release = engine.process(wheel, _decoded(3, ROLE_BUTTON, "long_release"))
+
+    assert release is not None
+    assert release.observed_duration_ms == 3000
+
+
+def test_a_late_hold_stays_stale_after_a_release_position(
+    wheel: BilresaWheel,
+) -> None:
+    """The release report must not make an old press look like a live hold."""
+    now = 10.0
+    engine = GestureEngine(clock=lambda: now)
+    engine.process(wheel, _decoded(3, ROLE_BUTTON, "initial_press"))
+    now = 10.2
+    engine.observe_position(NODE, 3, 0)
+    now = 40.0
+
+    assert engine.process(wheel, _decoded(3, ROLE_BUTTON, "long_press")) is None
+    assert engine.stale_holds_dropped == 1
 
 
 def test_zero_press_completion_is_not_reinterpreted_as_single(

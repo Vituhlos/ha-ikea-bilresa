@@ -193,7 +193,7 @@ def test_current_position_is_forwarded_only_as_engine_safety_hint(
     coordinator._engine.observe_position = Mock()
     coordinator._dispatch = Mock()
 
-    coordinator._on_event("attribute_updated", [12, "1/59/0", 0])
+    coordinator._on_event("attribute_updated", [12, "1/59/1", 0])
 
     coordinator._engine.observe_position.assert_called_once_with(12, 1, 0)
     coordinator._dispatch.assert_not_called()

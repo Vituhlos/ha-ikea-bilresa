@@ -188,9 +188,8 @@ mostly comes back; hold ramps on pair and wheel bindings that target a light; wi
 faults, a `malformed` count. While a target is unavailable the lab's core skips a
 call to it (history `skipped_unavailable`), as core's entity service call does; the
 effect oracles treat a drop-out as an outside change. `--effects` removes the
-availability ops. The integration follows attribute `59/0`, not `59/1`
-(`known_issues.SUSPECTED_CURRENT_POSITION`), so faithful position reports reach
-only its "irrelevant attribute" path; the generator does not fake `59/0` positions.
+availability ops. Position reports reach `GestureEngine.observe_position`; the
+NumberOfPositions report ends on the "irrelevant attribute" path.
 
 Every report has `diagnostics` (outside the digest): the coordinator's counters
 (`event_counts`, `ignored_counts`, `actions_dispatched`, `actions_suppressed`,

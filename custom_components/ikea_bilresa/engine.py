@@ -100,6 +100,9 @@ class GestureEngine:
         # direction.
         self._open_turns: dict[tuple[int, str], tuple[int, float]] = {}
         self._press_started: dict[tuple[int, int], float] = {}
+        # When Switch.CurrentPosition returned to 0 during that press. The report
+        # can precede LongRelease, which then still gets the observed duration.
+        self._press_released: dict[tuple[int, int], float] = {}
         # The unfinished press each node last started, as (endpoint, start): after
         # a group change the E2490 reports a hold on another endpoint than its
         # press (emulated original firmware), and that hold is still live. Only
@@ -221,6 +224,7 @@ class GestureEngine:
         key = (wheel.node_id, endpoint_id)
         if event_type == SWITCH_EVENT_NAMES[EVT_INITIAL_PRESS]:
             self._press_started[key] = self._clock()
+            self._press_released.pop(key, None)
             self._node_press_started[wheel.node_id] = (
                 endpoint_id,
                 self._press_started[key],
@@ -248,7 +252,10 @@ class GestureEngine:
             # Opt-in event: existing completed-click bindings keep their semantics.
             return WheelAction(**base, type=ACTION_SHORT_RELEASE)
 
-        observed_duration_ms = self._observed_duration_ms(key)
+        # A hold is judged by its age now, never by an earlier position report.
+        observed_duration_ms = self._observed_duration_ms(
+            key, None if event_type == _LONG_PRESS else self._press_released.get(key)
+        )
         if event_type == _COMPLETE:
             self._press_started.pop(key, None)
             self._cross_holds.discard(key)
@@ -332,12 +339,14 @@ class GestureEngine:
         # initial_press / ongoing -> not actionable on a button
         return None
 
-    def _observed_duration_ms(self, key: tuple[int, int]) -> int | None:
+    def _observed_duration_ms(
+        self, key: tuple[int, int], released: float | None = None
+    ) -> int | None:
         """Return a bounded host-observed duration for one uninterrupted press."""
         started = self._press_started.get(key)
         if started is None:
             return None
-        elapsed = self._clock() - started
+        elapsed = (self._clock() if released is None else released) - started
         if elapsed < 0:
             return None
         return min(round(elapsed * 1000), 3_600_000)
@@ -353,8 +362,10 @@ class GestureEngine:
         """
         key = (node_id, endpoint_id)
         self._positions[key] = position
-        if position == 0:
-            self._press_started.pop(key, None)
+        if position != 0:
+            self._press_released.pop(key, None)
+        elif key in self._press_started:
+            self._press_released.setdefault(key, self._clock())
 
     def reset(self) -> None:
         """Drop all gesture state (e.g. on reconnect)."""
@@ -363,6 +374,7 @@ class GestureEngine:
         self._open_turns.clear()
         self._positions.clear()
         self._press_started.clear()
+        self._press_released.clear()
         self._node_press_started.clear()
         self._cross_holds.clear()
         self._stale_holds.clear()

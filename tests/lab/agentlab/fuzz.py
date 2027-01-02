@@ -449,9 +449,8 @@ def _generate_v2(seed: int, options: Options) -> dict[str, Any]:
     return recording
 
 
-# Switch.CurrentPosition is attribute 1. The integration follows attribute 0
-# (known_issues.SUSPECTED_CURRENT_POSITION), so these reports reach only its
-# "irrelevant" path, which is what a real device would cause today.
+# Switch.CurrentPosition is attribute 1; these reports reach
+# ``GestureEngine.observe_position``.
 SWITCH_POSITION = "{}/59/1"
 BATTERY = "0/47/12"  # PowerSource.BatPercentRemaining: an attribute the hint ignores
 E2489_ENDPOINT = {"ep1": 1, "ep2": 2}
@@ -489,9 +488,8 @@ def _extras(recording: dict[str, Any], seed: int, faults: bool) -> None:
     for name, model in models.items():
         if rng.random() < 0.3:
             starts = [op["at"] for op in ops if op.get("device") == name] or [3]
-            # shortcut: the tick can fall inside a hold (released while pressed);
-            # harmless while the integration ignores attribute 1, draw an idle tick
-            # once it follows it (that changes every v2 seed).
+            # shortcut: the tick can fall inside a hold (released while pressed).
+            # It only shortens the observed duration; no action depends on it.
             at = max(rng.choice(starts) - 1, 0)
             endpoint = rng.choice((1, 2) if model == "E2489" else range(1, 10))
             added.append(_attr(name, SWITCH_POSITION.format(endpoint), 0, at))

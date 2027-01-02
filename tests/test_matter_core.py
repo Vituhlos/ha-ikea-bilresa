@@ -30,13 +30,13 @@ _WHEEL_ATTRIBUTES: dict[str, Any] = {
     "0/29/3": [1, 2, 3],
     "1/59/65532": 22,
     "1/29/4": [{"1": 8, "2": 6, "3": "1"}, {"1": 67, "2": 3}],
-    "1/59/0": 0,
+    "1/59/1": 0,
     "2/59/65532": 22,
     "2/29/4": [{"1": 8, "2": 6, "3": "1"}, {"1": 67, "2": 4}],
-    "2/59/0": 0,
+    "2/59/1": 0,
     "3/59/65532": 30,
     "3/29/4": [{"1": 8, "2": 6, "3": "1"}, {"1": 67, "2": 8, "3": "button"}],
-    "3/59/0": 0,
+    "3/59/1": 0,
 }
 
 
@@ -147,7 +147,7 @@ class FakeMatterClient:
 
     def set_position(self, endpoint_id: int, value: int) -> None:
         node_id = self._nodes[0].node_data.node_id
-        self.update_attribute(node_id, f"{endpoint_id}/59/0", value)
+        self.update_attribute(node_id, f"{endpoint_id}/59/1", value)
 
 
 class FakeConfigEntries:
@@ -226,7 +226,7 @@ async def test_restores_attribute_path_context_from_core_node_cache(
 
     client.set_position(1, 1)
 
-    assert events[-1] == ("attribute_updated", [12, "1/59/0", 1])
+    assert events[-1] == ("attribute_updated", [12, "1/59/1", 1])
 
 
 @pytest.mark.asyncio
@@ -381,7 +381,7 @@ class BusyMatterClient(FakeMatterClient):
                 table = CountingAttributes(
                     {
                         "0/40/3": "Some Matter light",
-                        "1/59/0": 0,
+                        "1/59/1": 0,
                         **{
                             f"1/{cluster}/{attribute}": 0
                             for cluster in range(60, 60 + attributes // 10)
@@ -416,9 +416,9 @@ async def test_subscribes_only_to_bilresa_switch_positions(monkeypatch) -> None:
     await _started(monkeypatch, client)
 
     assert client.position_subscriptions() == {
-        "attribute_updated/12/1/59/0",
-        "attribute_updated/12/2/59/0",
-        "attribute_updated/12/3/59/0",
+        "attribute_updated/12/1/59/1",
+        "attribute_updated/12/2/59/1",
+        "attribute_updated/12/3/59/1",
     }
 
 
@@ -432,11 +432,11 @@ async def test_dual_button_positions_are_subscribed(monkeypatch) -> None:
     _source, events = await _started(monkeypatch, client)
 
     assert client.position_subscriptions() == {
-        "attribute_updated/9001/1/59/0",
-        "attribute_updated/9001/2/59/0",
+        "attribute_updated/9001/1/59/1",
+        "attribute_updated/9001/2/59/1",
     }
-    client.update_attribute(9001, "2/59/0", 1)
-    assert events[-1] == ("attribute_updated", [9001, "2/59/0", 1])
+    client.update_attribute(9001, "2/59/1", 1)
+    assert events[-1] == ("attribute_updated", [9001, "2/59/1", 1])
 
 
 @pytest.mark.asyncio
@@ -466,7 +466,7 @@ async def test_updates_from_other_devices_reach_no_callback(monkeypatch) -> None
 
     for node_id in (1, 2, 40):
         for _ in range(20):
-            client.update_attribute(node_id, "1/59/0", 1)
+            client.update_attribute(node_id, "1/59/1", 1)
             client.update_attribute(node_id, "1/60/0", 7)
     # Other attributes of the BILRESA itself are not subscribed either.
     client.update_attribute(12, "0/40/3", "BILRESA scroll wheel")
@@ -490,12 +490,12 @@ async def test_updates_convert_no_node_to_a_mapping(monkeypatch) -> None:
 
     events.clear()
     for value in (1, 0) * 10:
-        client.update_attribute(12, "1/59/0", value)
+        client.update_attribute(12, "1/59/1", value)
         client.update_attribute(3, "1/60/0", value)
 
     assert converted == []
     assert events == [
-        ("attribute_updated", [12, "1/59/0", value]) for value in (1, 0) * 10
+        ("attribute_updated", [12, "1/59/1", value]) for value in (1, 0) * 10
     ]
 
 
@@ -505,14 +505,14 @@ async def test_a_changed_position_is_forwarded_once(monkeypatch) -> None:
     _source, events = await _started(monkeypatch, client)
     events.clear()
 
-    client.update_attribute(12, "1/59/0", 0)  # the value at discovery
-    client.update_attribute(12, "1/59/0", 1)
-    client.update_attribute(12, "1/59/0", 1)
-    client.update_attribute(12, "1/59/0", 0)
+    client.update_attribute(12, "1/59/1", 0)  # the value at discovery
+    client.update_attribute(12, "1/59/1", 1)
+    client.update_attribute(12, "1/59/1", 1)
+    client.update_attribute(12, "1/59/1", 0)
 
     assert events == [
-        ("attribute_updated", [12, "1/59/0", 1]),
-        ("attribute_updated", [12, "1/59/0", 0]),
+        ("attribute_updated", [12, "1/59/1", 1]),
+        ("attribute_updated", [12, "1/59/1", 0]),
     ]
 
 
@@ -527,17 +527,17 @@ async def test_node_update_follows_the_endpoint_set(monkeypatch) -> None:
     client.signal("node_updated", node, 12)
 
     assert client.position_subscriptions() == {
-        "attribute_updated/12/1/59/0",
-        "attribute_updated/12/2/59/0",
+        "attribute_updated/12/1/59/1",
+        "attribute_updated/12/2/59/1",
     }
-    client.update_attribute(12, "3/59/0", 1)
-    assert ("attribute_updated", [12, "3/59/0", 1]) not in events
+    client.update_attribute(12, "3/59/1", 1)
+    assert ("attribute_updated", [12, "3/59/1", 1]) not in events
 
     # And comes back.
     node.attributes["0/29/3"] = [1, 2, 3]
     client.signal("node_updated", node, 12)
-    client.update_attribute(12, "3/59/0", 0)
-    assert events[-1] == ("attribute_updated", [12, "3/59/0", 0])
+    client.update_attribute(12, "3/59/1", 0)
+    assert events[-1] == ("attribute_updated", [12, "3/59/1", 0])
 
 
 @pytest.mark.asyncio
@@ -550,9 +550,9 @@ async def test_a_wheel_added_at_runtime_is_subscribed(monkeypatch) -> None:
     node = FakeNodeData(21, wheel_attributes())
     client._nodes.append(SimpleNamespace(node_data=node))
     client.signal("node_added", node, 21)
-    client.update_attribute(21, "1/59/0", 1)
+    client.update_attribute(21, "1/59/1", 1)
 
-    assert events[-1] == ("attribute_updated", [21, "1/59/0", 1])
+    assert events[-1] == ("attribute_updated", [21, "1/59/1", 1])
 
 
 @pytest.mark.asyncio
@@ -590,7 +590,7 @@ async def test_reattach_moves_position_subscriptions(monkeypatch) -> None:
     assert first.subscription_keys() == []
     assert len(second.position_subscriptions()) == 3
     second.set_position(1, 1)
-    assert events[-1] == ("attribute_updated", [12, "1/59/0", 1])
+    assert events[-1] == ("attribute_updated", [12, "1/59/1", 1])
 
 
 @pytest.mark.asyncio

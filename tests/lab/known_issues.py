@@ -60,18 +60,6 @@ MISSING_FEATURE_VOLUME_OVER_LIMIT = _expected_failure(
     condition=not (HAS_MAX_VOLUME and HAS_VOLUME_OVER_LIMIT),
 )
 
-SUSPECTED_CURRENT_POSITION = _expected_failure(
-    "SUSPECTED DEFECT (spec mismatch; real hardware impact not proven)"
-    " | Matter Switch cluster 0x003B: NumberOfPositions is 0x0000 and"
-    " CurrentPosition is 0x0001 (project-chip/connectedhomeip data_model/1.3 and"
-    " 1.4 Switch.xml; matter.js switch.element.ts) | const.py"
-    " ATTR_SWITCH_CURRENT_POSITION is 0, so the coordinator and the core Matter"
-    " source follow attribute 0x0000 and ignore 0x0001"
-    " | remove when the constant (and matter_core._SWITCH_CURRENT_POSITION_"
-    "ATTRIBUTE_ID) follow the specification, or a raw capture shows the device"
-    " really reports its position at attribute 0"
-)
-
 # The four below come from the Agent Lab experiment pack (tests/lab/agentlab). Each
 # failed under every tick length tried (the tie order changed no run), and the
 # outage and the duplicate are faults of the lab's DELIVERY MODEL: no physical device

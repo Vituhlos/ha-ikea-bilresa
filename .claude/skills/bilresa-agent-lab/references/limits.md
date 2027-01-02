@@ -40,9 +40,7 @@ Name the limits a result depends on whenever you report it.
 - Never reached: event entities and device triggers, the Matter source layers
   (events enter at `coordinator._on_event`), the panel API, the config flow, per-
   wheel settings (disabled channels, dial step), node removal, re-setup of
-  bindings. `Switch.CurrentPosition` reports (`ep/59/1`) are generated but the
-  integration follows `59/0` (`known_issues.SUSPECTED_CURRENT_POSITION`), so
-  `GestureEngine.observe_position` is never called by a faithful report.
+  bindings.
 - Blocked on purpose: user scripts and sequences, area/device/label targets, any
   service no lab target models. See `tests/lab/agentlab/capabilities.py` or
   `python -m tests.lab.agentlab describe`.

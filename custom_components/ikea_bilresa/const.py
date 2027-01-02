@@ -31,7 +31,7 @@ ATTR_BASIC_PRODUCT_NAME = 3
 # Switch cluster attribute (cluster 0x003B). MultiPressMax is the highest press
 # count the endpoint will ever report; the dual button reports 2, the wheel's
 # buttons report 3. An endpoint never emits a completion above this value.
-ATTR_SWITCH_CURRENT_POSITION = 0  # 0x0000  Switch.CurrentPosition
+ATTR_SWITCH_CURRENT_POSITION = 1  # 0x0001  Switch.CurrentPosition
 ATTR_SWITCH_MULTI_PRESS_MAX = 2  # 0x0002  Switch.MultiPressMax
 ATTR_FEATURE_MAP = 0xFFFC  # the cluster's global FeatureMap
 # Switch features: the button reports a long press, and counts multiple presses.

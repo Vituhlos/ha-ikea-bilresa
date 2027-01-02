@@ -536,7 +536,7 @@ REFERENCE_UNITS = {
     ),
     "engine.py": (
         "test_stuck_button_release_duration_is_bounded",
-        "test_current_position_release_invalidates_observed_duration",
+        "test_current_position_release_bounds_observed_duration",
         "test_eager_credits_are_isolated_by_direction_endpoint",
         "test_position_release_does_not_duplicate_eager_single_notch",
     ),
