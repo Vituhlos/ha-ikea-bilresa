@@ -3586,3 +3586,45 @@ test("a switch carries its words inside and reports one change", () => {
     }
   }
 });
+
+test("closing the editor gives the focus back to Edit", () => {
+  const { panel } = editing();
+  const focused = [];
+  panel.shadowRoot.getElementById = (id) => ({ focus: () => focused.push(id) });
+
+  panel._discard();
+
+  assert.deepEqual(focused, ["edit-wheel-a-1"]);
+});
+
+test("a control that has not drawn yet is focused once it has", async () => {
+  const panel = newPanel();
+  let drawn = false;
+  let focused = 0;
+  const control = {
+    isConnected: true,
+    updateComplete: Promise.resolve().then(() => {
+      drawn = true;
+    }),
+    focus() {
+      if (!drawn) throw new Error("nothing to focus yet");
+      focused += 1;
+    },
+  };
+  panel.shadowRoot.getElementById = () => control;
+
+  panel._focusById("x");
+  assert.equal(panel._pendingFocus, "x");
+  await control.updateComplete;
+  await null;
+
+  assert.equal(focused, 1);
+  assert.equal(panel._pendingFocus, null);
+
+  // Replaced by another redraw meanwhile: the new one is not this one's work.
+  control.isConnected = false;
+  panel._focusById("x");
+  await control.updateComplete;
+  await null;
+  assert.equal(focused, 1);
+});

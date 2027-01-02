@@ -1045,8 +1045,12 @@ def test_panel_preserves_focus_across_live_renders() -> None:
     """A new physical event must not silently throw keyboard focus away."""
     asset = _asset()
 
-    assert "const focused = this.shadowRoot.activeElement?.id || null;" in asset
-    assert "getElementById(focused)?.focus({ preventScroll: true })" in asset
+    assert (
+        "const focused = this.shadowRoot.activeElement?.id || this._pendingFocus;"
+        in asset
+    )
+    assert "if (focused) this._focusById(focused);" in asset
+    assert "node.focus({ preventScroll: true });" in asset
 
 
 def test_channel_detail_uses_the_versioned_read_model_actions() -> None:

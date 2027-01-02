@@ -870,6 +870,7 @@ const STYLES = `
     clip-path: inset(50%);
     white-space: nowrap;
   }
+  .binding-form:focus { outline: none; }
   .settings-toggle input:focus-visible {
     outline: 2px solid var(--_accent);
     outline-offset: 2px;
@@ -1958,6 +1959,7 @@ class IkeaBilresaPanel extends HTMLElement {
     this._started = false;
     this._open = null;
     this._view = "channels";
+    this._pendingFocus = null;
     this._activities = [];
     this._activityUnsub = null;
     this._activityPending = false;
@@ -2702,6 +2704,37 @@ class IkeaBilresaPanel extends HTMLElement {
     this._editorMessage = null;
     this._deleteConfirm = false;
     this._render();
+    this._focusEditor();
+  }
+
+  // The button that opened the editor is gone, and keyboard focus with it. The
+  // form takes it: it is named after the channel, and Tab reaches its first
+  // field, without a phone opening a keyboard or a list nobody asked for.
+  _focusEditor() {
+    const form = this.shadowRoot?.querySelector?.(".binding-form");
+    if (!form) return;
+    form.focus({ preventScroll: true });
+  }
+
+  _focusEdit(number) {
+    this._focusById(`edit-${this._open}-${number}`);
+  }
+
+  // Home Assistant's controls have nothing inside to focus until they have
+  // drawn once, and its switch throws when asked before. Until then the id is
+  // remembered, so a second redraw in between does not lose it.
+  _focusById(id) {
+    const node = this.shadowRoot?.getElementById(id);
+    if (!node?.updateComplete) {
+      node?.focus?.({ preventScroll: true });
+      return;
+    }
+    this._pendingFocus = id;
+    node.updateComplete.then(() => {
+      if (this._pendingFocus !== id || !node.isConnected) return;
+      this._pendingFocus = null;
+      if (!this.shadowRoot.activeElement) node.focus({ preventScroll: true });
+    });
   }
 
   // Two press choices are not stored as such: "cycle scenes" is a short press
@@ -2792,9 +2825,11 @@ class IkeaBilresaPanel extends HTMLElement {
   // away: a press within half a second of arming is a double click, not a
   // decision, and an armed button falls back after four seconds.
   _discard() {
+    const number = this._editingChannel;
     if (!this._editorDirty()) {
       this._closeEditor();
       this._render();
+      this._focusEdit(number);
       return;
     }
     const armed = this._discardArmed;
@@ -2805,8 +2840,12 @@ class IkeaBilresaPanel extends HTMLElement {
     if (Date.now() - armed.at < DISCARD_DOUBLE_CLICK_MS) return;
     const then = armed.then;
     this._closeEditor();
-    if (then) then();
-    else this._render();
+    if (then) {
+      then();
+      return;
+    }
+    this._render();
+    this._focusEdit(number);
   }
 
   _armDiscard(then) {
@@ -3895,6 +3934,7 @@ class IkeaBilresaPanel extends HTMLElement {
 
   async _deleteBinding() {
     if (this._editorBusy || !this._editorBinding) return;
+    const number = this._editingChannel;
     this._editorBusy = true;
     this._editorMessage = null;
     this._render();
@@ -3926,6 +3966,7 @@ class IkeaBilresaPanel extends HTMLElement {
     } finally {
       this._editorBusy = false;
       this._render();
+      if (this._editingChannel === null) this._focusEdit(number);
     }
   }
 
@@ -3933,6 +3974,7 @@ class IkeaBilresaPanel extends HTMLElement {
     const isButton = wheel.variant === "dual_button";
     const number = this._controlNumber(wheel, control);
     const form = el("form", "binding-form");
+    form.tabIndex = -1;
     form.setAttribute(
       "aria-label",
       this._t(
@@ -4016,6 +4058,7 @@ class IkeaBilresaPanel extends HTMLElement {
       // belong to rather than in a catch-all "advanced" group at the foot.
       const more = el("button", "more-toggle");
       more.type = "button";
+      more.id = this._fieldId("rotation-more");
       more.setAttribute("aria-expanded", String(this._advancedOpen));
       more.appendChild(el("span", null, this._t("rotation_more")));
       more.appendChild(svg(ICON.chevron, "more-chevron"));
@@ -4208,6 +4251,7 @@ class IkeaBilresaPanel extends HTMLElement {
 
     const actions = el("div", "form-actions");
     const save = el("button", "action-button", this._t("save_binding"));
+    save.id = `save-${this._open}-${this._editingChannel}-form`;
     save.type = "submit";
     save.dataset.primary = "true";
     save.disabled = this._editorBusy;
@@ -4274,9 +4318,11 @@ class IkeaBilresaPanel extends HTMLElement {
     // is the same, and an empty one simply starts from the defaults.
     const edit = el("button", "action-button", this._t("edit_binding"));
     edit.type = "button";
+    edit.id = `edit-${this._open}-${number}`;
     edit.addEventListener("click", () => this._requestEditor(wheel, channel));
     const busy = el("div", "header-editing");
     const save = el("button", "action-button", this._t("save_short"));
+    save.id = `save-${this._open}-${number}-header`;
     save.type = "button";
     save.dataset.primary = "true";
     save.disabled = this._editorBusy;
@@ -4922,7 +4968,7 @@ class IkeaBilresaPanel extends HTMLElement {
   // Back to the control that was used, unless the owner went elsewhere.
   _restoreSettingsFocus(id) {
     if (!id || this.shadowRoot?.activeElement) return;
-    this.shadowRoot?.getElementById(id)?.focus?.({ preventScroll: true });
+    this._focusById(id);
   }
 
   // Unsaved fields, including ones edited during the refresh, stay the owner's;
@@ -6181,14 +6227,15 @@ class IkeaBilresaPanel extends HTMLElement {
   }
 
   _render() {
-    const focused = this.shadowRoot.activeElement?.id || null;
+    const focused = this.shadowRoot.activeElement?.id || this._pendingFocus;
     const style = document.createElement("style");
     style.textContent = STYLES;
     const main = el("main");
     main.appendChild(this._body());
     this.shadowRoot.replaceChildren(style, this._header(), main);
     this._readableLabel();
-    if (focused) this.shadowRoot.getElementById(focused)?.focus({ preventScroll: true });
+    this._pendingFocus = null;
+    if (focused) this._focusById(focused);
   }
 
   // A theme may give the accent and the text on it one colour (issue #22). The
