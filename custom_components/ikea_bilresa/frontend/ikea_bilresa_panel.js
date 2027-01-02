@@ -134,6 +134,8 @@ const ICON = {
   external: "M5,17.59L15.59,7H9V5H19V15H17V8.41L6.41,19L5,17.59Z",
   arrowDown:
     "M11,4H13V16L18.5,10.5L19.92,11.92L12,19.84L4.08,11.92L5.5,10.5L11,16V4Z",
+  trash:
+    "M19,4H15.5L14.5,3H9.5L8.5,4H5V6H19M6,19A2,2 0 0,0 8,21H16A2,2 0 0,0 18,19V7H6V19Z",
   remove:
     "M19,6.41L17.59,5L12,10.59L6.41,5L5,6.41L10.59,12L5,17.59L6.41,19L12,13.41L17.59,19L19,17.59L13.41,12L19,6.41Z",
   refresh:
@@ -1002,8 +1004,11 @@ const STYLES = `
     opacity: 0.4;
     filter: grayscale(1);
   }
-  .channel-action[data-state="warning"] .channel-action-value {
-    color: var(--error-color, var(--_ink));
+  .channel-action-target .channel-warn {
+    inline-size: 18px;
+    block-size: 18px;
+    margin-inline-end: var(--_space-1);
+    vertical-align: text-bottom;
   }
   /* The footer's line spans the card like every other line in the editor. */
   .channel-detail .form-actions,
@@ -1043,10 +1048,12 @@ const STYLES = `
   }
   /* A running trace must not look like a stopped one. */
   .facts dd[data-state="recording"] {
-    color: var(--error-color, #db4437);
     font-weight: 600;
   }
-  .facts dd[data-state="recording"]::before { content: "\\25CF\\00a0"; }
+  .facts dd[data-state="recording"]::before {
+    content: "\\25CF\\00a0";
+    color: var(--error-color, #db4437);
+  }
   .facts {
     margin: 0;
     padding: 0;
@@ -1116,8 +1123,8 @@ const STYLES = `
   }
   .action-button[data-danger="true"] {
     border-color: var(--error-color, var(--_ink));
-    color: var(--error-color, var(--_ink));
   }
+  .action-button[data-danger="true"] svg { fill: var(--error-color, currentColor); }
   .action-button[data-apart="true"] {
     margin-inline-start: auto;
     border-color: transparent;
@@ -1259,11 +1266,12 @@ const STYLES = `
   .discard-button { display: inline-grid; }
   .discard-button > span { grid-area: 1 / 1; }
   .discard-button > [data-hidden="true"] { visibility: hidden; }
-  /* Armed: one more press throws the changes away. */
+  /* Armed: one more press throws the changes away. White on the error colour
+     is short of 4.5:1, so the colour is a tint and a ring, not the ground. */
   .discard-button[data-armed="true"] {
     border-color: var(--error-color, #db4437);
-    background: var(--error-color, #db4437);
-    color: var(--text-primary-color, #fff);
+    background: color-mix(in srgb, var(--error-color, #db4437) 16%, var(--_card));
+    box-shadow: inset 0 0 0 1px var(--error-color, #db4437);
   }
   .scene-button:disabled { opacity: 0.35; cursor: default; }
   .scene-add { display: grid; gap: var(--_space-1); }
@@ -1304,8 +1312,12 @@ const STYLES = `
   }
   .field-check { display: flex; align-items: center; gap: var(--_space-2, 8px); }
   .field-error {
-    color: var(--error-color, var(--_ink));
+    color: var(--_ink);
     font-weight: var(--ha-font-weight-medium, 500);
+  }
+  .field-error::before {
+    content: "\\25CF\\00a0";
+    color: var(--error-color, currentColor);
   }
   .form-message {
     margin: 0;
@@ -4261,6 +4273,8 @@ class IkeaBilresaPanel extends HTMLElement {
       const remove = el("button", "action-button", this._t("delete_binding"));
       remove.type = "button";
       remove.dataset.danger = "true";
+      remove.id = `delete-${this._open}-${this._editingChannel}`;
+      remove.prepend(svg(ICON.trash));
       // Pushed to the far end of the row: a slip next to Save must not land on
       // the one action that throws the binding away.
       remove.dataset.apart = "true";
@@ -4294,6 +4308,7 @@ class IkeaBilresaPanel extends HTMLElement {
       );
       deleteButton.type = "button";
       deleteButton.dataset.danger = "true";
+      deleteButton.prepend(svg(ICON.trash));
       deleteButton.addEventListener("click", () => this._deleteBinding());
       confirm.appendChild(deleteButton);
       const keep = el("button", "action-button", this._t("keep_binding"));
@@ -4711,9 +4726,13 @@ class IkeaBilresaPanel extends HTMLElement {
         item.appendChild(label);
         item.appendChild(el("span", "channel-action-value", row.action));
         item.appendChild(el("span", "channel-action-dot", row.target ? "·" : ""));
-        item.appendChild(
-          el("span", "channel-action-value channel-action-target", row.target || ""),
+        const target = el(
+          "span",
+          "channel-action-value channel-action-target",
+          row.target || "",
         );
+        if (row.warning) target.prepend(svg(ICON.alert, "channel-warn"));
+        item.appendChild(target);
         actions.appendChild(item);
       }
       card.appendChild(actions);
