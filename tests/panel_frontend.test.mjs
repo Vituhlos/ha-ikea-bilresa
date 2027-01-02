@@ -3554,3 +3554,35 @@ test("setting up a channel from the Live test keeps a draft", () => {
   panel._discard();
   assert.equal(panel._editingChannel, 2);
 });
+
+// -- switches and keyboard focus --------------------------------------------
+
+test("a switch carries its words inside and reports one change", () => {
+  for (const native of [false, true]) {
+    const panel = newPanel();
+    if (native) registry.set("ha-switch", class {});
+    try {
+      withFakeDom(() => {
+        const changes = [];
+        const node = panel._switch({
+          id: "x",
+          label: "Active",
+          detail: "Channel 1",
+          checked: true,
+          onChange: (value) => changes.push(value),
+        });
+        assert.equal(node.tag, native ? "ha-switch" : "label");
+        const input = walk(node).find((item) => item.id === "x");
+        assert.equal(input.checked, true);
+        const words = node.children.map((child) => child.textContent).join("");
+        assert.equal(words, "Active · Channel 1");
+
+        input.checked = false;
+        input.listeners.change();
+        assert.deepEqual(changes, [false]);
+      });
+    } finally {
+      registry.delete("ha-switch");
+    }
+  }
+});

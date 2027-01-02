@@ -829,21 +829,46 @@ const STYLES = `
     padding-block-start: var(--_space-4);
     border-block-start: 1px solid var(--_border);
   }
-  .channel-external-row {
-    display: flex;
+  .channel-external .field-help { margin-block: 0; }
+  .switch-row {
+    display: inline-flex;
     align-items: center;
     gap: var(--_space-3);
     min-block-size: 44px;
-  }
-  .channel-external-label {
     color: var(--_ink);
     font-size: var(--ha-font-size-m, 14px);
     cursor: pointer;
   }
-  .channel-external .field-help { margin-block: 0; }
-  .channel-switch-label {
-    color: var(--_ink-dim);
-    font-size: var(--ha-font-size-m, 14px);
+  .switch-row input {
+    inline-size: 18px;
+    block-size: 18px;
+    margin: 0;
+    accent-color: var(--_accent);
+    cursor: pointer;
+  }
+  .switch-row input:focus-visible {
+    outline: 2px solid var(--_accent);
+    outline-offset: 2px;
+  }
+  /* Home Assistant's switch stacks its row over an unused hint. */
+  ha-switch.switch-row {
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+  }
+  .switch-row::part(base) { align-items: center; gap: var(--_space-3); }
+  .switch-row::part(label) { margin: 0; line-height: var(--ha-line-height-normal, 1.6); }
+  /* "Active" reads before its switch, and a detail only a screen reader gets. */
+  .switch-row[data-label-first="true"] { color: var(--_ink-dim); }
+  .switch-row[data-label-first="true"]:not(ha-switch),
+  .switch-row[data-label-first="true"]::part(base) { flex-direction: row-reverse; }
+  .switch-detail {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
   .settings-toggle input:focus-visible {
     outline: 2px solid var(--_accent);
@@ -4968,6 +4993,50 @@ class IkeaBilresaPanel extends HTMLElement {
 
   // Whether a selector position exists at all. A switch applies at once, like
   // every other switch in Home Assistant, so there is no Save for it.
+  // A switch with its words inside it: one target to press, one name to read
+  // out, one line to sit on. ha-switch does all three when its label is its
+  // content; a label outside it reaches neither its input nor its centre line.
+  _switch({ id, label, detail, checked, describedBy, onChange }) {
+    const native = Boolean(customElements.get("ha-switch"));
+    const node = el(native ? "ha-switch" : "label", "switch-row");
+    const input = native ? node : el("input");
+    if (!native) {
+      input.type = "checkbox";
+      node.appendChild(input);
+      this._redrawWithSwitch();
+    }
+    input.id = id;
+    input.checked = checked;
+    input.disabled = this._settingsBusy;
+    // The change is saved at once, which is when Home Assistant vibrates.
+    if (native) input.haptic = true;
+    if (describedBy) input.setAttribute("aria-describedby", describedBy);
+    input.addEventListener("change", () => onChange(input.checked));
+    node.appendChild(el("span", null, label));
+    if (detail) node.appendChild(el("span", "switch-detail", ` · ${detail}`));
+    return node;
+  }
+
+  // Home Assistant loads its switch when a page first needs one. Opened before
+  // that, the panel shows its own box and takes the switch over when it comes.
+  _redrawWithSwitch() {
+    if (this._awaitsSwitch || !customElements.whenDefined) return;
+    this._awaitsSwitch = true;
+    customElements.whenDefined("ha-switch").then(() => {
+      if (this._editingChannel !== null && this._formHasFocus()) {
+        this._renderDeferred = true;
+      } else {
+        this._render();
+      }
+    });
+    // Its boolean selector brings the switch along; off screen, never shown.
+    if (!customElements.get("ha-selector")) return;
+    const loader = document.createElement("ha-selector");
+    loader.hidden = true;
+    loader.selector = { boolean: {} };
+    this.shadowRoot?.appendChild?.(loader);
+  }
+
   _channelSwitch(wheel, channel) {
     const draft = this._settingsStateFor(wheel);
     const key = String(channel.channel);
@@ -4983,40 +5052,16 @@ class IkeaBilresaPanel extends HTMLElement {
       this._saveSettings(wheel, "channels");
     };
     const id = `settings-${wheel.key}-channel-${key}`;
-    // No visible label, as the switches in Home Assistant's automation list:
-    // a fixed "Active" beside it read the same in both states, and the
-    // dimmed card with its note already says when the channel is off.
-    const control = this._haSelector({
+    const control = this._switch({
       id,
-      selector: { boolean: {} },
-      value: draft.channel_enabled[key] !== false,
-      required: false,
+      label: this._t("channel_switch_label"),
+      // Three switches called "Active" are one too many to tell apart by ear.
+      detail: this._t("channel_title", { channel: channel.channel }),
+      checked: draft.channel_enabled[key] !== false,
       onChange: apply,
     });
-    if (control) {
-      control.disabled = this._settingsBusy;
-      control.setAttribute(
-        "aria-label",
-        this._t("settings_channel_enabled", { channel: channel.channel }),
-      );
-      wrap.appendChild(control);
-    } else {
-      const row = el("label", "settings-toggle");
-      const box = el("input");
-      box.id = id;
-      box.type = "checkbox";
-      box.checked = draft.channel_enabled[key] !== false;
-      box.disabled = this._settingsBusy;
-      box.setAttribute(
-        "aria-label",
-        this._t("settings_channel_enabled", { channel: channel.channel }),
-      );
-      box.addEventListener("change", () => apply(box.checked));
-      row.appendChild(box);
-      wrap.appendChild(row);
-    }
-    // Names the switch, so it is not mistaken for the note switch below.
-    wrap.prepend(el("span", "channel-switch-label", this._t("channel_switch_label")));
+    control.dataset.labelFirst = "true";
+    wrap.appendChild(control);
     if (this._settingsMessageChannel === key) {
       // Left of the switch, so a failure message does not push it aside.
       const status = this._settingsStatus("channels");
@@ -5043,38 +5088,15 @@ class IkeaBilresaPanel extends HTMLElement {
     const id = `settings-${wheel.key}-external-${key}`;
     const label = this._t("channel_external_switch");
     const helpId = `${id}-help`;
-    // The label is ours, not the selector's: the selector would push it to
-    // one edge and its switch to the other.
-    const control = this._haSelector({
-      id,
-      selector: { boolean: {} },
-      value: external,
-      required: false,
-      onChange: apply,
-    });
-    const row = el("div", "channel-external-row");
-    if (control) {
-      control.disabled = this._settingsBusy;
-      control.setAttribute("aria-label", label);
-      control.setAttribute("aria-describedby", helpId);
-      row.appendChild(control);
-      const text = el("label", "channel-external-label", label);
-      text.setAttribute("for", id);
-      row.appendChild(text);
-    } else {
-      const box = el("input");
-      box.id = id;
-      box.type = "checkbox";
-      box.checked = external;
-      box.disabled = this._settingsBusy;
-      box.setAttribute("aria-describedby", helpId);
-      box.addEventListener("change", () => apply(box.checked));
-      const text = el("label", "channel-external-label", label);
-      text.setAttribute("for", id);
-      row.appendChild(box);
-      row.appendChild(text);
-    }
-    wrap.appendChild(row);
+    wrap.appendChild(
+      this._switch({
+        id,
+        label,
+        checked: external,
+        describedBy: helpId,
+        onChange: apply,
+      }),
+    );
     const help = el("p", "field-help", this._t("channel_external_body"));
     help.id = helpId;
     wrap.appendChild(help);
