@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
+from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
@@ -40,6 +41,11 @@ WHEEL_SERIAL = ("matter", "serial_WHEEL0001")
 BUTTON_SERIAL = ("matter", "serial_BUTTON0001")
 
 PLATFORMS = {"event": event, "number": number, "switch": switch}
+
+
+def _natives(node: int, endpoints) -> list[str]:
+    """The standard button entities, which only a core that knows them gets."""
+    return [f"{node}_ep{ep}_button" for ep in endpoints] * event.NATIVE_BUTTON_EVENTS
 
 
 def _wheel() -> BilresaWheel:
@@ -75,9 +81,15 @@ class _Instance:
     """A config entry with a real coordinator, minus the Matter connection."""
 
     def __init__(
-        self, hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, *wheels
+        self,
+        hass: HomeAssistant,
+        monkeypatch: pytest.MonkeyPatch,
+        *wheels,
+        core_buttons: bool = False,
     ) -> None:
         self.hass = hass
+        # The same registry on every core; the 2027.1 behaviour has its own test.
+        monkeypatch.setattr(event, "CORE_BUTTON_EVENTS", core_buttons)
         self.matter = MockConfigEntry(domain="matter", data={"url": MATTER_URL})
         self.matter.add_to_hass(hass)
         self.entry = MockConfigEntry(domain=DOMAIN)
@@ -149,11 +161,11 @@ async def test_linked_entities_register_on_the_matter_device(
         [f"{WHEEL_NODE}_ch{c}" for c in (1, 2, 3)]
         + [f"{WHEEL_NODE}_ch{c}_dial" for c in (1, 2, 3)]
         + [f"{WHEEL_NODE}_ch{c}_button" for c in (1, 2, 3)]
+        + _natives(WHEEL_NODE, (3, 6, 9))
     )
-    assert sorted(by_device[button_device.id]) == [
-        f"{BUTTON_NODE}_ep1",
-        f"{BUTTON_NODE}_ep2",
-    ]
+    assert sorted(by_device[button_device.id]) == sorted(
+        [f"{BUTTON_NODE}_ep1", f"{BUTTON_NODE}_ep2", *_natives(BUTTON_NODE, (1, 2))]
+    )
     assert set(by_device) == {wheel_device.id, button_device.id}
     # Nothing of ours in the device registry, and Matter still owns its own.
     assert instance.own_devices() == []
@@ -187,6 +199,33 @@ async def test_unlinked_wheel_gets_one_described_standalone_device(
     assert devices[(DOMAIN, str(BUTTON_NODE))].model == "BILRESA dual button"
     assert {e.device_id for e in instance.ours()} == {d.id for d in devices.values()}
     assert instance.coordinator.device_links.device_id(WHEEL_NODE) == wheel_device.id
+
+
+@pytest.mark.skipif(
+    not event.NATIVE_BUTTON_EVENTS, reason="this core has no standard button events"
+)
+@pytest.mark.parametrize("linked", [True, False])
+async def test_core_reports_the_standard_button_events_itself(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, linked: bool
+) -> None:
+    """2027.1: on a Matter device ours steps aside, and a kept one still works."""
+    instance = _Instance(hass, monkeypatch, _wheel(), core_buttons=True)
+    if linked:
+        instance.matter_device(WHEEL_SERIAL, "Living room wheel")
+    # Channel 1's entity comes from an earlier version, where it was enabled.
+    kept = instance.entities.async_get_or_create(
+        "event", DOMAIN, f"{WHEEL_NODE}_ep3_button", config_entry=instance.entry
+    )
+
+    await instance.setup_platforms()
+
+    ours = {e.unique_id: e for e in instance.ours()}
+    first, second = (ours[f"{WHEEL_NODE}_ep{ep}_button"] for ep in (3, 6))
+    category = EntityCategory.DIAGNOSTIC if linked else None
+    assert first.entity_id == kept.entity_id
+    assert (first.disabled, first.entity_category) == (False, category)
+    assert hass.states.get(first.entity_id) is not None
+    assert (second.disabled, second.entity_category) == (linked, category)
 
 
 async def test_upgrade_from_the_rc13_layout_on_home_assistant_2026_9(
@@ -224,7 +263,8 @@ async def test_upgrade_from_the_rc13_layout_on_home_assistant_2026_9(
     await instance.setup_platforms()
 
     after = {entity.unique_id: entity for entity in instance.ours()}
-    assert {uid: entity.entity_id for uid, entity in after.items()} == before
+    assert {uid: after[uid].entity_id for uid in before} == before
+    assert sorted(set(after) - set(before)) == _natives(WHEEL_NODE, (3, 6, 9))
     assert {entity.device_id for entity in after.values()} == {matter.id}
     assert instance.devices.async_get(duplicate.id) is None
     assert instance.own_devices() == []
@@ -248,7 +288,7 @@ async def test_live_entities_follow_a_matter_device_created_later(
 
     assert {e.device_id for e in instance.ours()} == {matter.id}
     assert instance.devices.async_get(standalone.id) is None
-    assert len(instance.ours()) == 9
+    assert len(instance.ours()) == 9 + len(_natives(WHEEL_NODE, (3, 6, 9)))
     for entity in instance.ours():
         assert hass.states.get(entity.entity_id) is not None
     assert instance.coordinator.device_links.device_id(WHEEL_NODE) == matter.id

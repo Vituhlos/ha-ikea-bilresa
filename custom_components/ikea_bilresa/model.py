@@ -15,6 +15,7 @@ from .const import (
     ATTR_BASIC_PRODUCT_NAME,
     ATTR_DESCRIPTOR_PARTS_LIST,
     ATTR_DESCRIPTOR_TAGLIST,
+    ATTR_FEATURE_MAP,
     ATTR_SWITCH_MULTI_PRESS_MAX,
     BILRESA_PRODUCT_MATCH,
     CLUSTER_BASIC_INFO,
@@ -47,6 +48,7 @@ class SwitchEndpoint:
     channel: int | None
     role: str  # ROLE_SCROLL_UP / ROLE_SCROLL_DOWN / ROLE_BUTTON
     multi_press_max: int | None = None  # Switch.MultiPressMax, if the node reports it
+    feature_map: int | None = None  # Switch.FeatureMap, if the node reports it
 
 
 def _is_dual_button_shape(endpoints: dict[int, SwitchEndpoint]) -> bool:
@@ -157,11 +159,13 @@ def parse_node(node: dict[str, Any]) -> BilresaWheel | None:
             if isinstance(raw_max, int) and not isinstance(raw_max, bool)
             else None
         )
+        raw_features = _attr(attrs, ep, CLUSTER_SWITCH, ATTR_FEATURE_MAP)
         endpoints[ep] = SwitchEndpoint(
             endpoint_id=ep,
             channel=channel,
             role=role,
             multi_press_max=multi_press_max,
+            feature_map=raw_features if isinstance(raw_features, int) else None,
         )
 
     if not endpoints:

@@ -95,3 +95,51 @@ Panel work begins only after the current physical release-candidate baseline is
 recorded. Its first package is additive and read-only: no Matter protocol,
 gesture, binding or stored-config changes. Binding writes and guided workflows
 remain later packages with independent Unit, CI, HA UI and Hardware gates.
+
+## Virtual Lab research stages
+
+Stage 2 provides isolated Matter-over-IP end-to-end commissioning of both
+virtual devices and actual HA light and cover scenarios. Its evidence and
+reproduction instructions live in the [Virtual Lab](VIRTUAL_LAB.md#stage-2-results-and-evidence).
+Next qualify Power Source and channel-selection reports, then actual
+subscription replay and a controlled Thread/OTBR topology. In parallel,
+compare synthetic Cortex-M4 interrupt behavior before a QPG6200 application
+reset checkpoint. Gate D and physical P1 Run A remain independent prerequisites
+for stable 0.7.0. [Hardware test plan](HARDWARE_TEST.md)
+
+Stage 3 verified both HA Matter paths, an E2490 channel switch across
+original firmware, the model and HA, and a synthetic battery update.
+The first documented QPG6200 MMIO clear reaches the next Secure Element
+mailbox read. A separate OTNS radio outage control passed with a virtual
+BR and sleepy child. Next verify unsupported mailbox reset state using
+trusted evidence and establish bidirectional IPv6 across the simulated
+BR before connecting a Matter endpoint. [Stage 3 evidence](VIRTUAL_LAB.md#stage-3--firmware-checkpoints-and-protocol-fidelity)
+
+Stage 4 tests bidirectional IPv6/UDP and separate parent/BR outages in
+OTNS, genuine retained Matter event reads, and same-identity WebSocket
+replay through both isolated HA clients. Four backends share one recording
+and catalogue their common Switch observations. Next qualify a simulated
+RCP/OTBR path with multicast discovery and native IPv6 reachability before
+attempting Matter commissioning over Thread.
+[Stage 4 capability matrix](VIRTUAL_LAB.md#stage-4--unified-experiments-and-evidence)
+
+Stage 5 advances the default fail-closed reset investigation with a bounded,
+explicit IRQ-route model. The next original checkpoint is SCB VTOR. The
+native Thread scaffold adds a pinned simulated RCP and OTBR, packet capture
+and a distinct infrastructure client. The next protocol gate is a Matter
+application with a Thread-only TUN and verified SRP/DNS-SD handoff to an
+isolated controller. [Stage 5 evidence](VIRTUAL_LAB.md#stage-5--native-thread-transport-and-firmware-campaigns)
+
+Stage 6 reached commissioning and HA action over a Thread-only Matter device
+path. The next protocol gates are forced parent handoff, BR-process failover,
+and unattended subscription recovery in the same topology. For firmware,
+the next reset checkpoint is CPACR under the separately labeled SDK handoff
+and watchdog scenarios. [Stage 6 evidence](VIRTUAL_LAB.md#stage-6--matter-over-simulated-thread-and-automated-discovery)
+
+Stage 7 verified unattended subscription recovery for both isolated HA
+event sources after a packet-confirmed route outage. Both original
+firmwares advance from CPACR to PORD with the opt-in register model.
+The next experiment is to distinguish dataset commissioning from fixture
+preattachment and test forced parent handoff while HA tracks an active
+gesture. Seek evidence for the PORD wake-status word before modeling it.
+[Stage 7 evidence](VIRTUAL_LAB.md#stage-7--stock-subscription-recovery-and-deeper-firmware-checkpoints)

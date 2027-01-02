@@ -223,3 +223,21 @@ async def test_entity_names_follow_the_instance_language(
     names["dual"] = dual_state.attributes["friendly_name"]
 
     assert names == EXPECTED_NAMES[language]
+
+
+def test_czech_text_is_not_garbled() -> None:
+    """Czech read as the wrong encoding turns "Přehrát" into "PĹ™ehrĂˇt"."""
+    from pathlib import Path
+
+    from custom_components.ikea_bilresa.panel_strings import STRINGS
+
+    root = Path(__file__).parents[1] / "custom_components/ikea_bilresa"
+    # Only the Czech texts: German writes "Ä" on purpose.
+    texts = {
+        "translations/cs.json": (root / "translations/cs.json").read_text(
+            encoding="utf-8"
+        ),
+        "panel_strings.py": "".join(STRINGS["cs"].values()),
+    }
+    for name, text in texts.items():
+        assert not {"Ĺ", "Ă", "Ä", "Ć"} & set(text), name

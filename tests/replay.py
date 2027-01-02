@@ -12,6 +12,9 @@ Two things this buys, both of which today's session did without:
 * two candidate fixes are compared on *identical* input, instead of on two
   different turns of a wheel that can never be repeated exactly.
 
+Replay supports the ``brightness`` and ``volume`` modes only; a capture in any
+other mode is refused with ``NotImplementedError``.
+
 The simulated target deliberately models the real one: it applies whatever
 absolute value it is sent, and it only *reports* that value back when the
 capture says a report arrived. That separation is the whole point — the defect
@@ -29,8 +32,11 @@ from custom_components.ikea_bilresa.binding import LightBinding
 from custom_components.ikea_bilresa.const import (
     CONF_ACCELERATION,
     CONF_CHANNEL,
+    CONF_FIRST_NOTCH_TRANSITION,
+    CONF_MAX_VOLUME,
     CONF_MODE,
     CONF_NODE_ID,
+    CONF_SATURATION,
     CONF_STEP,
     CONF_TARGET,
     CONF_TRANSITION,
@@ -82,6 +88,8 @@ class ReplayResult:
     """What a replayed capture produced, ready to assert on or to score."""
 
     sent: list[float] = field(default_factory=list)
+    # Every service call as (domain, service, payload), for exact comparison.
+    calls: list[tuple[str, str, dict[str, Any]]] = field(default_factory=list)
     rows: list[dict[str, Any]] = field(default_factory=list)
     final_value: float | None = None
     initial_value: float = 255
@@ -142,28 +150,54 @@ class _Clock:
 
 
 class _Target:
-    """A light that obeys absolute commands and reports back only on cue."""
+    """A target that obeys absolute commands and reports back only on cue."""
 
-    def __init__(self, value: float, state: str = "on") -> None:
+    def __init__(
+        self, value: float, state: str = "on", mode: str = "brightness"
+    ) -> None:
         self.applied = value
         self.reported = value
         self.state = state
+        self.value_attribute = "volume_level" if mode == "volume" else "brightness"
 
     def snapshot(self) -> SimpleNamespace:
         return SimpleNamespace(
-            state=self.state, attributes={"brightness": self.reported}
+            state=self.state, attributes={self.value_attribute: self.reported}
         )
 
 
-def _binding_data(config: dict[str, Any], node_id: int, channel: int) -> dict[str, Any]:
+# The modes whose target the simulation can model (see _Target).
+REPLAY_MODES = ("brightness", "volume")
+
+
+def _binding_data(
+    config: dict[str, Any], node_id: int, channel: int, rows: list[dict[str, Any]]
+) -> dict[str, Any]:
+    if len(config.get("targets") or ()) > 1 or any("member" in row for row in rows):
+        # The simulated target is one light; feeding it every member's reports
+        # would replay a trajectory no real set of lights followed.
+        raise NotImplementedError(
+            "replay cannot reproduce a capture of a multi-light binding yet"
+        )
+    mode = config.get("mode", "brightness")
+    if mode not in REPLAY_MODES:
+        # The simulated target is a light brightness or a player volume; any
+        # other mode would be driven against a state it never reports.
+        raise NotImplementedError(
+            f"replay cannot reproduce a capture in mode {mode!r}; "
+            f"supported modes: {', '.join(REPLAY_MODES)}"
+        )
     return {
         CONF_NODE_ID: node_id,
         CONF_CHANNEL: channel,
         CONF_TARGET: config.get("target") or "light.replay",
-        CONF_MODE: config.get("mode", "brightness"),
+        CONF_MODE: mode,
+        CONF_MAX_VOLUME: config.get("max_volume", 100),
         CONF_STEP: config.get("step", 3),
         CONF_ACCELERATION: config.get("acceleration", 0),
         CONF_TRANSITION: config.get("transition", 0.0),
+        CONF_FIRST_NOTCH_TRANSITION: config.get("first_notch_transition", 0.0),
+        CONF_SATURATION: config.get("saturation"),
     }
 
 
@@ -246,14 +280,50 @@ def simulate_target(
     return {**capture, "rows": merged, "expect": None}
 
 
+def _initial_value(
+    config: dict[str, Any],
+    rows: list[dict[str, Any]],
+    key: str,
+    explicit: float | None,
+) -> float:
+    if config.get("mode", "brightness") != "volume":
+        return 255 if explicit is None else explicit
+    if explicit is None:
+        # Only a report from before the first replayed action is a baseline.
+        explicit = None
+        for row in rows:
+            if row.get("kind") != "state":
+                break
+            if row.get("binding") in (None, key) and row.get("value") is not None:
+                explicit = row["value"]
+                break
+    if explicit is None or not 0 <= explicit <= 1:
+        raise ValueError(
+            "a volume replay needs a volume level in 0..1: pass initial_value"
+            " or capture a state report before the first action"
+        )
+    return explicit
+
+
 def replay(
     capture: dict[str, Any],
     monkeypatch,
     *,
     binding_key: str | None = None,
-    initial_value: float = 255,
+    initial_value: float | None = None,
+    trace_enabled: bool = True,
 ) -> ReplayResult:
-    """Replay one binding's rows from a capture and report what it sent."""
+    """Replay one binding's rows from a capture and report what it sent.
+
+    ``initial_value`` is the target's value before the first row. Left out, a
+    brightness replay starts at 255 and a volume replay at the first volume the
+    capture reported before its first action; a volume capture without one needs
+    an explicit 0..1 level (255 is a brightness, never a volume).
+
+    ``trace_enabled=False`` runs the same input with the trace switched off, so
+    a test can show that recording changes nothing the binding sends. The
+    result then carries no rows.
+    """
     rows = capture["rows"]
     key = binding_key or next(
         (row["binding"] for row in rows if row.get("binding")), None
@@ -262,6 +332,7 @@ def replay(
         raise ValueError("capture contains no binding rows")
     config = capture.get("bindings", {}).get(key, {})
     node_id, _kind, address = key.split(":")
+    initial_value = _initial_value(config, rows, key, initial_value)
 
     clock = _Clock()
     monkeypatch.setattr("custom_components.ikea_bilresa.binding.time.monotonic", clock)
@@ -301,7 +372,7 @@ def replay(
         "custom_components.ikea_bilresa.binding.async_dispatcher_send", Mock()
     )
 
-    target = _Target(initial_value)
+    target = _Target(initial_value, mode=config.get("mode", "brightness"))
     result = ReplayResult(initial_value=initial_value)
 
     def _service_call(domain, service, payload, **_kw):
@@ -315,6 +386,7 @@ def replay(
                     target.state = "on"
                     break
         result.sent.append(target.applied)
+        result.calls.append((domain, service, dict(payload)))
         return object()
 
     def _close(coro):
@@ -330,9 +402,9 @@ def replay(
     from custom_components.ikea_bilresa.trace import RotationTrace
 
     trace = RotationTrace(clock=clock)
-    trace.set_enabled(True)
+    trace.set_enabled(trace_enabled)
     binding = LightBinding(
-        hass, _binding_data(config, int(node_id), int(address)), trace=trace
+        hass, _binding_data(config, int(node_id), int(address), rows), trace=trace
     )
 
     for row in rows:

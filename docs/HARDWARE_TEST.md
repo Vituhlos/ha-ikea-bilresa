@@ -14,7 +14,8 @@ Record before testing:
 - Matter Server implementation, API schema, and client version (for the current
   baseline: add-on 9.0.4, matterjs-server 1.1.7, schema 11, HA client 0.7.1)
 - IKEA BILRESA firmware version
-- Installation method/commit SHA
+- Installation method and the full commit SHA of the installed build (a
+  physical result without its exact SHA is not recorded as evidence)
 - Target entity models/integrations used
 - Thread border router and any notable network conditions
 
@@ -112,10 +113,56 @@ Repeat on all three channels:
       there are no stale-level brightness jumps and no steppy dimming. Record
       exact versions and observations; keep Issue #9 open until the reporter
       confirms the result.
+- [ ] **Multi-light binding (0.7.0-rc.6):** bind one channel to 3–4 individual bulbs
+      (not a group entity) in brightness mode, step 3, transition 0.8. Scroll
+      slow and fast in both directions, pause more than 3 s between gestures,
+      and confirm every bulb follows one level with no jump to a lagging
+      bulb's level. Change one bulb from its own app and confirm the next
+      scroll re-reads the lights. Unplug one bulb, keep scrolling, plug it
+      back in and confirm it rejoins at the next command without moving the
+      others. Check short press with no separate target on a mixed on/off set.
+      Also: wait 30 s between gestures and confirm the lights are read again;
+      scroll down, press quickly to switch them off and scroll down again (they
+      must stay off); scroll up with one bulb off (it joins) and at the maximum
+      (it still joins); colour temperature with two bulbs of different Kelvin
+      ranges, and with ranges that do not overlap (nothing is sent); colour
+      mode with bulbs at different hues and saturations. Status: pending.
+- [ ] **Multi-light short press (0.7.0-rc.6):** with 3–4 individual bulbs bound to one channel
+      and no separate short-press target, a short press switches all of them off
+      while any is on and all on otherwise (also on a mixed on/off set); with a
+      separate short-press target only that target changes. Status: pending.
 - [ ] Button press followed by trailing scroll does not turn the target back on.
+- [ ] **A press after a scroll, one light (0.7.0-rc.7, pull request #59):** scroll the
+      brightness quickly and press at once to switch the light off, or to
+      activate a scene or run actions that change it: the light stays as the
+      press left it (no late brightness command switches it on). Status: pending.
+- [ ] **Two bindings on one light (0.7.0-rc.7, issue #63):** bind the same light to two
+      channels (or two wheels), scroll one quickly and press the other at once
+      to switch the light off; the light stays off. Repeat with the press set
+      to a scene and to *Run actions* that switch the light (or its area) off.
+      Status: pending.
 - [ ] Colour temperature clamps to the light's supported Kelvin range.
 - [ ] Hue wraps correctly and preserves saturation.
 - [ ] Media-player volume clamps to 0–100%.
+- [ ] **Configured maximum volume:** set a volume binding's maximum to 20%
+      and start below it. Slow and fast upward scrolling stop at 20%; further
+      upward scrolling sends no higher volume, and downward scrolling still
+      lowers it. Raise the volume above 20% from another control, then scroll
+      once in each direction (reset above 20% between trials): the wheel brings
+      it to 20% or below. Repeat with a small increase from 20% to 21% during
+      an active scroll and immediately after a wheel command; the next turn
+      still corrects it. With a 0% ceiling, rotation sets zero and further
+      rotation at zero sends no command. Save/reopen the binding and restart
+      Home Assistant to confirm the ceiling persists. Status: pending.
+- [ ] **Default maximum volume:** an existing volume binding without
+      `max_volume`, and a new binding left at the 100% default, retain the
+      original 0–100% range. Verify commanded values with a muted player.
+      Status: pending.
+- [ ] **Other volume controls:** with the wheel binding capped at 20%, Home
+      Assistant's volume slider and the player's own controls can still exceed
+      20%. Configured volume-up/down button actions also retain their normal
+      behavior above the wheel ceiling. Restore the original volume and binding
+      settings after testing. Status: pending.
 - [ ] Cover position clamps to 0–100%.
 - [ ] Climate target respects min/max and target step.
 - [ ] Fan percentage clamps to 0–100%.
@@ -140,6 +187,11 @@ Repeat on all three channels:
       behavior and does not fire the single action early.
 - [ ] The config flow rejects fast response while a double/triple target is
       configured, without losing the other entered values.
+- [ ] A number or thermostat with an unusable range (minimum equal to or above
+      the maximum, or a limit that is not a finite number) receives nothing when
+      the wheel turns; the live activity shows `invalid_target_range` and nothing
+      in the log raises. With a valid range, including a limit of 0, rotation
+      works as before.
 
 ## D. Convenience features
 
@@ -239,9 +291,9 @@ or duplicated raw notch.
 
 Current hardware note (2026-07-18): Home Assistant's device registry confirms
 that both commissioned physical scroll wheels, as well as the dual button, now
-run firmware `1.9.15`. The owner selected only `Kolečko Obývák` for controlled
+run firmware `1.9.15`. The owner selected only `wheel B` for controlled
 RC.5 wheel tuning. Results below therefore apply only to that wheel; they must
-not be generalized to `Kolečko Nelča`. Earlier `1.8.7` observations remain
+not be generalized to `wheel A`. Earlier `1.8.7` observations remain
 valid historical evidence, but that firmware is no longer available for this
 candidate and must not be claimed as RC.5 hardware coverage.
 
@@ -269,6 +321,232 @@ candidate and must not be claimed as RC.5 hardware coverage.
       Record subjective onset separately from the Home Assistant target-state
       acknowledgement; neither is proof of physical photon timing.
 
+## H. Redesigned panel (0.7.0 candidates)
+
+Needs a real Home Assistant; the offline preview shows only the fallback
+controls. Record the Home Assistant version, browser, theme and language.
+
+- [ ] Overview and device page on desktop: a device opens as a Home Assistant
+      subpage with a back arrow, channels are compact cards, an unconfigured
+      channel is one line.
+- [ ] The same on a phone: no horizontal scroll, the channel switch sits on its
+      card, the dial fields do not overflow.
+- [ ] Light, dark and a custom theme: text is readable and no hard-coded colour
+      leaks.
+- [ ] Keyboard and screen-reader pass: every control reachable in order, names
+      announced, focus visible.
+- [ ] Switch the profile language between Czech and English with the panel
+      open: labels change at once, no word of the other language remains, the
+      live test feed keeps running.
+- [ ] Save a binding and a dial setting from the panel and confirm they apply
+      (new revision, no integration entry in the system log).
+- [ ] Binding editor (0.7.0-rc.2): "Cycle scenes" and back to another
+      short-press action drops the scene list; the Fast and Instant responses
+      dim and clear the gestures they rule out; a save rejected for a rotation
+      limit opens "More rotation settings".
+- [ ] Discard: an untouched editor closes at once, one with changes asks for a
+      second press, and keyboard focus stays on the button.
+- [ ] The link card in the info row of a device page (0.7.0-rc.4) opens the
+      community label tool in a new tab; on a phone it is a slim full-width row
+      under the info text.
+- [ ] Header on a phone (0.7.0-rc.3): the white bar reaches the top edge with no
+      band of page colour above it, and the title sits below the status bar or
+      notch, with a theme that pads the panel and with one that does not.
+- [ ] The link card is outlined; hover, pressed and keyboard focus are visible;
+      it says it opens in a new window (on a wide pane; on a phone the words are
+      only read by a screen reader).
+- [ ] Action per gesture (0.7.0-rc.5): a double press, a triple press and
+      a hold each toggle, turn on or turn off their target; a script offers Run,
+      Stop and Toggle and Run is pre-selected; a script run by a gesture receives
+      `gesture`, `presses`, `channel`, `endpoint` and `device` (check in the
+      script's trace); the live activity says Run, Stop or Toggle.
+- [ ] Freeze fix (0.7.0-rc.5, GitHub #21): on an install with many Matter nodes,
+      fading many lights at once does not stall Home Assistant, and the wheel
+      still reports presses and rotation.
+- [ ] Theme variables (0.7.0-rc.5, GitHub #22): with `bilresa-accent` and
+      `bilresa-on-accent` set in a theme the primary button changes; with
+      neither set the panel looks as before.
+- [ ] Run actions (0.7.0-rc.6): set a double press to *Run actions* in the
+      panel. Home Assistant's action editor appears (add an action, pick a
+      service and a target, a delay and a condition work) without the panel
+      reloading while you edit; save, reload the page, and the actions are still
+      there. A hold set the same way runs them. A text that is not valid in the
+      JSON box is refused; with the editor unavailable (try a Home Assistant
+      version the editor does not load on) the simple list works and the data
+      survives switching. The actions' variables (`{{ gesture }}`, `{{ device }}`)
+      work in a template. Two quick presses run in order, one after the other;
+      removing the binding or reloading the integration stops a running delay.
+      The diagnostics download does not show the actions.
+- [ ] Helper and cover actions (0.7.0-rc.6): an `input_boolean` turns on,
+      turns off and toggles from a short press and a double press; an
+      `input_button` is pressed (its state is the time of the last press, and
+      a button never pressed still presses); a real cover opens, closes and
+      stops, and the panel's warning shows beside *Open* and *Toggle* for a
+      garage door. Status: pending.
+- [ ] Verbs by kind of target (0.7.0-rc.6): in the panel, picking a media
+      player offers play / pause, next / previous track, volume up / down and
+      mute / unmute; a cover open / close / stop; a lock only *Lock*. A double
+      press on a real media player does play / pause (Sonos, GitHub #17);
+      mute / unmute flips the real mute; a player that is off is skipped with
+      the reason in the live activity; a garage door shows the warning beside
+      *Open* and *Toggle*; a button entity that was never pressed still presses.
+- [ ] Scene and script targets (0.7.0-rc.4): a double press, triple press or hold
+      aimed at a scene runs it; a short press on a script toggles, turns on or
+      turns off; a second press stops a running script; "Turn target off" is
+      refused for a scene; the live activity says "Run"; scene cycling runs a
+      scene that was never activated.
+
+## I. Stable 0.7.0: evidence per block and the physical checks still needed
+
+> **Status: the evidence-based Gate D was accepted by the maintainer on
+> 2026-12-04** (`docs/DEVELOPMENT.md`). The evidence classes below describe what
+> each block already has; acceptance does not establish a hardware result.
+> **P1 Run A was not done.** The maintainer owns no motorised blinds and nobody
+> else has run it. On 2027-01-02 the maintainer decided to release stable 0.7.0
+> without it, as a limitation stated in the release notes. That is a waiver, not a
+> result: P1 stays open until someone with a real cover and Thread/Matter setup
+> observes a passing result.
+
+Under the accepted rule, physical tests are required only where no other
+evidence class reaches. The classes are those of `.claude/skills/bilresa-agent-lab/references/evidence.md`:
+
+* **F**: emulated original firmware 1.9.15 (ARM emulation of the original image;
+  the firmware models match 640 of 640 sealed cases; `tests/lab/firmware`).
+* **M**: the lab model, the real integration code driven by the firmware models
+  (`tests/lab`, every run `hardware_claim: none`).
+* **HA**: a real Home Assistant 2026.12.0 (and 2026.8.0, 2026.11.3 for the
+  upgrade) in an isolated container with the lab's Matter Server imitation, run
+  both through Home Assistant's own Matter client (`core_matter_client`, the
+  production path) and through the dedicated WebSocket fallback.
+* **P**: a physical BILRESA, recorded below.
+
+The gesture decoder has one change in counting since the hardware-validated 0.6
+line: a turn that ends on another wheel group keeps its count (0.7.0, from a
+recording of a real wheel, not re-tested on one). Besides that, 0.7.0
+adds a `counted` flag on a completed press, reads the switch feature map from
+the node, drops a Matter event delivered twice (remembered across a reload and
+a restart) and ignores a hold whose press was not seen live. Everything else
+acts on decoded gestures.
+
+### Blocks A to H
+
+| Block | Covered by | What only hardware would add | Physical check for 0.7.0 |
+|---|---|---|---|
+| A. Discovery and lifecycle | HA on both event sources: setup, entities, restart, reload, Matter Server lost and back, hot-added and removed nodes, System Health, diagnostics, reconfigure; unit tests for schema bounds and fallback | the channel LEDs of the wheel (device UI, unchanged) | none |
+| B. Raw gestures | F (both devices), M, P on 0.6.x; HA for the event entity, triggers, `ikea_bilresa_event` and `short_release` | radio timing, already recorded on 0.6.x | none: decoder unchanged |
+| C. Bindings | M, HA (every call captured at the service bus, demo lights, covers, players, climates, numbers) | how a third-party target reacts (Zigbee2MQTT groups #9, real players, motors) | P1: Matter Server restart during a cover hold (see below) |
+| D. Convenience | M, HA (ramps, watchdog, scene cycling, profiles, copying) | none | none |
+| E. Soak and failure | M (fuzz with faults, 200 seeds), HA (lost connection during holds, two nodes, three channels) | days of RF use | none |
+| F. Dual button | P on 0.6.0-rc.3 (F1, F2, F4); F, M and HA for the open F2/F3 rows | none new | none |
+| G. Eager first notch | F and M (exact accounting, 640 sealed cases) | perceived onset on a real bulb | none: perception is not a gate |
+| H. Panel | HA in a browser (layout, themes, languages, editors, verbs) | a real Sonos, cover or garage door answering | none for BILRESA |
+
+### Event delivery after a restart, a reload or a lost connection
+
+The one area no class used to reach was what the real transport delivers again.
+It is now closed in code and checked in HA, through both event sources:
+
+* matter.js 0.18.1 (inside matterjs-server 1.6.1) keeps the highest event number
+  it has seen per node and resubscribes from the next one; matterjs-server
+  pushes node events live and does not replay its history (source reading,
+  `docs/MATTERJS_COMPATIBILITY.md`). A device re-sending its buffer therefore
+  sends only events newer than the last one Home Assistant got.
+* Whatever is delivered again anyway is dropped: the integration remembers the
+  identities of handled events (number and timestamp) across a reload and a
+  restart.
+* A hold whose press did not arrive in the current connection, or that arrives
+  more than ten seconds after its press, moves nothing; its release goes with it.
+  A valid hold that was already accepted and is repeated later (also after more
+  than ten seconds) is no second hold and not a late one: its release is kept.
+  The engine forgets every press when the connection drops.
+* A stop a cover still owes is kept for at most two minutes. The binding awaits
+  the Home Assistant service result and retries after a reconnect if Home
+  Assistant reports a failure. A position stop is retried only while the cover
+  still reports movement in the hold's direction; tilt state does not expose
+  slat movement. Only a newer valid Home Assistant command on the same axis
+  (lift or tilt) targeting the cover cancels the owed stop, including indirect
+  selectors and `entity_id: all` exclusions; a command on the other axis, or one
+  the cover does not support, does not. A successful service result is not proof that the motor physically stopped.
+* HA 2026.12.0, both event sources: an old hold re-sent and a hold without its
+  press, each after a reconnect, a reload and a restart, move nothing and fire
+  no held trigger; a real hold and a press and hold arriving in one report move
+  and stop the cover (27 of 27 checks each). Standard triggers 35 of 35, #70,
+  #90 and holds across a lost connection 17 of 17 through the core client.
+
+Running the core client in HA for the first time found that it noticed a lost
+Matter Server only after up to five seconds; fixed in `0.7.0-rc.8`.
+
+The guards fail safe: a real hold whose press is lost, or that reaches Home
+Assistant more than ten seconds late, does nothing and the user holds again.
+
+### Open after stable 0.7.0: one targeted physical check
+
+- [ ] **P1. Restart of the Matter Server during a hold.**
+  **Run A — recovery without a competing command.** With the release candidate
+  installed and the path clear, bind a cover to a hold that moves it. While it
+  is moving, stop the Matter Server long enough for Home Assistant to detect the
+  disconnect, release the hold, and issue no other cover command until the
+  cover stops or the two-minute expiry passes. Restore the server and observe
+  the cover through reconnection.
+  **Expect:** if Home Assistant reports that the first stop failed, the owed
+  stop is retried after reconnect, within its two-minute expiry, and the cover
+  stops without resuming. Record separately whether Home Assistant reported a
+  service failure and whether the physical cover actually stopped.
+  **Outcome of Run A**, judged on the observed cover and the logged order of
+  events, never on a service response:
+  * **PASS**: the cover was observed to stop as expected (stopped at the release
+    or, after a reported failed stop, at the retry within the two-minute expiry)
+    and did not resume, with the order of events established from the logs.
+  * **FAIL**: the cover kept moving, or resumed, after the release or after the
+    retry window.
+  * **INCONCLUSIVE**: the physical result, or the order of the events that
+    decides it, cannot be established reliably (for example the stop cannot be
+    told from the cover reaching its end, or the logs do not order the calls).
+    Repeat the run; do not count it as a pass.
+  An automated test or a successful Home Assistant service response is not a
+  physical observation and never makes Run A a PASS.
+  **Run B — newer-command cancellation (separate, optional if safe).** Only
+  attempt this with a clear path, continuous supervision, and a known safe
+  manual stop. Create a reported failed stop during a server interruption, then
+  issue one deliberate, safe newer open/close command from Home Assistant once
+  the cover is available. Record the order of the service calls and observed
+  movement; confirm the older owed stop does not interrupt the newer movement.
+  If the order cannot be established from the available logs and observation,
+  mark this run inconclusive. Do not infer delivery or cancellation from a
+  successful service response alone.
+  *Why it is needed:* source inspection shows Home Assistant awaits the Matter
+  cover service and the Matter client/server propagate reported command errors;
+  local tests inject that failure and verify reconnect retry. These are not
+  observations of matterjs-server 1.6.1 with a Thread cover. A successful
+  service result still cannot prove the motor stopped, and an ambiguous delivery
+  result could leave the integration unable to distinguish a missed stop from
+  an acknowledged command. Run A is the delivery/actuation check; Run
+  B is separate and must not be attempted if its ordering or safety is uncertain.
+  This is one unresolved delivery/actuation gap, not a blanket hardware-testing
+  requirement. Keep Run A open until observed with the real server and device.
+  Releasing 0.7.0 without it (waived 2027-01-02) is not evidence that it works.
+
+A check of quick presses after a restart of the remote (P2 in the earlier
+draft) is no longer asked for: an event repeats only when both its number and
+its timestamp match one already handled, and matter.js asks the device only for
+numbers it has not delivered.
+
+### Not required for the release (evidence from users welcome)
+
+These depend on equipment outside BILRESA or were already open before 0.7.0;
+none of them is a defect of 0.7.0 code that a physical remote would reveal.
+
+- How a real blind motor answers *stop* and *stop tilt*, and a Somfy-style motor
+  treating a stop at rest as a command (#37 reporters).
+- Adaptive Lighting's reaction to its switch being turned off (#90 reporter).
+- How a 0.4 s first-notch fade looks on KAJPLATS bulbs (#70 reporter).
+- German wording (#87 contributor).
+- The firmware items marked LIKELY or "needs hardware" in
+  `tests/lab/firmware/README.md`; unchanged by 0.7.0. The C-open reports (a turn
+  that ends on the next group) were seen on a physical wheel on 2026-12-30 and
+  the engine follows them now; that fix was tried in an isolated Home Assistant
+  with virtual lights, not with a physical remote or light.
+
 ## Recorded runs
 
 A complete B4 hardware run is recorded across the RC.2, RC.3 and RC.4 sections
@@ -287,7 +565,7 @@ claims made by B4.
   / matterjs-server `1.2.6`, server schema 12, compatibility schema 11,
   `core_matter_client`, no fallback, two wheels, one dual button and six
   bindings;
-- `Kolečko Obývák` channel 1 retained the controlled-test settings: brightness
+- `wheel B` channel 1 retained the controlled-test settings: brightness
   mode, step 3%, acceleration 0%, bounds 1–100% and transition 0.0 seconds;
 - the integration config entry is loaded at logger level `WARNING`, diagnostics
   list no integration issue, and post-restart logs contain no integration
@@ -320,9 +598,9 @@ deployment baseline.
 
 ### 2026-07-18 — E2490 RC.5 controlled response and accounting runs
 
-Tester: owner operating only `Kolečko Obývák`; Codex observing Home Assistant,
+Tester: owner operating only `wheel B`; Codex observing Home Assistant,
 the integration diagnostics, recorder and sanitized Matter Server events
-through MCP. Channel 1 targeted `light.linka` (Shelly Plus 0-10V Dimmer), with
+through MCP. Channel 1 targeted `light.shelly_dimmer` (Shelly Plus 0-10V Dimmer), with
 step 3%, acceleration 0%, minimum 1% and maximum 100%.
 
 - One deliberate slow upward notch produced its public action approximately
@@ -762,6 +1040,72 @@ on this firmware. The remaining perceived delay is not in the binding dispatch
 path. Physical release-to-Matter delivery and actual relay actuation are not
 observable from HA timestamps, and firmware `1.8.7` has not yet been measured
 with the same trace.
+
+### 2026-11-18 — Philips Hue scene recipe
+
+[@amodig](https://github.com/amodig) tried the automation on a physical
+BILRESA scroll wheel and confirmed it worked. The setup was Home Assistant
+Green with Core `2026.11.2`, BILRESA `0.7.0-rc.5`, and a Hue group with one
+lamp and two scenes. The automation used the Hue v2 scene selector and the
+wheel's completed-press triggers, with brightness handled by its channel
+binding. The published example uses generic entity IDs and checks that the lamp
+reports `on` before cycling scenes. [Hue recipe](en/events-and-automations.md#recipe-cycle-philips-hue-scenes-with-a-press)
+
+**PASS WITH LIMITATIONS**
+
+The result covers one installation. The unavailable-state guard was checked
+against the Home Assistant action schema and by inspection. Wheel firmware
+and behaviour with multiple lights in the Hue group were not verified.
+
+### 2026-12-09 — filtered CurrentPosition subscriptions
+
+- A contributor tested branch `fix/filtered-switch-position-subscriptions`
+  (commit `1f64c1b`) on Home Assistant Core `2026.12.1`, which ships
+  `matter-python-client` `1.6.1`, with one BILRESA scroll wheel (E2490) and
+  one BILRESA dual button (E2489). The build was installed from a fork through
+  the Home Assistant Marketplace. Uninstalling the previous installation there
+  removed the config entry with all bindings, so the integration was set up
+  again before the run. HAOS, Matter Server app, firmware and SDK versions were
+  not recorded.
+- Diagnostics showed `event_source` = `core_matter_client`, so the changed
+  code path was in use.
+- Button presses raised `event_counts.attribute_updated`: Switch
+  CurrentPosition reached the coordinator through the filtered subscriptions.
+- A held button reported `observed_duration_ms` = 1217 on `release`.
+- Rotation and presses drove the configured bindings as expected.
+- After reloading the core Matter integration, position updates arrived
+  again.
+- No errors in the log and no stalls were observed.
+
+**PASS WITH LIMITATIONS**
+
+Reported as a summary by the contributor; per-variant results were not given
+separately. Not tested: a Matter Server app restart, an install with many
+Matter devices under load (the case this change targets), and a re-interview
+that changes a BILRESA's endpoints.
+
+### 2026-12-09 — filtered subscriptions, review follow-up
+
+- The same contributor repeated the checks on the review follow-up (branch
+  head `31a0ece`, code from `8d0ca27`), which replaces the catch-all
+  subscription with one subscription per node and server event type. The
+  build was installed as an update from the fork through the Home Assistant
+  Marketplace, without uninstalling. Devices and Home Assistant version were
+  not restated for this run.
+- Diagnostics showed `event_source` = `core_matter_client`.
+- Button presses raised `event_counts.attribute_updated`.
+- A held button reported `observed_duration_ms` = 2297 on `release`.
+- Rotation and single and double presses drove the configured bindings, so
+  gesture `node_event`s arrive through the per-event-type subscription.
+- After reloading the core Matter integration, position updates arrived
+  again.
+- No errors in the log and no stalls were observed.
+
+**PASS WITH LIMITATIONS**
+
+Reported as a summary; per-variant results were not given separately. Not
+tested: a Matter Server app restart and an install with many Matter devices
+under load.
 
 ### 2026-11-18 — BILRESA reload and false disconnect repair
 

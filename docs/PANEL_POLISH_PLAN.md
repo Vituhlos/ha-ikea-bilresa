@@ -24,7 +24,7 @@ Lovelace dashboards only and rejects a custom panel path.
 ## Findings, most severe first
 
 1. **The editor's controls are bare browser controls.** The entity picker is a
-   plain `<select>` with no search, showing `Linka · light.linka`. The scene
+   plain `<select>` with no search, showing `Dimmer · light.shelly_dimmer`. The scene
    list is a native multi-select: several entries need Ctrl-click, it is close
    to unusable on a phone, and it cannot express order, although scene cycling
    depends on order. Numbers are bare inputs with no slider and the unit in a
@@ -39,7 +39,7 @@ Lovelace dashboards only and rejects a custom panel path.
    ledger stays on screen and the form repeats the same facts underneath; on a
    phone that is three screens of scrolling.
 4. **The ledger is mostly empty rows.** Three of five rows usually read "No
-   action". "Hold → release" with the value "Toggle · Linka — No action" is
+   action". "Hold → release" with the value "Toggle · Dimmer — No action" is
    hard to parse.
 5. **The "Channel behaviour" card mixes two things** (which channels are
    active, and the dial's step and acceleration) and never says what a dial is.
@@ -280,3 +280,72 @@ versus "single press" wording, which waits for the owner's decision.
 2. Which phases must be in the stable 0.6.0. Recommendation: Phase 0 and
    Phase 1 before it, Phases 2 to 5 after it, because rc.14 already carries a
    large change that has to reach stable first.
+
+## 0.6.1 — structure (2026-10-18)
+
+**Decided 2026-10-18: layout A.** The owner chose the subpage layout and asked
+for the room-light profile (discussion #7) in 0.7.0, not 0.6.1. The classic
+layout (rail, spine, mobile back button) was deleted, not kept behind a switch.
+
+A critique on 2026-10-18 found the remaining problem in the structure, not
+the styling: a second sidebar beside Home Assistant's own, a custom channel
+spine that needs a paragraph to explain it, duplicate headings, "Connected"
+on every card, and overview rows that lead with the mode instead of the
+target. Two layouts are now in the panel for the owner to compare in
+`tools/panel_preview` (`layout=subpage` or `layout=classic`, with
+`theme=warm`):
+
+- **A, subpage.** The header carries a back arrow and the device's name; no
+  rail; every channel or button is its own card on one page; the views stay
+  as tabs. Selected by `panel.config.layout = "subpage"`.
+- **B, classic, simplified.** The rail and the spine stay.
+
+Both already share: overview rows lead with the target, the device state is
+shown only when it is not "connected", the overview's title and "N connected"
+line are gone (the header names the page, an outage has its banner), and the
+paragraphs explaining the channel and button navigation are gone.
+
+The production default stays `classic` until the owner chooses; the losing
+layout is then deleted, not kept behind the switch.
+
+### How popular panels with their own sidebar entry are built (2026-10-18)
+
+Looked at for the A/B decision. Stars as of 2026-10-18.
+
+- **HACS** (hacs/integration, 7.8k): HA's own `hass-tabs-subpage` and
+  `hass-subpage` (confirmed by code search in hacs/frontend). A list page; an
+  item opens as a subpage with a back arrow and the item's name in the bar.
+- **KNX panel** (XKNX/knx-frontend, the panel of a core integration, built by
+  Home Assistant developers): `hass-tabs-subpage` for the sections, with the
+  tabs in the bar, and `hass-subpage` for create and edit pages.
+- **Alarmo** (nielsfaber/alarmo, 2.3k, from its README screenshots): a bar
+  with tabs (General, Sensors, Codes, Actions), then stacked cards; each card
+  has a title, one sentence of description, rows of "name and description on
+  the left, control on the right", and its own Save at the bottom.
+- Home Assistant's own device page: back arrow and device name in the bar,
+  cards in columns.
+
+None of them has a second sidebar or a navigation control that needs a
+paragraph to explain it. All of them match layout A, not B.
+
+Of these components, `hass-tabs-subpage` was registered on the owner's
+instance on a cold load of the panel (Phase 0); `hass-subpage` was not. The
+rule from Phase 2 stands: use Home Assistant's components when present, never
+depend on them.
+
+### A feature request that the layout has to make room for
+
+Discussion #7 (gfhome104, 2026-09-26, "One BILRESA channel for room lights")
+describes a physically tested profile on one channel: a click turns the room
+on at 100 % or off; rotating dims, and rotating up from off starts low (about
+4 %); **hold, then rotate** changes white temperature between two limits;
+**hold and release without rotating** steps through Kelvin presets (warm,
+neutral, cool). The owner answered on 2026-10-17 that he wants it after 0.6.x
+is stable.
+
+For the panel this means: a profile choice at the top of the editor, a
+"hold and rotate" row in the ledger, an ordered preset list (the scene list
+already is one), and separate step and transition fields for brightness and
+temperature. A card per channel (layout A) leaves room for a longer editor;
+the spine layout (B) squeezes it into the narrow surface beside the spine.
+

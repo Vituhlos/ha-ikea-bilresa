@@ -20,12 +20,17 @@ two in step, or the panel will render fields nobody produces.
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import asdict, dataclass, field
 from hashlib import sha256
 from typing import Any
 
-from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN
+from homeassistant.components.cover import CoverEntityFeature
+from homeassistant.const import (
+    ATTR_SUPPORTED_FEATURES,
+    STATE_UNAVAILABLE,
+    STATE_UNKNOWN,
+)
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import device_registry as dr
@@ -33,43 +38,55 @@ from homeassistant.helpers import entity_registry as er
 
 from .binding_config import binding_revision, editor_data
 from .const import (
+    ACTION_RUN,
     CLICK_NONE,
     CLICK_OFF,
     CLICK_ON,
     CLICK_TOGGLE,
     CONF_CHANNEL,
+    CONF_CHANNEL_EXTERNAL,
     CONF_CLICK_ACTION,
     CONF_CLICK_TARGET,
+    CONF_DOUBLE_ACTION,
     CONF_DOUBLE_TARGET,
     CONF_ENDPOINT,
     CONF_HOLD_ACTION,
     CONF_HOLD_TARGET,
+    CONF_HOLD_TARGET_ACTION,
     CONF_MODE,
     CONF_NODE_ID,
     CONF_RAMP_DIRECTION,
+    CONF_RAMP_MODE,
     CONF_SCENES,
     CONF_TARGET,
+    CONF_TRIPLE_ACTION,
     CONF_TRIPLE_TARGET,
     DEFAULT_CLICK_ACTION,
     DEFAULT_HOLD_ACTION,
     DEFAULT_MODE,
+    DEFAULT_TARGET_ACTION,
     DOMAIN,
     HOLD_NONE,
     HOLD_RAMP,
+    HOLD_RUN,
     HOLD_TOGGLE,
     MODE_BRIGHTNESS,
     MODE_COLOR,
     MODE_COLOR_TEMP,
     MODE_COVER,
+    MODE_COVER_TILT,
     MODE_FAN,
     MODE_NUMBER,
     MODE_TEMPERATURE,
     MODE_VOLUME,
+    RAMP_DIRECTION_BOUNCE,
     ROLE_BUTTON,
     SUBENTRY_BINDING,
     SUBENTRY_WHEEL,
+    binding_targets,
 )
 from .device_link import WheelAvailability, resolve_matter_device, wheel_availability
+from .gesture_actions import target_service
 from .model import BilresaWheel
 from .panel_strings import localize
 
@@ -178,6 +195,7 @@ class WheelSettingsEditor:
     revision: str | None
     step: float
     acceleration: float
+    channel_external: dict[str, bool] = field(default_factory=dict)
 
 
 @dataclass(slots=True)
@@ -254,6 +272,31 @@ def _worst_target_state(states: Iterable[str]) -> str:
     return max(states, key=_TARGET_SEVERITY.index, default=TARGET_OK)
 
 
+def _targets_state(hass: HomeAssistant, value: Any) -> str:
+    """The worst state among one target or the lights of a multi-light binding."""
+    return _worst_target_state(
+        _target_state(hass, entity_id) for entity_id in binding_targets(value)
+    )
+
+
+def _targets_label(hass: HomeAssistant, value: Any, language: str | None) -> str | None:
+    """Name one target, or count several while naming one that is in trouble.
+
+    A multi-light binding reads as "3 targets" while every light is fine. When
+    one of them is missing or unavailable, the label names that light, so the
+    warning the panel appends to it points at the light that needs attention.
+    """
+    targets = binding_targets(value)
+    if len(targets) <= 1:
+        return _entity_label(hass, targets[0] if targets else None)
+    states = {entity_id: _target_state(hass, entity_id) for entity_id in targets}
+    worst = _worst_target_state(states.values())
+    if worst != TARGET_OK:
+        culprit = next(e for e, state in states.items() if state == worst)
+        return _entity_label(hass, culprit)
+    return localize(language, "multiple_targets", count=len(targets))
+
+
 def _as_int(value: Any) -> int | None:
     """Coerce a stored selector value to int, or None if it is not one.
 
@@ -308,6 +351,14 @@ def settings_subentry(entry: Any, node_id: int) -> Any | None:
 def _settings_editor(entry: Any, node_id: int, settings: Any) -> WheelSettingsEditor:
     """Serialize a wheel's settings with a token for conflict detection."""
     subentry = settings_subentry(entry, node_id)
+    raw_external = (
+        dict(subentry.data).get(CONF_CHANNEL_EXTERNAL, {}) if subentry else {}
+    )
+    channels = {
+        str(endpoint.channel)
+        for endpoint in entry.runtime_data.wheels[node_id].endpoints.values()
+        if endpoint.channel is not None
+    }
     return WheelSettingsEditor(
         subentry_id=subentry.subentry_id if subentry else None,
         # `binding_revision` is generic over subentries despite its name; the
@@ -315,6 +366,11 @@ def _settings_editor(entry: Any, node_id: int, settings: Any) -> WheelSettingsEd
         revision=binding_revision(subentry) if subentry else None,
         step=settings.step,
         acceleration=settings.acceleration,
+        channel_external={
+            channel: raw_external.get(channel) is True for channel in channels
+        }
+        if isinstance(raw_external, Mapping)
+        else {},
     )
 
 
@@ -346,6 +402,7 @@ _MODE_KEYS = {
     MODE_COLOR: "mode_color",
     MODE_VOLUME: "mode_volume",
     MODE_COVER: "mode_cover_position",
+    MODE_COVER_TILT: "mode_cover_tilt",
     MODE_TEMPERATURE: "mode_temperature",
     MODE_FAN: "mode_fan_speed",
     MODE_NUMBER: "mode_number",
@@ -360,6 +417,7 @@ _QUANTITY_KEYS = {
     MODE_COLOR: "quantity_color",
     MODE_VOLUME: "quantity_volume",
     MODE_COVER: "quantity_cover_position",
+    MODE_COVER_TILT: "quantity_cover_tilt",
     MODE_TEMPERATURE: "quantity_temperature",
     MODE_FAN: "quantity_fan_speed",
     MODE_NUMBER: "quantity_number",
@@ -378,6 +436,8 @@ def _behaviour_label(data: dict[str, Any], language: str | None) -> str | None:
     """
     if scenes := data.get(CONF_SCENES):
         return localize(language, "mode_scenes", count=len(scenes))
+    if not data.get(CONF_TARGET):
+        return localize(language, "button_actions")
     mode = data.get(CONF_MODE)
     if mode in _MODE_KEYS:
         return localize(language, _MODE_KEYS[mode])
@@ -394,23 +454,93 @@ _CLICK_KEYS = {
 }
 
 
+def _action_key(action: str, target: str | list[str] | None) -> str:
+    """The label key for what a press does to its target.
+
+    A scene is run whatever was asked, and a script is run, stopped or toggled,
+    so the words differ from a light's; ``gesture_actions`` holds the meaning.
+    """
+    if action == ACTION_RUN:
+        # The actions a gesture runs belong to no target.
+        return "action_run_actions"
+    if action == CLICK_NONE or not target:
+        return "action_none"
+    # A multi-light binding presses every light the same way: judge by the first.
+    call = target_service(binding_targets(target)[0], action)
+    if call is None:
+        return "action_none"
+    domain, service = call
+    if domain == "scene" or (domain, service) == ("script", "turn_on"):
+        return "action_run"
+    if (domain, service) == ("script", "turn_off"):
+        return "action_stop"
+    if action in _CLICK_KEYS:
+        # Toggle, on and off have the same words whichever service carries them.
+        return _CLICK_KEYS[action]
+    # A verb of the entity's own kind ("play_pause", "return_home"): it has its
+    # own words, named after the verb.
+    return f"action_{action}"
+
+
 def _gesture_summary(
     hass: HomeAssistant,
     language: str | None,
     gesture: str,
     action_key: str,
-    target: str | None = None,
+    target: str | list[str] | None = None,
 ) -> GestureSummary:
     """Build one localized read-only gesture row."""
-    state = _target_state(hass, target)
+    state = _targets_state(hass, target)
     return GestureSummary(
         gesture=gesture,
         gesture_label=localize(language, f"binding_gesture_{gesture}"),
         action_label=localize(language, action_key),
-        target_label=_entity_label(hass, target),
+        target_label=_targets_label(hass, target, language),
         target_state=state,
         target_missing=state == TARGET_MISSING,
     )
+
+
+def _cover_can_stop(hass: HomeAssistant, target: str | list[str] | None) -> bool:
+    """Whether a wheel hold moves this target and stops it, as the binding does."""
+    if not isinstance(target, str) or not target.startswith("cover."):
+        return False
+    state = hass.states.get(target)
+    return state is not None and bool(
+        state.attributes.get(ATTR_SUPPORTED_FEATURES, 0) & CoverEntityFeature.STOP
+    )
+
+
+def _cover_hold_direction(state: Any, direction: str) -> str | None:
+    """The way a button hold moves a cover, or None when it cannot, as the binding.
+
+    The binding needs STOP to end the movement and the feature of the way it
+    moves (OPEN or CLOSE). A hold that alternates starts upward and only turns
+    round after a hold that moved, so a cover that cannot open never moves and
+    one that cannot close moves on its first hold only. At an end position it
+    takes the only way left.
+    """
+    if state is None:
+        return None
+    if direction == RAMP_DIRECTION_BOUNCE:
+        # A cover has no steps to turn around between: it alternates.
+        direction = "alternate"
+    features = state.attributes.get(ATTR_SUPPORTED_FEATURES, 0)
+    if not features & CoverEntityFeature.STOP:
+        return None
+    can_open = bool(features & CoverEntityFeature.OPEN)
+    can_close = bool(features & CoverEntityFeature.CLOSE)
+    # At an end only one way is left; a hold toward that end moves nothing.
+    position = state.attributes.get("current_position")
+    if direction == "alternate" and position in (0, 100):
+        direction = "down" if position == 100 else "up"
+    if direction == "up":
+        return "up" if can_open and position != 100 else None
+    if direction == "down":
+        return "down" if can_close and position != 0 else None
+    if not can_open:
+        return None
+    return "alternate" if can_close else "up"
 
 
 def _wheel_gesture_summaries(
@@ -424,8 +554,11 @@ def _wheel_gesture_summaries(
     target = data.get(CONF_TARGET)
     click_target = data.get(CONF_CLICK_TARGET) or target
     double_target = data.get(CONF_DOUBLE_TARGET)
+    double_action = data.get(CONF_DOUBLE_ACTION, DEFAULT_TARGET_ACTION)
     triple_target = data.get(CONF_TRIPLE_TARGET)
+    triple_action = data.get(CONF_TRIPLE_ACTION, DEFAULT_TARGET_ACTION)
     hold_target = data.get(CONF_HOLD_TARGET)
+    hold_target_action = data.get(CONF_HOLD_TARGET_ACTION, DEFAULT_TARGET_ACTION)
     hold_action = data.get(CONF_HOLD_ACTION, DEFAULT_HOLD_ACTION)
     scenes = list(data.get(CONF_SCENES) or [])
 
@@ -442,7 +575,9 @@ def _wheel_gesture_summaries(
             hass,
             language,
             "rotation",
-            _QUANTITY_KEYS.get(mode, "quantity_brightness"),
+            _QUANTITY_KEYS.get(mode, "quantity_brightness")
+            if target
+            else "action_none",
             target,
         )
     ]
@@ -471,7 +606,7 @@ def _wheel_gesture_summaries(
                 hass,
                 language,
                 "short_press",
-                _CLICK_KEYS.get(click_action, "action_toggle"),
+                _action_key(click_action, click_target),
                 None if click_action == CLICK_NONE else click_target,
             )
         )
@@ -482,30 +617,48 @@ def _wheel_gesture_summaries(
                 hass,
                 language,
                 "double_press",
-                "action_toggle" if double_target else "action_none",
+                _action_key(double_action, double_target),
                 double_target,
             ),
             _gesture_summary(
                 hass,
                 language,
                 "triple_press",
-                "action_toggle" if triple_target else "action_none",
+                _action_key(triple_action, triple_target),
                 triple_target,
             ),
         )
     )
 
     if hold_action == HOLD_RAMP:
-        summaries.append(
-            _gesture_summary(hass, language, "hold", "action_ramp", target)
-        )
+        ramp_mode = str(data.get(CONF_RAMP_MODE) or mode)
+        direction = str(data.get(CONF_RAMP_DIRECTION, "alternate"))
+        hold_key = "action_ramp"
+        if ramp_mode == MODE_COVER and _cover_can_stop(hass, target):
+            fixed = direction in ("up", "down")
+            hold_key = f"action_cover_ramp_{direction if fixed else 'alternate'}"
+        elif ramp_mode == MODE_BRIGHTNESS and direction != "alternate":
+            hold_key = f"action_ramp_{direction}"
+        elif ramp_mode != mode:
+            # Name what the hold changes when it is not what turning changes.
+            hold_key = _QUANTITY_KEYS.get(ramp_mode, hold_key)
+        summaries.append(_gesture_summary(hass, language, "hold", hold_key, target))
         summaries.append(
             _gesture_summary(hass, language, "release", "action_stop_ramp", target)
         )
     elif hold_action == HOLD_TOGGLE and hold_target:
         summaries.append(
-            _gesture_summary(hass, language, "hold", "action_toggle", hold_target)
+            _gesture_summary(
+                hass,
+                language,
+                "hold",
+                _action_key(hold_target_action, hold_target),
+                hold_target,
+            )
         )
+        summaries.append(_gesture_summary(hass, language, "release", "action_none"))
+    elif hold_action == HOLD_RUN:
+        summaries.append(_gesture_summary(hass, language, "hold", "action_run_actions"))
         summaries.append(_gesture_summary(hass, language, "release", "action_none"))
     else:
         # HOLD_NONE and a toggle without a target both execute nothing.
@@ -529,42 +682,84 @@ def _button_gesture_summaries(
             hass,
             language,
             "short_press",
-            _CLICK_KEYS.get(click_action, "action_toggle"),
+            _action_key(click_action, click_target),
             None if click_action == CLICK_NONE else click_target,
         )
     ]
     if multi_press_max >= 2:
         double_target = data.get(CONF_DOUBLE_TARGET)
+        double_action = data.get(CONF_DOUBLE_ACTION, DEFAULT_TARGET_ACTION)
         summaries.append(
             _gesture_summary(
                 hass,
                 language,
                 "double_press",
-                "action_toggle" if double_target else "action_none",
+                _action_key(double_action, double_target),
                 double_target,
             )
         )
 
     hold_action = data.get(CONF_HOLD_ACTION, DEFAULT_HOLD_ACTION)
     hold_target = data.get(CONF_HOLD_TARGET)
+    hold_target_action = data.get(CONF_HOLD_TARGET_ACTION, DEFAULT_TARGET_ACTION)
     if hold_action == HOLD_RAMP:
-        direction = str(data.get(CONF_RAMP_DIRECTION, "alternate"))
+        stored_direction = str(data.get(CONF_RAMP_DIRECTION, "alternate"))
+        direction: str | None = stored_direction
+        ramp_mode = str(data.get(CONF_RAMP_MODE) or "")
+        first_target = (binding_targets(hold_target) or [""])[0]
+        # The runtime moves a cover whatever ramp mode is stored: a button hold
+        # on a cover is always a cover hold, never a tilt or a light quantity.
+        cover = first_target.startswith("cover.")
+        if cover:
+            direction = _cover_hold_direction(
+                hass.states.get(first_target), stored_direction
+            )
+        if (cover and direction is None) or (
+            not cover and ramp_mode in (MODE_COVER, MODE_COVER_TILT)
+        ):
+            # The runtime skips a hold it could not move and stop. The target
+            # stays on the row, so a missing or unavailable one is still seen.
+            summaries.append(
+                _gesture_summary(hass, language, "hold", "action_none", hold_target)
+            )
+            summaries.append(
+                _gesture_summary(hass, language, "release", "action_none", hold_target)
+            )
+            return summaries
+        if (
+            cover
+            or ramp_mode in ("", MODE_BRIGHTNESS)
+            or ramp_mode not in (_QUANTITY_KEYS)
+        ):
+            hold_key = f"action_{'cover_' if cover else ''}ramp_{direction}"
+        else:
+            # Name what the hold changes when it is not the brightness.
+            hold_key = _QUANTITY_KEYS[ramp_mode]
+        summaries.append(
+            _gesture_summary(hass, language, "hold", hold_key, hold_target)
+        )
+        summaries.append(
+            _gesture_summary(
+                hass,
+                language,
+                "release",
+                "action_stop_cover" if cover else "action_stop_ramp",
+                hold_target,
+            )
+        )
+    elif hold_action == HOLD_TOGGLE and hold_target:
         summaries.append(
             _gesture_summary(
                 hass,
                 language,
                 "hold",
-                f"action_ramp_{direction}",
+                _action_key(hold_target_action, hold_target),
                 hold_target,
             )
         )
-        summaries.append(
-            _gesture_summary(hass, language, "release", "action_stop_ramp", hold_target)
-        )
-    elif hold_action == HOLD_TOGGLE and hold_target:
-        summaries.append(
-            _gesture_summary(hass, language, "hold", "action_toggle", hold_target)
-        )
+        summaries.append(_gesture_summary(hass, language, "release", "action_none"))
+    elif hold_action == HOLD_RUN:
+        summaries.append(_gesture_summary(hass, language, "hold", "action_run_actions"))
         summaries.append(_gesture_summary(hass, language, "release", "action_none"))
     else:
         summaries.append(_gesture_summary(hass, language, "hold", "action_none"))
@@ -575,13 +770,15 @@ def _button_gesture_summaries(
 def _button_target_label(
     hass: HomeAssistant, data: dict[str, Any], language: str | None
 ) -> str | None:
-    """Summarize one or several configured button targets without hiding either."""
+    """Summarize one or several configured press targets without hiding either."""
     targets: list[str] = []
     if data.get(CONF_CLICK_ACTION, DEFAULT_CLICK_ACTION) != CLICK_NONE and (
         target := data.get(CONF_CLICK_TARGET)
     ):
         targets.append(str(target))
     if target := data.get(CONF_DOUBLE_TARGET):
+        targets.append(str(target))
+    if target := data.get(CONF_TRIPLE_TARGET):
         targets.append(str(target))
     if data.get(CONF_HOLD_ACTION, DEFAULT_HOLD_ACTION) != HOLD_NONE and (
         target := data.get(CONF_HOLD_TARGET)
@@ -624,11 +821,18 @@ def _channel_summaries(
         target = data.get(CONF_TARGET)
         # The click target defaults to the scroll target, mirroring binding.py.
         click_target = data.get(CONF_CLICK_TARGET) or target
+        # A scene cycle replaces the short press, and "no action" never uses its
+        # target. A target left in the stored data then does nothing, so it must
+        # not report a fault that the editor no longer shows.
+        if data.get(CONF_SCENES) or (
+            data.get(CONF_CLICK_ACTION, DEFAULT_CLICK_ACTION) == CLICK_NONE
+        ):
+            click_target = None
         actions = _wheel_gesture_summaries(hass, data, language)
         state = _worst_target_state(
             [
-                _target_state(hass, target),
-                _target_state(hass, click_target),
+                _targets_state(hass, target),
+                _targets_state(hass, click_target),
                 *(action.target_state for action in actions),
             ]
         )
@@ -640,7 +844,11 @@ def _channel_summaries(
                 # The stored scroll mode. CONF_BINDING_PROFILE is not persisted.
                 profile=data.get(CONF_MODE),
                 behaviour=_behaviour_label(data, language),
-                target_label=_entity_label(hass, target),
+                target_label=(
+                    _targets_label(hass, target, language)
+                    if target
+                    else _button_target_label(hass, data, language)
+                ),
                 target_state=state,
                 target_missing=state == TARGET_MISSING,
                 actions=actions,

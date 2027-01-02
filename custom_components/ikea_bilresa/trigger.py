@@ -16,7 +16,7 @@ from __future__ import annotations
 
 from typing import override
 
-from homeassistant.components.event import ATTR_EVENT_TYPE
+from homeassistant.components.event import EventEntityStateAttribute
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant, State
 from homeassistant.helpers import entity_registry as er
@@ -68,7 +68,10 @@ class BilresaGestureTrigger(StatelessEntityTriggerBase):
         report_not_triggered: NotTriggeredReasonReporter,
     ) -> bool:
         """Check that the entity's latest event is this trigger's gesture."""
-        return state.attributes.get(ATTR_EVENT_TYPE) == self._event_type
+        return (
+            state.attributes.get(EventEntityStateAttribute.EVENT_TYPE)
+            == self._event_type
+        )
 
 
 def _gesture_trigger(event_type: str) -> type[BilresaGestureTrigger]:

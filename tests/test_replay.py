@@ -11,7 +11,10 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from custom_components.ikea_bilresa.trace import CAPTURE_VERSION
+import pytest
+
+from custom_components.ikea_bilresa.const import CONF_MAX_VOLUME, CONF_MODE, CONF_TARGET
+from custom_components.ikea_bilresa.trace import CAPTURE_VERSION, RotationTrace
 
 from .replay import ReplayResult, perceptual, replay, simulate_target
 
@@ -416,3 +419,229 @@ def test_an_eager_notch_followed_by_a_batch_scores_as_uneven() -> None:
 
 def test_smoothness_of_an_empty_run_does_not_divide_by_zero() -> None:
     assert ReplayResult().smoothness().cv == 0.0
+
+
+def test_a_multi_light_capture_is_refused_not_replayed_as_one_light(
+    monkeypatch,
+) -> None:
+    capture = {
+        "capture_version": CAPTURE_VERSION,
+        "bindings": {
+            "14:channel:1": {
+                "step": 3,
+                "transition": 0.0,
+                "target": "light.a",
+                "targets": ["light.a", "light.b"],
+            }
+        },
+        "rows": _rows(
+            {
+                "t": 0.0,
+                "kind": "rotate",
+                "binding": "14:channel:1",
+                "notches": 1,
+                "direction": "down",
+            },
+        ),
+    }
+
+    with pytest.raises(NotImplementedError, match="multi-light"):
+        replay(capture, monkeypatch, initial_value=255)
+
+
+@pytest.mark.parametrize("mode", ["cover_tilt", "cover_position", "color_temp"])
+def test_a_capture_in_an_unsupported_mode_is_refused(monkeypatch, mode) -> None:
+    capture = {
+        "capture_version": CAPTURE_VERSION,
+        "bindings": {"14:channel:1": {"mode": mode, "target": "cover.blind"}},
+        "rows": _rows(
+            {
+                "t": 0.0,
+                "kind": "rotate",
+                "binding": "14:channel:1",
+                "notches": 1,
+                "direction": "down",
+            },
+        ),
+    }
+
+    with pytest.raises(NotImplementedError, match=mode):
+        replay(capture, monkeypatch, initial_value=255)
+
+
+def test_a_capture_with_member_rows_but_no_targets_is_refused(monkeypatch) -> None:
+    capture = {
+        "capture_version": CAPTURE_VERSION,
+        "bindings": {"14:channel:1": {"step": 3, "transition": 0.0}},
+        "rows": _rows(
+            {
+                "t": 0.0,
+                "kind": "state",
+                "binding": "14:channel:1",
+                "state": "on",
+                "value": 200,
+                "member": 1,
+            },
+            {
+                "t": 0.1,
+                "kind": "rotate",
+                "binding": "14:channel:1",
+                "notches": 1,
+                "direction": "down",
+            },
+        ),
+    }
+
+    with pytest.raises(NotImplementedError, match="multi-light"):
+        replay(capture, monkeypatch, initial_value=255)
+
+
+@pytest.mark.parametrize("maximum", [None, 40, 100])
+def test_replay_restores_captured_maximum_volume(monkeypatch, maximum) -> None:
+    """Restore the recorded ceiling; captures without one retain the 100% range."""
+    from .test_trace import _traced
+
+    binding, trace = _traced(
+        monkeypatch,
+        **{
+            CONF_MODE: "volume",
+            CONF_TARGET: "media_player.test",
+            CONF_MAX_VOLUME: 100 if maximum is None else maximum,
+        },
+    )
+    binding.hass.states.get.return_value.attributes = {"volume_level": 0.39}
+    binding._rotate_by(25, True)
+    capture = trace.capture()
+
+    config = capture["bindings"][binding.trace_key]
+    assert config["max_volume"] == (100 if maximum is None else maximum)
+    if maximum is None:
+        del config["max_volume"]  # Captures recorded before the setting existed.
+
+    result = replay(capture, monkeypatch, initial_value=0.39)
+
+    expected = 1.0 if maximum is None else maximum / 100
+    assert result.sent == [expected]
+    assert result.final_value == expected
+
+
+@pytest.mark.parametrize("reported", [None, 0.1])
+def test_volume_replay_uses_observed_level_below_ceiling(monkeypatch, reported) -> None:
+    """Initial and captured volume reports must supply the rotation baseline."""
+    key = "14:channel:1"
+    rows = []
+    if reported is not None:
+        rows.append({"t": 0.0, "kind": "state", "binding": key, "value": reported})
+    rows.append(
+        {"t": 0.5, "kind": "rotate", "binding": key, "notches": 1, "direction": "up"}
+    )
+    capture = {
+        "capture_version": CAPTURE_VERSION,
+        "bindings": {
+            key: {"mode": "volume", "target": "media_player.test", "max_volume": 40}
+        },
+        "rows": _rows(*rows),
+    }
+
+    result = replay(
+        capture, monkeypatch, initial_value=0.1 if reported is None else 0.2
+    )
+
+    assert result.sent == [0.13]
+    assert result.final_value == 0.13
+
+
+def test_volume_replay_never_defaults_to_a_brightness(monkeypatch) -> None:
+    key = "14:channel:1"
+    row = {"t": 0.5, "kind": "rotate", "binding": key, "notches": 1, "direction": "up"}
+    capture = {
+        "capture_version": CAPTURE_VERSION,
+        "bindings": {key: {"mode": "volume", "target": "media_player.test"}},
+        "rows": _rows(row),
+    }
+    with pytest.raises(ValueError, match="0..1"):
+        replay(capture, monkeypatch)
+    with pytest.raises(ValueError, match="0..1"):
+        replay(capture, monkeypatch, initial_value=255)
+    assert replay(capture, monkeypatch, initial_value=0.2).sent
+    capture["rows"] = _rows(
+        {"t": 0.0, "kind": "state", "binding": key, "value": 0.2}, row
+    )
+    assert replay(capture, monkeypatch).sent
+
+
+def test_volume_replay_ignores_a_report_that_comes_after_the_first_rotation(
+    monkeypatch,
+) -> None:
+    """A later report already holds the result of the step, so it is no baseline."""
+    key = "14:channel:1"
+    rotate = {
+        "t": 0.5,
+        "kind": "rotate",
+        "binding": key,
+        "notches": 1,
+        "direction": "up",
+    }
+    late = {"t": 0.9, "kind": "state", "binding": key, "value": 0.13}
+    capture = {
+        "capture_version": CAPTURE_VERSION,
+        "bindings": {key: {"mode": "volume", "target": "media_player.test"}},
+        "rows": _rows(rotate, late),
+    }
+    with pytest.raises(ValueError, match="0..1"):
+        replay(capture, monkeypatch)
+    with pytest.raises(ValueError, match="0..1"):
+        replay(capture, monkeypatch, initial_value=1.5)
+    assert replay(capture, monkeypatch, initial_value=0.1).sent == [0.13]
+
+
+def test_shareable_rotation_capture_replays_the_same_command_values(
+    monkeypatch,
+) -> None:
+    trace = RotationTrace()
+    trace.set_enabled(True)
+    key = "45:channel:1"
+    trace.describe_binding(
+        key,
+        {"mode": "brightness", "target": "light.private", "step": 3, "transition": 0.4},
+    )
+    trace.record(
+        "raw", binding=key, role="scroll_down", event_type="initial_press", endpoint=2
+    )
+    trace.record("rotate", binding=key, notches=1, direction="down")
+    trace.record("rotate", binding=key, notches=3, direction="down")
+    raw = replay(trace.capture(), monkeypatch, initial_value=255)
+    exported = replay(trace.shareable_capture(), monkeypatch, initial_value=255)
+    assert raw.sent == exported.sent
+    assert raw.final_value == exported.final_value
+    assert raw.notches == exported.notches == 4
+
+
+def test_issue70_rc8_capture_replays_large_batch_and_turn_on(monkeypatch) -> None:
+    capture = _capture("issue70-rc8-smoothing.json")
+    rows = {row["seq"]: row for row in capture["rows"]}
+    result = replay(capture, monkeypatch, binding_key="1:channel:1", initial_value=76)
+
+    assert result.notches == 110
+    assert result.final_value == 242
+    commands = [row for row in result.rows if row["kind"] == "command"]
+    for seq, expected_brightness in [(91, 255), (154, 13)]:
+        elapsed = rows[seq]["t"]
+        command = next(row for row in commands if row["t"] == elapsed)
+        assert command["brightness"] == expected_brightness
+        assert command["transition"] == 0.4
+
+    assert [
+        rows[seq]["value"] for seq in range(154, 165) if rows[seq]["kind"] == "state"
+    ] == [13, 0, 3, 13]
+
+
+def test_tracing_does_not_change_the_replayed_service_calls(monkeypatch) -> None:
+    capture = _capture("issue70-rc8-smoothing.json")
+    kwargs = {"binding_key": "1:channel:1", "initial_value": 76}
+    traced = replay(capture, monkeypatch, **kwargs)
+    untraced = replay(capture, monkeypatch, trace_enabled=False, **kwargs)
+
+    assert traced.rows and not untraced.rows
+    assert untraced.calls == traced.calls
+    assert untraced.final_value == traced.final_value

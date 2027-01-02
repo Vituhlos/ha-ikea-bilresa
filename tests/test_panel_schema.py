@@ -7,8 +7,18 @@ import voluptuous as vol
 
 from custom_components.ikea_bilresa.const import (
     CONF_ACCELERATION,
+    CONF_FIRST_NOTCH_TRANSITION,
     CONF_MAX_BRIGHTNESS,
+    CONF_MAX_VOLUME,
     CONF_MIN_BRIGHTNESS,
+    CONF_ON_BRIGHTNESS,
+    CONF_ON_HUE,
+    CONF_ON_KELVIN,
+    CONF_ON_SATURATION,
+    CONF_ON_TRANSITION,
+    CONF_RAMP_INTERVAL,
+    CONF_RAMP_NOTCHES,
+    CONF_SATURATION,
     CONF_STEP,
     CONF_TRANSITION,
     MODES,
@@ -26,7 +36,17 @@ def test_every_numeric_binding_field_is_described() -> None:
         CONF_ACCELERATION,
         CONF_MIN_BRIGHTNESS,
         CONF_MAX_BRIGHTNESS,
+        CONF_MAX_VOLUME,
         CONF_TRANSITION,
+        CONF_FIRST_NOTCH_TRANSITION,
+        CONF_RAMP_INTERVAL,
+        CONF_RAMP_NOTCHES,
+        CONF_SATURATION,
+        CONF_ON_BRIGHTNESS,
+        CONF_ON_KELVIN,
+        CONF_ON_HUE,
+        CONF_ON_SATURATION,
+        CONF_ON_TRANSITION,
     }
 
 
@@ -57,8 +77,15 @@ def test_the_panel_schema_is_plain_json_and_covers_every_mode() -> None:
     }
     # The dial's step is in the dial's own units, so it carries no unit.
     assert schema["settings_numbers"]["step"]["unit"] is None
-    assert schema["press_target_domains"] == ["light", "switch"]
-    assert schema["ramp_target_domains"] == ["light"]
+    # The kinds of target a gesture may act on, and what each can do.
+    assert schema["press_target_domains"][:2] == ["light", "switch"]
+    assert set(schema["gesture_verbs"]) == set(schema["press_target_domains"])
+    assert schema["gesture_verbs"]["script"] == ["on", "off", "toggle"]
+    assert schema["gesture_verbs"]["scene"] == ["on"]
+    assert "play_pause" in schema["gesture_verbs"]["media_player"]
+    assert "unlock" not in schema["gesture_verbs"]["lock"]
+    assert schema["ramp_target_domains"] == ["light", "cover"]
+    assert schema["multi_target_modes"] == ["brightness", "color_temp", "color"]
 
 
 def test_the_frontend_fallback_matches_the_server_schema() -> None:

@@ -20,9 +20,9 @@ capture of a real defect therefore becomes a permanent regression test, and two
 candidate fixes can be compared on identical input instead of on two different
 turns of a wheel.
 
-Household identifiers are not special-cased here: rows carry ``node_id`` and
-``target`` under exactly those keys, and ``diagnostics.py`` redacts them by key
-along with everything else.
+Household identifiers are not special-cased here: rows carry ``node_id``,
+``target`` and ``targets`` under exactly those keys, and ``diagnostics.py``
+redacts them by key along with everything else.
 """
 
 from __future__ import annotations
@@ -40,6 +40,7 @@ from typing import Any
 TRACE_LIMIT = 2000
 
 CAPTURE_VERSION = 1
+PANEL_TRACE_SECONDS = 300
 
 
 class RotationTrace:
@@ -49,7 +50,9 @@ class RotationTrace:
         self._rows: deque[dict[str, Any]] = deque(maxlen=limit)
         self._clock = clock
         self._enabled = False
+        self._deadline: float | None = None
         self._sequence = 0
+        self._generation = 0
         self._started_at: float | None = None
         # One entry per binding that recorded anything, so a replay can rebuild
         # the binding under test without the operator retyping its settings.
@@ -57,28 +60,35 @@ class RotationTrace:
 
     @property
     def enabled(self) -> bool:
+        if self._deadline is not None and self._clock() >= self._deadline:
+            self._enabled = False
+            self._deadline = None
         return self._enabled
 
-    def set_enabled(self, enabled: bool) -> None:
+    def set_enabled(self, enabled: bool, *, duration: int | None = None) -> None:
         """Turn recording on or off. Turning it on starts from a clean buffer.
 
         Clearing on enable means a captured window always begins at a known
         point, instead of blending into whatever happened to be in memory.
         """
-        if enabled and not self._enabled:
+        was_enabled = self.enabled
+        if enabled and not was_enabled:
             self.clear()
+            self._deadline = None if duration is None else self._clock() + duration
+        elif not enabled:
+            self._deadline = None
         self._enabled = enabled
 
     def describe_binding(self, key: str, config: dict[str, Any]) -> None:
         """Record the settings a replay needs to reconstruct this binding."""
-        if not self._enabled:
+        if not self.enabled:
             return
         self._bindings[key] = config
 
-    def record(self, kind: str, **fields: Any) -> None:
-        """Append one row. A no-op while disabled, so callers need no guard."""
-        if not self._enabled:
-            return
+    def record(self, kind: str, **fields: Any) -> tuple[int, int] | None:
+        """Append one row and return its capture and row identifiers."""
+        if not self.enabled:
+            return None
         now = self._clock()
         if self._started_at is None:
             self._started_at = now
@@ -94,6 +104,14 @@ class RotationTrace:
             }
         )
 
+        return self._generation, self._sequence
+
+    def record_service(self, kind: str, command: tuple[int, int]) -> None:
+        """Correlate a service milestone only within its original capture."""
+        generation, seq = command
+        if generation == self._generation:
+            self.record(kind, command_seq=seq)
+
     def dump(self) -> list[dict[str, Any]]:
         return list(self._rows)
 
@@ -105,8 +123,135 @@ class RotationTrace:
             "rows": self.dump(),
         }
 
+    def status(self) -> dict[str, Any]:
+        """Small status response for the panel; never return private rows."""
+        enabled = self.enabled
+        return {
+            "enabled": enabled,
+            "row_count": len(self._rows),
+            "truncated": self._sequence > len(self._rows),
+        }
+
+    def shareable_capture(self) -> dict[str, Any]:
+        """Pseudonymize identifiers consistently without changing replay keys.
+
+        Export only the known trace fields. Keep the mapping local to one
+        capture; never include arbitrary entity state text or service data.
+        """
+        nodes: dict[int, int] = {}
+        entities: dict[str, str] = {}
+
+        def node_alias(node: int) -> int:
+            return nodes.setdefault(node, len(nodes) + 1)
+
+        def binding_alias(key: str) -> str:
+            node, kind, address = key.split(":")
+            return f"{node_alias(int(node))}:{kind}:{address}"
+
+        def entity_alias(entity: str) -> str:
+            domain = entity.partition(".")[0]
+            return entities.setdefault(entity, f"{domain}.trace_{len(entities) + 1}")
+
+        configs = {}
+        for key, config in self._bindings.items():
+            safe: dict[str, Any] = {
+                name: config[name]
+                for name in (
+                    "mode",
+                    "step",
+                    "step_curve",
+                    "acceleration",
+                    "min_units",
+                    "max_units",
+                    "max_volume",
+                    "transition",
+                    "first_notch_transition",
+                    "saturation",
+                )
+                if name in config
+            }
+            if config.get("target"):
+                safe["target"] = entity_alias(config["target"])
+            if "targets" in config:
+                safe["targets"] = [entity_alias(t) for t in config["targets"]]
+            configs[binding_alias(key)] = safe
+
+        rows = []
+        for row in self._rows:
+            safe_row: dict[str, Any] = {
+                name: row[name]
+                for name in (
+                    "seq",
+                    "t",
+                    "kind",
+                    "channel",
+                    "endpoint",
+                    "role",
+                    "event_type",
+                    "notches",
+                    "direction",
+                    "suppressed",
+                    "member",
+                    "value",
+                    "reported",
+                    "tracked",
+                    "reason",
+                    "had_tracked",
+                    "recent_commands",
+                    "from_source",
+                    "from_value",
+                    "state_value",
+                    "target",
+                    "dispatched",
+                    "domain",
+                    "service",
+                    "waited",
+                    "transition",
+                    "unit",
+                    "brightness",
+                    "command_seq",
+                )
+                if name in row
+            }
+            if row.get("binding") is not None:
+                safe_row["binding"] = binding_alias(row["binding"])
+            if row.get("node_id") is not None:
+                safe_row["node_id"] = node_alias(row["node_id"])
+            if "state" in row:
+                state = row["state"]
+                if state is None or state in (
+                    "on",
+                    "off",
+                    "unknown",
+                    "unavailable",
+                    "open",
+                    "closed",
+                    "opening",
+                    "closing",
+                    "playing",
+                    "paused",
+                    "idle",
+                    "standby",
+                ):
+                    safe_row["state"] = state
+                else:
+                    # Number entities can expose a numeric string. Never
+                    # preserve arbitrary text from an entity's state.
+                    try:
+                        safe_row["state"] = str(float(state))
+                    except (TypeError, ValueError):
+                        safe_row["state"] = "unknown"
+            rows.append(safe_row)
+        return {
+            "capture_version": CAPTURE_VERSION,
+            "bindings": configs,
+            "rows": rows,
+            "truncated": self._sequence > len(self._rows),
+        }
+
     def clear(self) -> None:
         self._rows.clear()
         self._bindings.clear()
         self._sequence = 0
+        self._generation += 1
         self._started_at = None

@@ -18,19 +18,30 @@ import voluptuous as vol
 
 from .const import (
     CONF_ACCELERATION,
+    CONF_FIRST_NOTCH_TRANSITION,
     CONF_MAX_BRIGHTNESS,
+    CONF_MAX_VOLUME,
     CONF_MIN_BRIGHTNESS,
+    CONF_ON_BRIGHTNESS,
+    CONF_ON_HUE,
+    CONF_ON_KELVIN,
+    CONF_ON_SATURATION,
+    CONF_ON_TRANSITION,
+    CONF_RAMP_INTERVAL,
+    CONF_RAMP_NOTCHES,
+    CONF_SATURATION,
     CONF_STEP,
     CONF_TRANSITION,
     MODE_TARGET_DOMAINS,
+    MULTI_TARGET_MODES,
+    PRESS_TARGET_DOMAINS,
 )
+from .gesture_verbs import schema_verbs
 
 SCHEMA_VERSION = 1
 
-# Entity domains a press, double press, triple press or hold may toggle.
-PRESS_TARGET_DOMAINS = ("light", "switch")
 # A hold that ramps changes brightness, so it needs a light.
-RAMP_TARGET_DOMAINS = ("light",)
+RAMP_TARGET_DOMAINS = ("light", "cover")
 
 
 @dataclass(frozen=True, slots=True)
@@ -52,7 +63,18 @@ BINDING_NUMBERS: dict[str, NumberField] = {
     CONF_ACCELERATION: NumberField(0, 100, 5, "%"),
     CONF_MIN_BRIGHTNESS: NumberField(0, 50, 1, "%"),
     CONF_MAX_BRIGHTNESS: NumberField(1, 100, 1, "%"),
+    CONF_MAX_VOLUME: NumberField(0, 100, 1, "%"),
     CONF_TRANSITION: NumberField(0, 5, 0.1, "s"),
+    CONF_FIRST_NOTCH_TRANSITION: NumberField(0, 2, 0.1, "s"),
+    # Not below the interval between two commands to one entity.
+    CONF_RAMP_INTERVAL: NumberField(0.2, 2, 0.1, "s"),
+    CONF_RAMP_NOTCHES: NumberField(1, 10, 1),
+    CONF_SATURATION: NumberField(0, 100, 1, "%"),
+    CONF_ON_BRIGHTNESS: NumberField(1, 100, 1, "%"),
+    CONF_ON_KELVIN: NumberField(1500, 9000, 50, "K"),
+    CONF_ON_HUE: NumberField(0, 360, 1, "°"),
+    CONF_ON_SATURATION: NumberField(0, 100, 1, "%"),
+    CONF_ON_TRANSITION: NumberField(0, 10, 0.1, "s"),
 }
 
 # The dial is the 1-100 number entity each channel carries; its step is in the
@@ -77,5 +99,8 @@ def panel_schema() -> dict[str, Any]:
             mode: sorted(domains) for mode, domains in MODE_TARGET_DOMAINS.items()
         },
         "press_target_domains": list(PRESS_TARGET_DOMAINS),
+        "gesture_verbs": schema_verbs(),
         "ramp_target_domains": list(RAMP_TARGET_DOMAINS),
+        # Modes whose rotation target may list several lights.
+        "multi_target_modes": list(MULTI_TARGET_MODES),
     }

@@ -5,15 +5,23 @@ from __future__ import annotations
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
+import pytest
+
+from custom_components.ikea_bilresa.binding_config import binding_revision
 from custom_components.ikea_bilresa.channel_controls import DEFAULT_SETTINGS
 from custom_components.ikea_bilresa.const import (
     CONF_ACCELERATION,
     CONF_CHANNEL,
     CONF_CHANNEL_ENABLED,
+    CONF_CHANNEL_EXTERNAL,
     CONF_CLICK_ACTION,
     CONF_CLICK_TARGET,
+    CONF_DOUBLE_ACTION,
+    CONF_DOUBLE_TARGET,
     CONF_ENDPOINT,
     CONF_HOLD_ACTION,
+    CONF_HOLD_SEQUENCE,
+    CONF_MAX_VOLUME,
     CONF_MODE,
     CONF_NODE_ID,
     CONF_STEP,
@@ -35,6 +43,7 @@ from custom_components.ikea_bilresa.panel_api import (
     TYPE_OVERVIEW,
     TYPE_OVERVIEW_SUBSCRIBE,
     TYPE_SETTINGS_SAVE,
+    TYPE_TRACE,
     async_register_commands,
     ws_activity_subscribe,
     ws_binding_delete,
@@ -42,8 +51,10 @@ from custom_components.ikea_bilresa.panel_api import (
     ws_overview,
     ws_overview_subscribe,
     ws_settings_save,
+    ws_trace,
 )
 from custom_components.ikea_bilresa.panel_models import wheel_key
+from custom_components.ikea_bilresa.trace import RotationTrace
 
 NODE_A = 13
 SNAPSHOT = {
@@ -504,7 +515,18 @@ def test_binding_save_rejects_stale_revision(monkeypatch) -> None:
     hass.config_entries.async_update_subentry.assert_not_called()
 
 
-def test_binding_save_creates_only_normalized_subentry(monkeypatch) -> None:
+@pytest.mark.parametrize(
+    ("mode", "target", "maximum"),
+    [
+        ("brightness", "light.office", None),
+        ("volume", "media_player.test", None),
+        ("volume", "media_player.test", 0),
+        ("volume", "media_player.test", 40),
+    ],
+)
+def test_binding_save_creates_only_normalized_subentry(
+    monkeypatch, mode, target, maximum
+) -> None:
     hass, _entry = _mutation_hass()
     connection = _connection()
     created = {}
@@ -524,6 +546,9 @@ def test_binding_save_creates_only_normalized_subentry(monkeypatch) -> None:
     monkeypatch.setattr(
         "custom_components.ikea_bilresa.panel_api.async_dispatcher_send", MagicMock()
     )
+    data = {CONF_TARGET: target, CONF_MODE: mode}
+    if maximum is not None:
+        data[CONF_MAX_VOLUME] = maximum
 
     ws_binding_save(
         hass,
@@ -533,10 +558,7 @@ def test_binding_save_creates_only_normalized_subentry(monkeypatch) -> None:
             "type": TYPE_BINDING_SAVE,
             "wheel": wheel_key(NODE_A),
             "channel": 1,
-            "data": {
-                CONF_TARGET: "light.office",
-                CONF_MODE: "brightness",
-            },
+            "data": data,
         },
     )
 
@@ -544,12 +566,17 @@ def test_binding_save_creates_only_normalized_subentry(monkeypatch) -> None:
     assert result["ok"] is True
     assert dict(created["item"].data)[CONF_NODE_ID] == str(NODE_A)
     assert dict(created["item"].data)[CONF_CHANNEL] == "1"
+    expected = 100 if maximum is None else maximum
+    assert dict(created["item"].data)[CONF_MAX_VOLUME] == expected
+    assert result["binding"]["data"][CONF_MAX_VOLUME] == expected
     hass.config_entries.async_add_subentry.assert_called_once()
 
 
+@pytest.mark.parametrize("button", [1, 2])
 def test_button_save_maps_display_number_to_endpoint_without_leaking_it(
-    monkeypatch,
+    monkeypatch, button
 ) -> None:
+    target = "cover.blind" if button == 1 else "cover.window"
     hass, _entry = _mutation_hass(dual_button=True)
     connection = _connection()
     created = {}
@@ -564,7 +591,7 @@ def test_button_save_maps_display_number_to_endpoint_without_leaking_it(
     )
     monkeypatch.setattr(
         "custom_components.ikea_bilresa.panel_api._binding_title",
-        lambda *_args, **_kwargs: "Dual button · BTN 2",
+        lambda *_args, **_kwargs: f"Dual button · BTN {button}",
     )
     monkeypatch.setattr(
         "custom_components.ikea_bilresa.panel_api.async_dispatcher_send", MagicMock()
@@ -577,18 +604,40 @@ def test_button_save_maps_display_number_to_endpoint_without_leaking_it(
             "id": 23,
             "type": TYPE_BINDING_SAVE,
             "wheel": wheel_key(NODE_A),
-            "button": 2,
+            "button": button,
             "data": {
                 CONF_CLICK_ACTION: "toggle",
-                CONF_CLICK_TARGET: "light.second",
-                CONF_HOLD_ACTION: "none",
+                CONF_CLICK_TARGET: target,
+                CONF_DOUBLE_ACTION: "stop",
+                CONF_DOUBLE_TARGET: target,
+                CONF_HOLD_ACTION: "run",
+                CONF_HOLD_SEQUENCE: [
+                    {
+                        "action": "cover.set_cover_position",
+                        "target": {"entity_id": target},
+                        "data": {"position": 42},
+                    }
+                ],
             },
         },
     )
 
     result = connection.send_result.call_args.args[1]
     assert result["ok"] is True
-    assert dict(created["item"].data)[CONF_ENDPOINT] == "2"
+    saved = dict(created["item"].data)
+    assert saved[CONF_ENDPOINT] == str(button)
+    assert saved[CONF_CLICK_ACTION] == "toggle"
+    assert saved[CONF_CLICK_TARGET] == target
+    assert saved[CONF_DOUBLE_ACTION] == "stop"
+    assert saved[CONF_DOUBLE_TARGET] == target
+    assert saved[CONF_HOLD_ACTION] == "run"
+    assert saved[CONF_HOLD_SEQUENCE] == [
+        {
+            "action": "cover.set_cover_position",
+            "target": {"entity_id": target},
+            "data": {"position": 42},
+        }
+    ]
     assert CONF_ENDPOINT not in result["binding"]["data"]
     assert CONF_CHANNEL not in dict(created["item"].data)
 
@@ -718,6 +767,41 @@ def test_first_save_creates_the_settings_subentry(monkeypatch) -> None:
     entry.runtime_data.async_setup_settings.assert_called_once_with(entry)
 
 
+def test_external_handling_is_persisted_without_disabling_channel(monkeypatch) -> None:
+    hass, _entry = _mutation_hass()
+    result = _save_settings(
+        hass,
+        _connection(),
+        monkeypatch,
+        channel_enabled={"1": True},
+        channel_external={"1": True},
+    )
+    assert result["ok"] is True
+    data = hass.config_entries.async_add_subentry.call_args.args[1].data
+    assert data[CONF_CHANNEL_ENABLED] == {"1": True}
+    assert data[CONF_CHANNEL_EXTERNAL] == {"1": True}
+
+
+def test_older_panel_save_preserves_external_handling(monkeypatch) -> None:
+    subentry = _stored_settings(channel_external={"1": True})
+    hass, _entry = _mutation_hass({subentry.subentry_id: subentry})
+    result = _save_settings(
+        hass, _connection(), monkeypatch, expected_revision=binding_revision(subentry)
+    )
+    assert result["ok"] is True
+    data = hass.config_entries.async_update_subentry.call_args.kwargs["data"]
+    assert data[CONF_CHANNEL_EXTERNAL] == {"1": True}
+
+
+def test_unknown_external_channel_is_rejected(monkeypatch) -> None:
+    hass, _entry = _mutation_hass()
+    result = _save_settings(
+        hass, _connection(), monkeypatch, channel_external={"7": True}
+    )
+    assert result == {"ok": False, "error": "control_missing"}
+    hass.config_entries.async_add_subentry.assert_not_called()
+
+
 def test_saving_settings_never_creates_a_binding(monkeypatch) -> None:
     """The write surface stays narrow: one subentry type, nothing else."""
     hass, _entry = _mutation_hass()
@@ -842,3 +926,118 @@ def test_every_push_of_a_subscription_keeps_its_language(monkeypatch) -> None:
     captured[SIGNAL_CONNECTION]()
 
     assert seen == ["en", "en"]
+
+
+_ACTIONS = [{"action": "light.toggle", "target": {"entity_id": "light.office"}}]
+
+
+def _save_with_actions(monkeypatch, data: dict) -> tuple[dict, dict]:
+    hass, _entry = _mutation_hass()
+    connection = _connection()
+    created = {}
+
+    def _subentry(**kwargs):
+        item = SimpleNamespace(subentry_id="new", **kwargs)
+        created["item"] = item
+        return item
+
+    monkeypatch.setattr(
+        "custom_components.ikea_bilresa.panel_api.ConfigSubentry", _subentry
+    )
+    monkeypatch.setattr(
+        "custom_components.ikea_bilresa.panel_api._binding_title",
+        lambda *_args, **_kwargs: "Wheel · Channel 1",
+    )
+    monkeypatch.setattr(
+        "custom_components.ikea_bilresa.panel_api.async_dispatcher_send", MagicMock()
+    )
+    ws_binding_save(
+        hass,
+        connection,
+        {
+            "id": 22,
+            "type": TYPE_BINDING_SAVE,
+            "wheel": wheel_key(NODE_A),
+            "channel": 1,
+            "data": {CONF_TARGET: "light.office", CONF_MODE: "brightness", **data},
+        },
+    )
+    return connection.send_result.call_args.args[1], created
+
+
+def test_the_panel_saves_the_actions_a_gesture_runs_and_sends_them_back(
+    monkeypatch,
+) -> None:
+    result, created = _save_with_actions(
+        monkeypatch,
+        {"double_press_action": "run", "double_press_sequence": _ACTIONS},
+    )
+
+    assert result["ok"] is True
+    assert dict(created["item"].data)["double_press_sequence"] == _ACTIONS
+    assert result["binding"]["data"]["double_press_sequence"] == _ACTIONS
+
+
+def test_the_panel_refuses_a_gesture_set_to_run_without_actions(monkeypatch) -> None:
+    result, created = _save_with_actions(monkeypatch, {"double_press_action": "run"})
+
+    assert result["ok"] is False
+    assert result["fields"] == {"double_press_action": "actions_required"}
+    assert "item" not in created
+
+
+def test_the_panel_refuses_an_action_sequence_that_is_not_valid(monkeypatch) -> None:
+    result, created = _save_with_actions(
+        monkeypatch,
+        {"double_press_action": "run", "double_press_sequence": [{"nope": 1}]},
+    )
+
+    assert result["ok"] is False
+    assert "item" not in created
+
+
+def test_trace_panel_summary_and_shareable_export_preserve_raw_api() -> None:
+    hass = _hass()
+    trace = RotationTrace()
+    hass.config_entries.async_loaded_entries(DOMAIN)[
+        0
+    ].runtime_data.rotation_trace = trace
+    connection = _connection()
+    ws_trace(
+        hass,
+        connection,
+        {"id": 1, "type": TYPE_TRACE, "enabled": True, "timed": True, "summary": True},
+    )
+    assert connection.send_result.call_args.args[1] == {
+        "enabled": True,
+        "row_count": 0,
+        "truncated": False,
+    }
+    trace.describe_binding("55:channel:1", {"target": "light.private"})
+    trace.record("rotate", binding="55:channel:1", node_id=55, notches=1)
+    ws_trace(
+        hass,
+        connection,
+        {"id": 2, "type": TYPE_TRACE, "enabled": False, "summary": True},
+    )
+    assert connection.send_result.call_args.args[1]["row_count"] == 1
+    assert not trace.enabled
+    ws_trace(hass, connection, {"id": 3, "type": TYPE_TRACE, "anonymize": True})
+    exported = connection.send_result.call_args.args[1]
+    assert exported["bindings"]["1:channel:1"]["target"] == "light.trace_1"
+    ws_trace(hass, connection, {"id": 4, "type": TYPE_TRACE})
+    raw = connection.send_result.call_args.args[1]
+    assert raw["bindings"]["55:channel:1"]["target"] == "light.private"
+    assert not raw["enabled"]
+
+
+def test_trace_when_unloaded_has_no_mutation() -> None:
+    connection = _connection()
+    ws_trace(
+        _hass(loaded=False),
+        connection,
+        {"id": 1, "type": TYPE_TRACE, "enabled": True, "timed": True},
+    )
+    connection.send_error.assert_called_once_with(
+        1, "not_loaded", "Integration is not loaded"
+    )

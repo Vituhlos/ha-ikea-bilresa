@@ -1,0 +1,23 @@
+{
+ "count": 200,
+ "first_seed": 0,
+ "hardware_claim": "none",
+ "options": {
+  "effects": false,
+  "extras": true,
+  "faults": false,
+  "max_gestures": 7,
+  "pair": true,
+  "version": 1,
+  "wheel": true
+ },
+ "schema": "bilresa-lab-fuzz-baseline/1",
+ "violations": {
+  "112": {
+   "detail": "07ee7dfe047acdeb",
+   "violated": [
+    "no_stale_engine_state"
+   ]
+  }
+ }
+}

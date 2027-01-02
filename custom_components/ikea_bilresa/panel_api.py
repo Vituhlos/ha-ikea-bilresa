@@ -25,6 +25,7 @@ config entries.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from types import MappingProxyType
 from typing import Any
 
@@ -51,6 +52,7 @@ from .const import (
     CONF_ACCELERATION,
     CONF_CHANNEL,
     CONF_CHANNEL_ENABLED,
+    CONF_CHANNEL_EXTERNAL,
     CONF_ENDPOINT,
     CONF_NODE_ID,
     CONF_STEP,
@@ -75,6 +77,7 @@ from .panel_models import (
 )
 from .panel_schema import SETTINGS_NUMBERS
 from .presentation import generated_binding_title, generated_button_binding_title
+from .trace import PANEL_TRACE_SECONDS
 
 TYPE_OVERVIEW = f"{DOMAIN}/overview"
 TYPE_OVERVIEW_SUBSCRIBE = f"{DOMAIN}/overview/subscribe"
@@ -277,6 +280,9 @@ def ws_overview(
         vol.Required("type"): TYPE_TRACE,
         vol.Optional("enabled"): bool,
         vol.Optional("clear"): bool,
+        vol.Optional("timed"): bool,
+        vol.Optional("summary"): bool,
+        vol.Optional("anonymize"): bool,
     }
 )
 @websocket_api.require_admin
@@ -288,9 +294,9 @@ def ws_trace(
 ) -> None:
     """Read, arm or clear the rotation trace.
 
-    Without arguments this only reads, so a capture can be fetched without
-    disturbing it. Rows carry no household identifiers beyond the node id and
-    channel already present throughout diagnostics.
+    Without arguments this reads the original developer capture, including
+    real identifiers. The panel asks for a small summary or pseudonymized
+    capture explicitly; timed starts expire without a connected browser.
     """
     entry = _loaded_entry(hass)
     if entry is None:
@@ -298,12 +304,19 @@ def ws_trace(
         return
     trace = entry.runtime_data.rotation_trace
     if "enabled" in msg:
-        trace.set_enabled(msg["enabled"])
+        trace.set_enabled(
+            msg["enabled"],
+            duration=PANEL_TRACE_SECONDS if msg.get("timed") else None,
+        )
     if msg.get("clear"):
         trace.clear()
     # The whole capture, not just the rows: `tests/replay.py` needs the binding
     # settings alongside them to reconstruct the run offline.
-    connection.send_result(msg["id"], {"enabled": trace.enabled, **trace.capture()})
+    if msg.get("summary"):
+        connection.send_result(msg["id"], trace.status())
+        return
+    capture = trace.shareable_capture() if msg.get("anonymize") else trace.capture()
+    connection.send_result(msg["id"], {"enabled": trace.enabled, **capture})
 
 
 @websocket_api.websocket_command(
@@ -648,6 +661,7 @@ def ws_binding_test(
         vol.Required("type"): TYPE_SETTINGS_SAVE,
         vol.Required("wheel"): str,
         vol.Required("channel_enabled"): {vol.Coerce(str): bool},
+        vol.Optional("channel_external"): {vol.Coerce(str): bool},
         vol.Required("step"): SETTINGS_NUMBERS["step"].validator(),
         vol.Required("acceleration"): SETTINGS_NUMBERS["acceleration"].validator(),
         vol.Optional("expected_revision"): str,
@@ -663,8 +677,7 @@ def ws_settings_save(
     """Save one wheel's channel settings, creating the subentry on first save.
 
     The mutation surface stays as narrow as the binding one: it writes only a
-    `wheel_settings` subentry for a wheel that currently exists, and only the
-    four fields above.
+    `wheel_settings` subentry for a wheel that currently exists.
     """
     entry = _loaded_entry(hass)
     if entry is None:
@@ -706,11 +719,32 @@ def ws_settings_save(
             )
             return
 
+    external: dict[str, bool] = {}
+    raw_external = msg.get(
+        "channel_external",
+        dict(existing.data).get(CONF_CHANNEL_EXTERNAL, {}) if existing else {},
+    )
+    if not isinstance(raw_external, Mapping):
+        raw_external = {}
+    for raw_channel, value in raw_external.items():
+        try:
+            channel = int(raw_channel)
+        except (TypeError, ValueError):
+            connection.send_result(msg["id"], {"ok": False, "error": "control_missing"})
+            return
+        if channel not in known:
+            if "channel_external" not in msg:
+                continue
+            connection.send_result(msg["id"], {"ok": False, "error": "control_missing"})
+            return
+        external[str(channel)] = bool(value)
+
     data = {
         CONF_NODE_ID: node_id,
         CONF_CHANNEL_ENABLED: enabled,
         CONF_STEP: msg["step"],
         CONF_ACCELERATION: msg["acceleration"],
+        CONF_CHANNEL_EXTERNAL: external,
     }
     title = _settings_title(hass, entry, msg["wheel"])
     if existing is None:

@@ -2,6 +2,11 @@
 
 from __future__ import annotations
 
+from typing import Any
+
+from .gesture_verbs import ACTION_RUN, ACTS_WHILE_UNKNOWN, ALL_VERBS
+from .gesture_verbs import TARGET_DOMAINS as _GESTURE_TARGET_DOMAINS
+
 DOMAIN = "ikea_bilresa"
 
 # Default Matter Server (add-on) WebSocket URL. Overridden by the URL taken
@@ -9,6 +14,8 @@ DOMAIN = "ikea_bilresa"
 DEFAULT_MATTER_URL = "ws://core-matter-server:5580/ws"
 
 CONF_URL = "url"
+CONF_SHOW_IN_SIDEBAR = "show_in_sidebar"
+DEFAULT_SHOW_IN_SIDEBAR = True
 
 # --- Matter cluster / attribute ids -------------------------------------
 CLUSTER_SWITCH = 0x003B  # 59  Switch cluster
@@ -24,8 +31,12 @@ ATTR_BASIC_PRODUCT_NAME = 3
 # Switch cluster attribute (cluster 0x003B). MultiPressMax is the highest press
 # count the endpoint will ever report; the dual button reports 2, the wheel's
 # buttons report 3. An endpoint never emits a completion above this value.
-ATTR_SWITCH_CURRENT_POSITION = 0  # 0x0000  Switch.CurrentPosition
+ATTR_SWITCH_CURRENT_POSITION = 1  # 0x0001  Switch.CurrentPosition
 ATTR_SWITCH_MULTI_PRESS_MAX = 2  # 0x0002  Switch.MultiPressMax
+ATTR_FEATURE_MAP = 0xFFFC  # the cluster's global FeatureMap
+# Switch features: the button reports a long press, and counts multiple presses.
+SWITCH_FEATURE_LONG_PRESS = 0x08
+SWITCH_FEATURE_MULTI_PRESS = 0x10
 
 IKEA_VENDOR_ID = 4476  # 0x117C
 BILRESA_PRODUCT_MATCH = "bilresa"
@@ -151,6 +162,7 @@ SUBENTRY_BINDING = "binding"
 SUBENTRY_WHEEL = "wheel_settings"
 
 CONF_CHANNEL_ENABLED = "channel_enabled"
+CONF_CHANNEL_EXTERNAL = "channel_external"
 
 # Per-channel 1-100 dials moved by scrolling. `CONF_STEP` and
 # `CONF_ACCELERATION` are reused, so a dial reads the same as a binding.
@@ -168,6 +180,7 @@ CONF_STEP = "step"
 CONF_ACCELERATION = "acceleration"
 CONF_MIN_BRIGHTNESS = "min_brightness"
 CONF_MAX_BRIGHTNESS = "max_brightness"
+CONF_MAX_VOLUME = "max_volume"
 CONF_TRANSITION = "transition"
 CONF_CLICK_ACTION = "click_action"
 CONF_BUTTON_RESPONSE = "button_response"
@@ -175,8 +188,42 @@ CONF_CLICK_TARGET = "click_target"
 CONF_DOUBLE_TARGET = "double_press_target"
 CONF_TRIPLE_TARGET = "triple_press_target"
 CONF_HOLD_TARGET = "hold_target"
+# What a double press, a triple press and a hold do to their target. A missing
+# value means "toggle", which is what they always did before the choice existed.
+CONF_DOUBLE_ACTION = "double_press_action"
+CONF_TRIPLE_ACTION = "triple_press_action"
+CONF_HOLD_TARGET_ACTION = "hold_target_action"
 CONF_HOLD_ACTION = "hold_action"
+# The actions of a gesture set to "run": a Home Assistant action sequence, as in
+# an automation, stored as the editor wrote it.
+CONF_CLICK_SEQUENCE = "click_sequence"
+CONF_DOUBLE_SEQUENCE = "double_press_sequence"
+CONF_TRIPLE_SEQUENCE = "triple_press_sequence"
+CONF_HOLD_SEQUENCE = "hold_sequence"
 CONF_RAMP_DIRECTION = "ramp_direction"
+# How a hold ramps: the time between steps, the notches each step is worth, and
+# what it changes (absent: the same as the rotation mode).
+CONF_RAMP_INTERVAL = "ramp_interval"
+CONF_RAMP_NOTCHES = "ramp_notches"
+CONF_RAMP_MODE = "ramp_mode"
+# Wheel only. A fade for the single notch that starts a scroll (absent: none),
+# and a switch turned off while the wheel changes its target, such as Adaptive
+# Lighting, which would otherwise take the value back.
+CONF_FIRST_NOTCH_TRANSITION = "first_notch_transition"
+CONF_ROTATE_OFF_SWITCH = "rotate_off_switch"
+# The saturation of every colour a colour rotation or ramp sets (absent: the
+# light's own is kept).
+CONF_SATURATION = "saturation"
+# What a press that switches a light on sets it to (each absent: unchanged).
+CONF_ON_BRIGHTNESS = "on_brightness"
+CONF_ON_COLOR_MODE = "on_color_mode"
+CONF_ON_KELVIN = "on_kelvin"
+CONF_ON_HUE = "on_hue"
+CONF_ON_SATURATION = "on_saturation"
+CONF_ON_TRANSITION = "on_transition"
+ON_COLOR_TEMP = "color_temp"
+ON_COLOR = "color"
+ON_COLOR_MODES = [ON_COLOR_TEMP, ON_COLOR]
 CONF_SCENES = "scenes"
 
 # Flow-only convenience fields used when creating a binding.
@@ -201,20 +248,26 @@ BINDING_PROFILES = [
 HOLD_TOGGLE = "toggle"  # toggle the hold target entity (default)
 HOLD_RAMP = "ramp"  # continuously ramp the scroll target while held
 HOLD_NONE = "none"
-HOLD_ACTIONS = [HOLD_TOGGLE, HOLD_RAMP, HOLD_NONE]
+HOLD_RUN = "run"  # run the hold sequence instead of acting on a target
+HOLD_ACTIONS = [HOLD_TOGGLE, HOLD_RAMP, HOLD_NONE, HOLD_RUN]
 DEFAULT_HOLD_ACTION = HOLD_TOGGLE
 
-# A dual-button hold ramp may alternate like the historic wheel behavior or
+# A hold ramp may alternate like the historic wheel behavior or
 # take a fixed role so two endpoints form a software dimmer pair.
 RAMP_DIRECTION_ALTERNATE = "alternate"
 RAMP_DIRECTION_UP = "up"
 RAMP_DIRECTION_DOWN = "down"
+# Alternates too, and also turns around at each limit within one hold.
+RAMP_DIRECTION_BOUNCE = "bounce"
 RAMP_DIRECTIONS = [
     RAMP_DIRECTION_ALTERNATE,
+    RAMP_DIRECTION_BOUNCE,
     RAMP_DIRECTION_UP,
     RAMP_DIRECTION_DOWN,
 ]
 DEFAULT_RAMP_DIRECTION = RAMP_DIRECTION_ALTERNATE
+DEFAULT_RAMP_INTERVAL = 0.2
+DEFAULT_RAMP_NOTCHES = 1
 
 # Where a notch lands on the brightness range. `linear` is the historic
 # behaviour and stays the default: turning it on by default would break every
@@ -231,6 +284,7 @@ DEFAULT_STEP = 3
 DEFAULT_ACCELERATION = 0
 DEFAULT_MIN_BRIGHTNESS = 1
 DEFAULT_MAX_BRIGHTNESS = 100
+DEFAULT_MAX_VOLUME = 100
 DEFAULT_TRANSITION = 1.0
 DEFAULT_CLICK_ACTION = "toggle"
 
@@ -252,6 +306,7 @@ MODE_COLOR_TEMP = "color_temp"
 MODE_COLOR = "color"
 MODE_VOLUME = "volume"
 MODE_COVER = "cover_position"
+MODE_COVER_TILT = "cover_tilt"
 MODE_TEMPERATURE = "temperature"
 MODE_FAN = "fan_speed"
 MODE_NUMBER = "number"
@@ -261,6 +316,7 @@ MODES = [
     MODE_COLOR,
     MODE_VOLUME,
     MODE_COVER,
+    MODE_COVER_TILT,
     MODE_TEMPERATURE,
     MODE_FAN,
     MODE_NUMBER,
@@ -273,6 +329,7 @@ MODE_TARGET_DOMAINS = {
     MODE_COLOR: frozenset({"light"}),
     MODE_VOLUME: frozenset({"media_player"}),
     MODE_COVER: frozenset({"cover"}),
+    MODE_COVER_TILT: frozenset({"cover"}),
     MODE_TEMPERATURE: frozenset({"climate"}),
     MODE_FAN: frozenset({"fan"}),
     MODE_NUMBER: frozenset({"number", "input_number"}),
@@ -283,6 +340,28 @@ def mode_supports_target(mode: str, entity_id: str) -> bool:
     """Return whether a scroll mode supports the target entity domain."""
     domain, separator, _object_id = entity_id.partition(".")
     return bool(separator and domain in MODE_TARGET_DOMAINS.get(mode, frozenset()))
+
+
+# Modes in which one binding may drive several lights at once. Every member
+# receives the same value from one tracked target, so only modes whose value
+# means the same thing on every light qualify.
+MULTI_TARGET_MODES = (MODE_BRIGHTNESS, MODE_COLOR_TEMP, MODE_COLOR)
+# Bounded so a single service call stays reasonable for any light integration.
+MAX_BINDING_TARGETS = 20
+
+
+def binding_targets(value: Any) -> list[str]:
+    """Return a stored rotation target as an ordered, de-duplicated list.
+
+    A binding with one target stores it as a plain string — every binding made
+    before multi-light support, and every single-light binding since. Several
+    targets are stored as a list. Every reader goes through this function so
+    the two shapes can never be handled differently.
+    """
+    if not value:
+        return []
+    items = [value] if isinstance(value, str) else list(value)
+    return list(dict.fromkeys(str(item) for item in items if item))
 
 
 # Entity domains a binding can target (its scroll control adapts to the mode).
@@ -300,7 +379,39 @@ CLICK_TOGGLE = "toggle"
 CLICK_ON = "on"
 CLICK_OFF = "off"
 CLICK_NONE = "none"
-CLICK_ACTIONS = [CLICK_TOGGLE, CLICK_ON, CLICK_OFF, CLICK_NONE]
+# The verbs a gesture can carry out on its target, from the table in
+# ``gesture_verbs``, and "run", which runs the gesture's action sequence
+# instead of acting on a target; "none" is no gesture at all.
+TARGET_ACTIONS = [*ALL_VERBS, ACTION_RUN]
+CLICK_ACTIONS = [*TARGET_ACTIONS, CLICK_NONE]
+DEFAULT_TARGET_ACTION = CLICK_TOGGLE
+
+# Entity domains a press, double press, triple press or hold may act on, and
+# what each can do: see ``gesture_verbs``.
+PRESS_TARGET_DOMAINS = _GESTURE_TARGET_DOMAINS
+# Entities whose state is not an on/off answer: a scene reports when it was last
+# activated (``unknown`` before the first time) and a script is idle or running.
+RUN_TARGET_DOMAINS = ("script", "scene")
+
+
+def is_run_target(entity_id: str | None) -> bool:
+    """Whether this entity is a scene or a script."""
+    if not entity_id:
+        return False
+    return entity_id.split(".", 1)[0] in RUN_TARGET_DOMAINS
+
+
+def acts_while_unknown(entity_id: str | None) -> bool:
+    """Whether a press may act on this entity while its state is ``unknown``."""
+    if not entity_id:
+        return False
+    return entity_id.split(".", 1)[0] in ACTS_WHILE_UNKNOWN
+
+
+def is_scene_target(entity_id: str | None) -> bool:
+    """Whether this entity is a scene, which can only be run."""
+    return bool(entity_id) and str(entity_id).startswith("scene.")
+
 
 # Sensible fallback white-temperature range (Kelvin) if a light doesn't report it.
 FALLBACK_MIN_KELVIN = 2000
@@ -312,6 +423,8 @@ SIGNAL_CONNECTION = f"{DOMAIN}_connection"
 SIGNAL_BINDINGS_UPDATED = f"{DOMAIN}_bindings_updated"
 SIGNAL_BINDING_ACTIVITY = f"{DOMAIN}_binding_activity"
 SIGNAL_SETTINGS_UPDATED = f"{DOMAIN}_settings_updated"
+# A press or a run of actions of one binding is changing these entities.
+SIGNAL_TARGETS_COMMANDED = f"{DOMAIN}_targets_commanded"
 
 # --- repair issues ------------------------------------------------------
 ISSUE_CANNOT_CONNECT = "cannot_connect"

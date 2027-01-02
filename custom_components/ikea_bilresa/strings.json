@@ -23,6 +23,20 @@
       "already_configured": "IKEA BILRESA is already set up."
     }
   },
+  "options": {
+    "step": {
+      "init": {
+        "title": "IKEA BILRESA options",
+        "description": "Configure how the IKEA BILRESA panel appears in Home Assistant.",
+        "data": {
+          "show_in_sidebar": "Show panel in sidebar"
+        },
+        "data_description": {
+          "show_in_sidebar": "Add IKEA BILRESA to the Home Assistant sidebar for administrators. When turned off, the panel stays reachable directly at /ikea-bilresa."
+        }
+      }
+    }
+  },
   "config_subentries": {
     "binding": {
       "title": "Control binding",
@@ -41,27 +55,43 @@
             "node_id": "BILRESA device",
             "channel": "Channel",
             "endpoint": "Button",
-            "target": "Target (light, media player, cover, climate, fan, number)",
+            "target": "Rotation target (one or more lights, or a media player, cover, climate, fan, number; empty: rotation does nothing)",
             "mode": "Scroll controls",
             "step": "Change per notch (% of range)",
             "acceleration": "Acceleration (faster scroll = bigger steps)",
             "min_brightness": "Minimum brightness (%, 0 = scroll can switch off)",
             "max_brightness": "Maximum brightness (%)",
+            "max_volume": "Maximum volume (%)",
             "transition": "Smoothing of large jumps (s)",
-            "click_action": "Button single-press action",
+            "first_notch_transition": "Fade of the first notch (s, empty: none)",
+            "rotate_off_switch": "Switch turned off while turning (optional)",
+            "saturation": "Colour mode: fixed saturation (%, empty: keep the light's own)",
+            "on_brightness": "Switching a light on: brightness (%, empty: unchanged)",
+            "on_color_mode": "Switching a light on: colour (empty: unchanged)",
+            "on_kelvin": "Switching a light on: white temperature (K)",
+            "on_hue": "Switching a light on: hue (°)",
+            "on_saturation": "Switching a light on: saturation (%, empty: 100)",
+            "on_transition": "Switching a light on: fade (s, empty: none)",
+            "click_action": "Button single-press action (empty: toggle, or run a script or a scene)",
             "button_response": "Button response",
             "click_target": "Single-press target",
-            "double_press_target": "Double-press: toggle entity (optional)",
-            "triple_press_target": "Triple-press: toggle entity (optional)",
+            "double_press_target": "Double-press target (optional)",
+            "double_press_action": "Double-press action (empty: toggle, or run a script or a scene)",
+            "triple_press_target": "Triple-press target (optional)",
+            "triple_press_action": "Triple-press action (empty: toggle, or run a script or a scene)",
             "hold_target": "Hold-action target",
+            "hold_target_action": "Hold action on its target (empty: toggle, or run a script or a scene)",
             "hold_action": "Button hold action",
             "ramp_direction": "Hold-ramp direction",
+            "ramp_mode": "Hold-ramp: what it changes (empty: as turning, brightness on a button)",
+            "ramp_interval": "Hold-ramp: time between steps (empty: 0.2 s)",
+            "ramp_notches": "Hold-ramp: notches per step (empty: 1)",
             "scenes": "Scenes cycled by single press (optional, overrides its action)",
             "step_curve": "Step placement"
           },
           "data_description": {
             "button_response": "Instant runs on the initial press and requires multi-press and hold actions to be disabled. Fast release runs after the first short release. Multi-press aware waits for the completed gesture. Public BILRESA events remain fully classified in every mode.",
-            "transition": "Fast rotation reaches Home Assistant in batches of notches. A single notch is always applied immediately, so the wheel stays responsive; a larger batch is spread over up to this long, in proportion to its size. 0 turns smoothing off.",
+            "transition": "Fast rotation reaches Home Assistant in batches of notches. A single notch that starts a scroll is applied immediately, so the wheel stays responsive, unless a fade of the first notch is set; a larger batch is spread over up to this long, in proportion to its size. 0 turns smoothing off; if a light ignores the wheel, try 0.",
             "step_curve": "If fast scrolling looks like it jumps, especially near the bottom of the range, switch this to perceptual and scroll again. Leave it linear if the lamp already evens out its own dimming — correcting twice is worse than not correcting at all."
           }
         },
@@ -79,27 +109,43 @@
             "node_id": "BILRESA device",
             "channel": "Channel",
             "endpoint": "Button",
-            "target": "Target (light, media player, cover, climate, fan, number)",
+            "target": "Rotation target (one or more lights, or a media player, cover, climate, fan, number; empty: rotation does nothing)",
             "mode": "Scroll controls",
             "step": "Change per notch (% of range)",
             "acceleration": "Acceleration (faster scroll = bigger steps)",
             "min_brightness": "Minimum brightness (%, 0 = scroll can switch off)",
             "max_brightness": "Maximum brightness (%)",
+            "max_volume": "Maximum volume (%)",
             "transition": "Smoothing of large jumps (s)",
-            "click_action": "Button single-press action",
+            "first_notch_transition": "Fade of the first notch (s, empty: none)",
+            "rotate_off_switch": "Switch turned off while turning (optional)",
+            "saturation": "Colour mode: fixed saturation (%, empty: keep the light's own)",
+            "on_brightness": "Switching a light on: brightness (%, empty: unchanged)",
+            "on_color_mode": "Switching a light on: colour (empty: unchanged)",
+            "on_kelvin": "Switching a light on: white temperature (K)",
+            "on_hue": "Switching a light on: hue (°)",
+            "on_saturation": "Switching a light on: saturation (%, empty: 100)",
+            "on_transition": "Switching a light on: fade (s, empty: none)",
+            "click_action": "Button single-press action (empty: toggle, or run a script or a scene)",
             "button_response": "Button response",
             "click_target": "Single-press target",
-            "double_press_target": "Double-press: toggle entity (optional)",
-            "triple_press_target": "Triple-press: toggle entity (optional)",
+            "double_press_target": "Double-press target (optional)",
+            "double_press_action": "Double-press action (empty: toggle, or run a script or a scene)",
+            "triple_press_target": "Triple-press target (optional)",
+            "triple_press_action": "Triple-press action (empty: toggle, or run a script or a scene)",
             "hold_target": "Hold-action target",
+            "hold_target_action": "Hold action on its target (empty: toggle, or run a script or a scene)",
             "hold_action": "Button hold action",
             "ramp_direction": "Hold-ramp direction",
+            "ramp_mode": "Hold-ramp: what it changes (empty: as turning, brightness on a button)",
+            "ramp_interval": "Hold-ramp: time between steps (empty: 0.2 s)",
+            "ramp_notches": "Hold-ramp: notches per step (empty: 1)",
             "scenes": "Scenes cycled by single press (optional, overrides its action)",
             "step_curve": "Step placement"
           },
           "data_description": {
             "button_response": "Instant runs on the initial press and requires multi-press and hold actions to be disabled. Fast release runs after the first short release. Multi-press aware waits for the completed gesture. Public BILRESA events remain fully classified in every mode.",
-            "transition": "Fast rotation reaches Home Assistant in batches of notches. A single notch is always applied immediately, so the wheel stays responsive; a larger batch is spread over up to this long, in proportion to its size. 0 turns smoothing off.",
+            "transition": "Fast rotation reaches Home Assistant in batches of notches. A single notch that starts a scroll is applied immediately, so the wheel stays responsive, unless a fade of the first notch is set; a larger batch is spread over up to this long, in proportion to its size. 0 turns smoothing off; if a light ignores the wheel, try 0.",
             "step_curve": "If fast scrolling looks like it jumps, especially near the bottom of the range, switch this to perceptual and scroll again. Leave it linear if the lamp already evens out its own dimming — correcting twice is worse than not correcting at all."
           }
         }
@@ -109,8 +155,17 @@
         "instant_response_conflicts_with_multi_press": "Instant response cannot be combined with a multi-press target. Remove that target or choose multi-press recognition.",
         "instant_response_conflicts_with_hold": "Instant response cannot be combined with a separate hold action. Set hold to Do nothing or choose Fast release / Multi-press aware.",
         "mode_target_mismatch": "This target is not compatible with the selected scroll control. Choose a matching entity or change what scrolling controls.",
+        "multiple_targets_require_light_mode": "Several targets work only for lights in brightness, colour temperature or colour mode. Choose a single target or a light mode.",
         "target_required": "Choose a target for this action, or set the action to Do nothing.",
-        "ramp_requires_light": "Hold-to-ramp requires a light target."
+        "scene_cannot_turn_off": "A scene can only be run, not turned off. Choose Toggle or Turn on for that gesture.",
+        "ramp_requires_light": "Hold-to-ramp requires a light or a cover target.",
+        "ramp_mode_target_mismatch": "The target of the hold cannot change that.",
+        "action_not_supported": "This target cannot do that. Choose one of the actions listed for it.",
+        "actions_required": "Set the actions to run in the BILRESA panel first, or choose another action.",
+        "scenes_replace_short_press": "Cycling scenes replaces the short press, so it cannot run actions. Turn scene cycling off or choose another action.",
+        "rotation_or_press_required": "Choose what the rotation controls, or set up at least one press.",
+        "ramp_needs_rotation_target": "A hold ramps what the rotation controls. Choose a rotation target, or another hold action.",
+        "value_required": "Fill in this value, or leave the colour empty."
       },
       "abort": {
         "no_devices": "No supported BILRESA devices have been discovered yet. Make sure the device works in the Matter integration, then try again."
@@ -123,7 +178,72 @@
         "toggle": "Toggle",
         "on": "Turn on",
         "off": "Turn off",
+        "play_pause": "Play / pause",
+        "play": "Play",
+        "pause": "Pause",
+        "stop": "Stop",
+        "next": "Next track",
+        "previous": "Previous track",
+        "volume_up": "Volume up",
+        "volume_down": "Volume down",
+        "mute_toggle": "Mute / unmute",
+        "open": "Open",
+        "close": "Close",
+        "open_tilt": "Open tilt",
+        "close_tilt": "Close tilt",
+        "stop_tilt": "Stop tilt",
+        "lock": "Lock",
+        "start": "Start",
+        "return_home": "Return to dock",
+        "locate": "Locate",
+        "press": "Press the button",
+        "trigger": "Run the automation",
+        "speed_up": "Speed up",
+        "speed_down": "Slow down",
+        "next_option": "Next option",
+        "previous_option": "Previous option",
+        "first_option": "First option",
+        "last_option": "Last option",
+        "step_up": "Increase",
+        "step_down": "Decrease",
+        "run": "Run actions (set in the BILRESA panel)",
         "none": "Do nothing"
+      }
+    },
+    "target_action": {
+      "options": {
+        "toggle": "Toggle (a scene is run)",
+        "on": "Turn on (a script or a scene is run)",
+        "off": "Turn off (a script is stopped)",
+        "play_pause": "Play / pause",
+        "play": "Play",
+        "pause": "Pause",
+        "stop": "Stop",
+        "next": "Next track",
+        "previous": "Previous track",
+        "volume_up": "Volume up",
+        "volume_down": "Volume down",
+        "mute_toggle": "Mute / unmute",
+        "open": "Open",
+        "close": "Close",
+        "open_tilt": "Open tilt",
+        "close_tilt": "Close tilt",
+        "stop_tilt": "Stop tilt",
+        "lock": "Lock",
+        "start": "Start",
+        "return_home": "Return to dock",
+        "locate": "Locate",
+        "press": "Press the button",
+        "trigger": "Run the automation",
+        "speed_up": "Speed up",
+        "speed_down": "Slow down",
+        "next_option": "Next option",
+        "previous_option": "Previous option",
+        "first_option": "First option",
+        "last_option": "Last option",
+        "step_up": "Increase",
+        "step_down": "Decrease",
+        "run": "Run actions (set in the BILRESA panel)"
       }
     },
     "scroll_mode": {
@@ -133,6 +253,7 @@
         "color": "Light colour",
         "volume": "Media player volume",
         "cover_position": "Cover position",
+        "cover_tilt": "Cover tilt",
         "temperature": "Climate target temperature",
         "fan_speed": "Fan speed",
         "number": "Number value"
@@ -140,8 +261,9 @@
     },
     "hold_action": {
       "options": {
-        "toggle": "Toggle entity",
+        "toggle": "Toggle target (a scene is run)",
         "ramp": "Ramp target while held",
+        "run": "Run actions (set in the BILRESA panel)",
         "none": "Do nothing"
       }
     },
@@ -172,8 +294,15 @@
     "ramp_direction": {
       "options": {
         "alternate": "Alternate after each hold",
-        "up": "Always brighten",
-        "down": "Always dim"
+        "bounce": "Turn around at the limits (lights: brightness, colour temperature)",
+        "up": "Always up (brighten or open)",
+        "down": "Always down (dim or close)"
+      }
+    },
+    "on_color_mode": {
+      "options": {
+        "color_temp": "White temperature",
+        "color": "Colour"
       }
     },
     "step_curve": {
@@ -197,6 +326,10 @@
     }
   },
   "issues": {
+    "missing_target": {
+      "title": "A BILRESA binding has a missing target",
+      "description": "The binding {binding} uses entities that no longer exist: {entities}. Open the BILRESA panel and choose another target, or remove the binding. This notice disappears once every target exists."
+    },
     "cannot_connect": {
       "title": "Cannot reach the Matter Server",
       "description": "IKEA BILRESA cannot connect to the Matter Server at {url}. Scroll wheels won't respond until the connection is restored. Check that the Matter Server add-on is running."
@@ -208,6 +341,38 @@
   },
   "entity": {
     "event": {
+      "button_press": {
+        "name": "Button {button} press",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "single_press": "Single press",
+              "multi_press": "Multiple presses",
+              "long_press_start": "Long press started",
+              "long_press_end": "Long press ended"
+            }
+          },
+          "press_count": {
+            "name": "Press count"
+          }
+        }
+      },
+      "channel_press": {
+        "name": "Channel {channel} press",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "single_press": "Single press",
+              "multi_press": "Multiple presses",
+              "long_press_start": "Long press started",
+              "long_press_end": "Long press ended"
+            }
+          },
+          "press_count": {
+            "name": "Press count"
+          }
+        }
+      },
       "channel": {
         "name": "Channel {channel}",
         "state_attributes": {

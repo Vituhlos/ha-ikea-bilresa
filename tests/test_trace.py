@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from types import SimpleNamespace
 
 from custom_components.ikea_bilresa.binding import (
@@ -17,7 +18,7 @@ from custom_components.ikea_bilresa.const import (
     ROLE_SCROLL_DOWN,
 )
 from custom_components.ikea_bilresa.engine import WheelAction
-from custom_components.ikea_bilresa.trace import RotationTrace
+from custom_components.ikea_bilresa.trace import PANEL_TRACE_SECONDS, RotationTrace
 
 from .test_binding import _binding
 
@@ -202,3 +203,197 @@ def test_a_binding_without_tracing_records_nothing(monkeypatch) -> None:
     binding._rotate_by(3, False)
 
     assert binding._trace.dump() == []
+
+
+def test_panel_recording_expires_without_a_browser_or_a_second_start() -> None:
+    now = [0.0]
+    trace = RotationTrace(clock=lambda: now[0])
+    trace.set_enabled(True, duration=PANEL_TRACE_SECONDS)
+    trace.record("rotate", notches=1)
+    now[0] = 299.0
+    trace.set_enabled(True, duration=PANEL_TRACE_SECONDS)
+    trace.record("rotate", notches=2)
+    now[0] = 300.0
+    trace.record("rotate", notches=3)
+    assert trace.status() == {"enabled": False, "row_count": 2, "truncated": False}
+    trace.set_enabled(True, duration=PANEL_TRACE_SECONDS)
+    assert trace.status()["row_count"] == 0
+    assert trace.enabled
+
+
+def test_legacy_recording_remains_unlimited_and_stop_preserves_rows() -> None:
+    now = [0.0]
+    trace = RotationTrace(clock=lambda: now[0])
+    trace.set_enabled(True)
+    now[0] = 1000.0
+    trace.record("rotate", notches=3)
+    trace.set_enabled(False)
+    assert trace.status()["row_count"] == 1
+    assert not trace.enabled
+    trace.clear()
+    assert trace.status()["row_count"] == 0
+
+
+def test_shareable_trace_keeps_aliases_consistent_and_omits_private_data() -> None:
+    trace = RotationTrace(limit=4)
+    trace.set_enabled(True)
+    key = "1234:channel:1"
+    key2 = "1234:channel:2"
+    trace.describe_binding(
+        key,
+        {
+            "mode": "brightness",
+            "target": "light.private_room",
+            "targets": ["light.private_room", "light.private_other"],
+            "step": 3,
+            "secret": "secret-value",
+        },
+    )
+    trace.describe_binding(
+        key2,
+        {
+            "mode": "brightness",
+            "target": "light.private_room",
+        },
+    )
+    trace.record("rotate", binding=key, node_id=1234, target=50)
+    trace.record("state", binding=key, state="private text", value=50)
+    trace.record(
+        "command",
+        binding=key2,
+        node_id=1234,
+        transition=0.4,
+        brightness=110,
+        private_data="secret-value",
+    )
+    trace.record("state", binding=key, state="42.5", value=42.5)
+    trace.record("rotate", binding=key2, node_id=1234, target=60)
+    trace.set_enabled(False)
+    shared = trace.shareable_capture()
+    text = json.dumps(shared)
+    assert "private" not in text and "secret-value" not in text
+    assert "1234:" not in text
+    assert shared["truncated"]
+    assert trace.status()["truncated"]
+    assert shared["bindings"]["1:channel:1"]["targets"] == [
+        "light.trace_1",
+        "light.trace_2",
+    ]
+    assert shared["bindings"]["1:channel:2"]["target"] == "light.trace_1"
+    assert shared["rows"][0]["state"] == "unknown"
+    assert shared["rows"][1]["node_id"] == 1
+    assert shared["rows"][1]["transition"] == 0.4
+    assert shared["rows"][1]["brightness"] == 110
+    assert shared["rows"][2]["state"] == "42.5"
+    assert trace.capture()["bindings"][key]["target"] == "light.private_room"
+
+
+def test_trace_records_actual_dispatched_brightness_and_transition(monkeypatch) -> None:
+    binding, trace = _traced(monkeypatch, **{CONF_TRANSITION: 0.4})
+    binding._rotate_by(14, False)
+    commands = [row for row in trace.dump() if row["kind"] == "command"]
+    assert len(commands) == 1
+    assert commands[0]["transition"] == 0.4
+    payload = binding.hass.services.async_call.call_args.args[2]
+    assert commands[0]["brightness"] == payload["brightness"]
+    assert commands[0]["transition"] == payload["transition"]
+
+
+def test_trace_correlates_service_dispatch_and_acceptance(monkeypatch) -> None:
+    import asyncio
+    from unittest.mock import AsyncMock
+
+    binding, trace = _traced(monkeypatch)
+    pending = []
+    binding.hass.services.async_call = AsyncMock()
+    binding.hass.async_create_task.side_effect = pending.append
+    binding._rotate_by(1, False)
+    command = next(row for row in trace.dump() if row["kind"] == "command")
+    assert not any(row["kind"] == "service_dispatch" for row in trace.dump())
+    asyncio.run(pending.pop())
+    service_rows = [row for row in trace.dump() if row["kind"].startswith("service_")]
+    assert [(row["kind"], row["command_seq"]) for row in service_rows] == [
+        ("service_dispatch", command["seq"]),
+        ("service_accepted", command["seq"]),
+    ]
+    assert [
+        row["command_seq"]
+        for row in trace.shareable_capture()["rows"]
+        if row["kind"].startswith("service_")
+    ] == [command["seq"]] * 2
+
+
+def test_pending_command_cannot_write_into_a_restarted_capture(monkeypatch) -> None:
+    import asyncio
+    from unittest.mock import AsyncMock
+
+    binding, trace = _traced(monkeypatch)
+    pending = []
+    binding.hass.services.async_call = AsyncMock()
+    binding.hass.async_create_task.side_effect = pending.append
+    binding._rotate_by(1, False)
+    trace.set_enabled(False)
+    trace.set_enabled(True)
+    asyncio.run(pending.pop())
+    assert trace.dump() == []
+
+
+async def test_service_acceptance_precedes_device_report_in_isolated_ha(hass) -> None:
+    import asyncio
+
+    from custom_components.ikea_bilresa.binding import LightBinding
+    from custom_components.ikea_bilresa.const import (
+        CONF_CHANNEL,
+        CONF_NODE_ID,
+        CONF_TARGET,
+    )
+
+    target = "light.trace_test"
+    trace = RotationTrace()
+    trace.set_enabled(True)
+    started = asyncio.Event()
+    deliver = asyncio.Event()
+    hass.states.async_set(target, "on", {"brightness": 128})
+
+    async def turn_on(call):
+        started.set()
+        await deliver.wait()
+        hass.states.async_set(target, "on", {"brightness": call.data["brightness"]})
+
+    hass.services.async_register("light", "turn_on", turn_on)
+    binding = LightBinding(
+        hass, {CONF_NODE_ID: 14, CONF_CHANNEL: 1, CONF_TARGET: target}, trace=trace
+    )
+    detach = binding.async_attach()
+    try:
+        binding._rotate_by(1, True)
+        await asyncio.wait_for(started.wait(), timeout=3)
+        assert hass.states.get(target).attributes["brightness"] == 128
+        assert any(row["kind"] == "service_accepted" for row in trace.dump())
+    finally:
+        deliver.set()
+        await hass.async_block_till_done()
+        detach()
+    assert hass.states.get(target).attributes["brightness"] > 128
+    kinds = [row["kind"] for row in trace.dump()]
+    assert (
+        kinds.index("command")
+        < kinds.index("service_dispatch")
+        < kinds.index("service_accepted")
+        < kinds.index("state")
+    )
+
+
+def test_repeated_start_and_stop_never_leaks_rows_between_recordings() -> None:
+    now = [0.0]
+    trace = RotationTrace(clock=lambda: now[0])
+    for cycle in range(5):
+        trace.set_enabled(True, duration=300)
+        trace.record("rotate", binding="1:channel:1", notches=cycle)
+        trace.record("rotate", binding="1:channel:1", notches=cycle)
+        assert [row["notches"] for row in trace.dump()] == [cycle, cycle]
+        assert trace.dump()[0]["seq"] == 1 and trace.dump()[0]["t"] == 0
+        trace.set_enabled(False)
+        assert trace.record("rotate", binding="1:channel:1") is None
+        assert len(trace.dump()) == 2
+        now[0] += 1000

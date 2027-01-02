@@ -12,9 +12,11 @@ from typing import Any
 
 import aiohttp
 from homeassistant.config_entries import (
+    ConfigEntry,
     ConfigFlow,
     ConfigFlowResult,
     ConfigSubentryFlow,
+    OptionsFlow,
     SubentryFlowResult,
 )
 from homeassistant.core import HomeAssistant, callback
@@ -22,7 +24,7 @@ from homeassistant.helpers import selector
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 import voluptuous as vol
 
-from .binding_config import binding_errors, normalize_binding_data
+from .binding_config import SEQUENCE_FIELDS, binding_errors, normalize_binding_data
 from .const import (
     BINDING_PROFILE_CLIMATE,
     BINDING_PROFILE_COVER,
@@ -41,51 +43,138 @@ from .const import (
     CONF_CLICK_ACTION,
     CONF_CLICK_TARGET,
     CONF_COPY_FROM,
+    CONF_DOUBLE_ACTION,
     CONF_DOUBLE_TARGET,
     CONF_ENDPOINT,
+    CONF_FIRST_NOTCH_TRANSITION,
     CONF_HOLD_ACTION,
     CONF_HOLD_TARGET,
+    CONF_HOLD_TARGET_ACTION,
     CONF_MAX_BRIGHTNESS,
+    CONF_MAX_VOLUME,
     CONF_MIN_BRIGHTNESS,
     CONF_MODE,
     CONF_NODE_ID,
+    CONF_ON_BRIGHTNESS,
+    CONF_ON_COLOR_MODE,
+    CONF_ON_HUE,
+    CONF_ON_KELVIN,
+    CONF_ON_SATURATION,
+    CONF_ON_TRANSITION,
     CONF_RAMP_DIRECTION,
+    CONF_RAMP_INTERVAL,
+    CONF_RAMP_MODE,
+    CONF_RAMP_NOTCHES,
+    CONF_ROTATE_OFF_SWITCH,
+    CONF_SATURATION,
     CONF_SCENES,
+    CONF_SHOW_IN_SIDEBAR,
     CONF_STEP,
     CONF_STEP_CURVE,
     CONF_TARGET,
     CONF_TRANSITION,
+    CONF_TRIPLE_ACTION,
     CONF_TRIPLE_TARGET,
     CONF_URL,
     DEFAULT_ACCELERATION,
     DEFAULT_BUTTON_RESPONSE,
-    DEFAULT_CLICK_ACTION,
     DEFAULT_HOLD_ACTION,
     DEFAULT_MATTER_URL,
     DEFAULT_MAX_BRIGHTNESS,
+    DEFAULT_MAX_VOLUME,
     DEFAULT_MIN_BRIGHTNESS,
     DEFAULT_MODE,
     DEFAULT_RAMP_DIRECTION,
+    DEFAULT_SHOW_IN_SIDEBAR,
     DEFAULT_STEP,
     DEFAULT_STEP_CURVE,
+    DEFAULT_TARGET_ACTION,
     DEFAULT_TRANSITION,
     DOMAIN,
     HOLD_ACTIONS,
+    HOLD_TOGGLE,
     MODE_BRIGHTNESS,
     MODE_COVER,
     MODE_TEMPERATURE,
     MODE_VOLUME,
     MODES,
+    MULTI_TARGET_MODES,
+    ON_COLOR_MODES,
+    PRESS_TARGET_DOMAINS,
     RAMP_DIRECTIONS,
     ROLE_BUTTON,
     STEP_CURVES,
     SUBENTRY_BINDING,
+    TARGET_ACTIONS,
     TARGET_DOMAINS,
+    binding_targets,
 )
 from .device_link import resolve_matter_device
+from .gesture_verbs import default_verb
 from .matter_ws import MatterWSIncompatible, validate_server_info
 from .model import BilresaWheel
+from .panel_schema import BINDING_NUMBERS
 from .presentation import generated_binding_title, generated_button_binding_title
+
+
+def _target_action_selector() -> selector.SelectSelector:
+    """What a gesture does to its target: toggle, turn on or turn off."""
+    return selector.SelectSelector(
+        selector.SelectSelectorConfig(
+            options=TARGET_ACTIONS,
+            mode=selector.SelectSelectorMode.DROPDOWN,
+            translation_key="target_action",
+        )
+    )
+
+
+def _with_explicit_actions(data: dict[str, Any]) -> dict[str, Any]:
+    """Say what a missing action meant, so a copy does the same as its source.
+
+    A binding saved before the choice existed has no action for a gesture and
+    toggled its target. A copy shows empty selects for those, and an empty one on
+    a new binding means "run" for a script or a scene; written out here, the copy
+    keeps toggling like the binding it came from.
+    """
+    explicit = dict(data)
+    for target_field, action_field in (
+        (CONF_CLICK_TARGET, CONF_CLICK_ACTION),
+        (CONF_DOUBLE_TARGET, CONF_DOUBLE_ACTION),
+        (CONF_TRIPLE_TARGET, CONF_TRIPLE_ACTION),
+        (CONF_HOLD_TARGET, CONF_HOLD_TARGET_ACTION),
+    ):
+        if explicit.get(target_field) and not explicit.get(action_field):
+            explicit[action_field] = DEFAULT_TARGET_ACTION
+    return explicit
+
+
+def _run_scripts_and_scenes(candidate: dict[str, Any]) -> dict[str, Any]:
+    """A new gesture gets the sensible action for its target when none was chosen.
+
+    The action selects have no default of their own, so an empty one means the
+    person did not choose. For a script or a scene that is "run", the only
+    action that carries variables to a script; for a light or anything else with
+    a toggle it is toggle, as it always was; for a button it is press and for a
+    lock lock. Only a new binding is given this: a binding being edited keeps
+    what it has, so a script it already toggled does not start running when the
+    form is saved.
+    """
+    filled = dict(candidate)
+    pairs = [
+        (CONF_CLICK_TARGET, CONF_CLICK_ACTION),
+        (CONF_DOUBLE_TARGET, CONF_DOUBLE_ACTION),
+        (CONF_TRIPLE_TARGET, CONF_TRIPLE_ACTION),
+    ]
+    if candidate.get(CONF_HOLD_ACTION, DEFAULT_HOLD_ACTION) == HOLD_TOGGLE:
+        pairs.append((CONF_HOLD_TARGET, CONF_HOLD_TARGET_ACTION))
+    for target_field, action_field in pairs:
+        target = filled.get(target_field)
+        # Toggle is what a missing action already means, so it is left empty.
+        if target and not filled.get(action_field):
+            verb = default_verb(target)
+            if verb != DEFAULT_TARGET_ACTION:
+                filled[action_field] = verb
+    return filled
 
 
 def _matter_server_url(hass: HomeAssistant) -> str:
@@ -166,14 +255,47 @@ class BilresaConfigFlow(ConfigFlow, domain=DOMAIN):  # type: ignore[call-arg]
 
     @staticmethod
     @callback
+    def async_get_options_flow(
+        config_entry: ConfigEntry,
+    ) -> BilresaOptionsFlow:
+        return BilresaOptionsFlow()
+
+    @staticmethod
+    @callback
     def async_get_supported_subentry_types(
         config_entry,
     ) -> dict[str, type[ConfigSubentryFlow]]:
         return {SUBENTRY_BINDING: BindingSubentryFlowHandler}
 
 
+class BilresaOptionsFlow(OptionsFlow):
+    """Configure integration options for IKEA BILRESA."""
+
+    async def async_step_init(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Manage the integration options."""
+        if user_input is not None:
+            return self.async_create_entry(data=user_input)
+
+        show_in_sidebar = bool(
+            self.config_entry.options.get(CONF_SHOW_IN_SIDEBAR, DEFAULT_SHOW_IN_SIDEBAR)
+        )
+        schema = vol.Schema(
+            {
+                vol.Required(
+                    CONF_SHOW_IN_SIDEBAR, default=show_in_sidebar
+                ): selector.BooleanSelector()
+            }
+        )
+        return self.async_show_form(step_id="init", data_schema=schema)
+
+
 class BindingSubentryFlowHandler(ConfigSubentryFlow):
     """Add or reconfigure a wheel channel or button endpoint binding."""
+
+    # Whether the form last shown took several targets (it follows the mode).
+    _shown_multiple: bool | None = None
 
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
@@ -230,8 +352,27 @@ class BindingSubentryFlowHandler(ConfigSubentryFlow):
     ) -> SubentryFlowResult:
         errors: dict[str, str] = {}
         normalized: dict[str, Any] | None = None
+        if (
+            user_input is not None
+            and self._shown_multiple is not None
+            and CONF_MODE in user_input
+            and (user_input[CONF_MODE] in MULTI_TARGET_MODES) != self._shown_multiple
+        ):
+            # The mode changed to or from a light mode, which changes whether
+            # the target picker takes several entities: draw it again with
+            # what has been entered so far instead of saving or failing.
+            return self._show_form(step_id, user_input, errors)
         if user_input is not None:
-            candidate = {CONF_NODE_ID: self._pending_node_id, **user_input}
+            # The form has no field for the actions a gesture runs, so a binding
+            # that is reconfigured or copied keeps the ones it has.
+            kept = {
+                field: self._pending_defaults[field]
+                for field in SEQUENCE_FIELDS
+                if field in self._pending_defaults
+            }
+            candidate = {CONF_NODE_ID: self._pending_node_id, **kept, **user_input}
+            if step_id != "reconfigure":
+                candidate = _run_scripts_and_scenes(candidate)
             normalized, errors = self._normalize_and_validate(candidate)
             if normalized is not None and CONF_ENDPOINT in normalized:
                 device = self._device(str(normalized[CONF_NODE_ID]))
@@ -254,10 +395,21 @@ class BindingSubentryFlowHandler(ConfigSubentryFlow):
                 )
             return self.async_create_entry(title=title, data=normalized)
 
+        return self._show_form(step_id, user_input, errors)
+
+    def _show_form(
+        self,
+        step_id: str,
+        user_input: dict[str, Any] | None,
+        errors: dict[str, str],
+    ) -> SubentryFlowResult:
         defaults = (
             {CONF_NODE_ID: self._pending_node_id, **user_input}
             if user_input is not None
             else self._pending_defaults
+        )
+        self._shown_multiple = (
+            defaults.get(CONF_MODE, DEFAULT_MODE) in MULTI_TARGET_MODES
         )
         return self.async_show_form(
             step_id=step_id,
@@ -351,7 +503,7 @@ class BindingSubentryFlowHandler(ConfigSubentryFlow):
         subentry = self._get_entry().subentries.get(copy_from)
         if subentry is None or subentry.subentry_type != SUBENTRY_BINDING:
             return None
-        return dict(subentry.data)
+        return _with_explicit_actions(dict(subentry.data))
 
     @staticmethod
     @callback
@@ -442,6 +594,16 @@ class BindingSubentryFlowHandler(ConfigSubentryFlow):
             return self._button_schema(node_id, defaults, device_options=device_options)
         return self._wheel_schema(defaults, device_options=device_options)
 
+    @staticmethod
+    def _suggested_target(defaults: dict[str, Any], multiple: bool) -> Any:
+        # No target yet: suggest nothing. A null value fed to a multi-entity
+        # picker comes back as null and is rejected with "Value should be a
+        # list" (#94).
+        targets = binding_targets(defaults.get(CONF_TARGET))
+        if not targets:
+            return None
+        return {"suggested_value": targets if multiple else targets[0]}
+
     @callback
     def _wheel_schema(
         self,
@@ -450,6 +612,7 @@ class BindingSubentryFlowHandler(ConfigSubentryFlow):
         device_options: list[selector.SelectOptionDict] | None = None,
     ) -> vol.Schema:
         schema: dict[Any, Any] = {}
+        multiple = defaults.get(CONF_MODE, DEFAULT_MODE) in MULTI_TARGET_MODES
         if device_options is not None:
             schema[vol.Required(CONF_NODE_ID, default=str(defaults[CONF_NODE_ID]))] = (
                 selector.SelectSelector(
@@ -469,10 +632,19 @@ class BindingSubentryFlowHandler(ConfigSubentryFlow):
                         mode=selector.SelectSelectorMode.DROPDOWN,
                     )
                 ),
-                vol.Required(
-                    CONF_TARGET, default=defaults.get(CONF_TARGET)
+                # Several entities only where a binding can drive several
+                # lights (the chosen profile sets the mode); validation stores
+                # a single pick as the historic plain string.
+                # Optional: without it the binding is for the presses only. A
+                # suggested value, not a default, so it can be cleared.
+                vol.Optional(
+                    CONF_TARGET,
+                    description=self._suggested_target(defaults, multiple),
                 ): selector.EntitySelector(
-                    selector.EntitySelectorConfig(domain=TARGET_DOMAINS)
+                    selector.EntitySelectorConfig(
+                        domain=TARGET_DOMAINS,
+                        multiple=multiple,
+                    )
                 ),
                 vol.Required(
                     CONF_MODE, default=defaults.get(CONF_MODE, DEFAULT_MODE)
@@ -541,6 +713,18 @@ class BindingSubentryFlowHandler(ConfigSubentryFlow):
                     )
                 ),
                 vol.Required(
+                    CONF_MAX_VOLUME,
+                    default=defaults.get(CONF_MAX_VOLUME, DEFAULT_MAX_VOLUME),
+                ): selector.NumberSelector(
+                    selector.NumberSelectorConfig(
+                        min=0,
+                        max=100,
+                        step=1,
+                        mode=selector.NumberSelectorMode.SLIDER,
+                        unit_of_measurement="%",
+                    )
+                ),
+                vol.Required(
                     CONF_TRANSITION,
                     default=defaults.get(CONF_TRANSITION, DEFAULT_TRANSITION),
                 ): selector.NumberSelector(
@@ -551,6 +735,28 @@ class BindingSubentryFlowHandler(ConfigSubentryFlow):
                         mode=selector.NumberSelectorMode.SLIDER,
                         unit_of_measurement="s",
                     )
+                ),
+                vol.Optional(
+                    CONF_FIRST_NOTCH_TRANSITION,
+                    description={
+                        "suggested_value": defaults.get(CONF_FIRST_NOTCH_TRANSITION)
+                    },
+                ): selector.NumberSelector(
+                    selector.NumberSelectorConfig(
+                        min=0,
+                        max=2,
+                        step=0.1,
+                        mode=selector.NumberSelectorMode.BOX,
+                        unit_of_measurement="s",
+                    )
+                ),
+                vol.Optional(
+                    CONF_ROTATE_OFF_SWITCH,
+                    description={
+                        "suggested_value": defaults.get(CONF_ROTATE_OFF_SWITCH)
+                    },
+                ): selector.EntitySelector(
+                    selector.EntitySelectorConfig(domain="switch")
                 ),
                 **self._button_action_fields(defaults, wheel=True),
             }
@@ -600,9 +806,9 @@ class BindingSubentryFlowHandler(ConfigSubentryFlow):
         defaults: dict[str, Any], *, wheel: bool
     ) -> dict[Any, Any]:
         fields: dict[Any, Any] = {
-            vol.Required(
+            vol.Optional(
                 CONF_CLICK_ACTION,
-                default=defaults.get(CONF_CLICK_ACTION, DEFAULT_CLICK_ACTION),
+                description={"suggested_value": defaults.get(CONF_CLICK_ACTION)},
             ): selector.SelectSelector(
                 selector.SelectSelectorConfig(
                     options=CLICK_ACTIONS,
@@ -626,20 +832,28 @@ class BindingSubentryFlowHandler(ConfigSubentryFlow):
                 CONF_CLICK_TARGET,
                 description={"suggested_value": defaults.get(CONF_CLICK_TARGET)},
             ): selector.EntitySelector(
-                selector.EntitySelectorConfig(domain=["light", "switch"])
+                selector.EntitySelectorConfig(domain=list(PRESS_TARGET_DOMAINS))
             ),
             vol.Optional(
                 CONF_DOUBLE_TARGET,
                 description={"suggested_value": defaults.get(CONF_DOUBLE_TARGET)},
             ): selector.EntitySelector(
-                selector.EntitySelectorConfig(domain=["light", "switch"])
+                selector.EntitySelectorConfig(domain=list(PRESS_TARGET_DOMAINS))
             ),
+            vol.Optional(
+                CONF_DOUBLE_ACTION,
+                description={"suggested_value": defaults.get(CONF_DOUBLE_ACTION)},
+            ): _target_action_selector(),
             vol.Optional(
                 CONF_HOLD_TARGET,
                 description={"suggested_value": defaults.get(CONF_HOLD_TARGET)},
             ): selector.EntitySelector(
-                selector.EntitySelectorConfig(domain=["light", "switch"])
+                selector.EntitySelectorConfig(domain=list(PRESS_TARGET_DOMAINS))
             ),
+            vol.Optional(
+                CONF_HOLD_TARGET_ACTION,
+                description={"suggested_value": defaults.get(CONF_HOLD_TARGET_ACTION)},
+            ): _target_action_selector(),
             vol.Required(
                 CONF_HOLD_ACTION,
                 default=defaults.get(CONF_HOLD_ACTION, DEFAULT_HOLD_ACTION),
@@ -651,6 +865,67 @@ class BindingSubentryFlowHandler(ConfigSubentryFlow):
                 )
             ),
         }
+        # What a hold changes and how fast; left empty, it ramps as it used to.
+        fields[
+            vol.Optional(
+                CONF_RAMP_MODE,
+                description={"suggested_value": defaults.get(CONF_RAMP_MODE)},
+            )
+        ] = selector.SelectSelector(
+            selector.SelectSelectorConfig(
+                options=MODES,
+                mode=selector.SelectSelectorMode.DROPDOWN,
+                translation_key="scroll_mode",
+            )
+        )
+        fields[
+            vol.Required(
+                CONF_RAMP_DIRECTION,
+                default=defaults.get(CONF_RAMP_DIRECTION, DEFAULT_RAMP_DIRECTION),
+            )
+        ] = selector.SelectSelector(
+            selector.SelectSelectorConfig(
+                options=RAMP_DIRECTIONS,
+                mode=selector.SelectSelectorMode.DROPDOWN,
+                translation_key="ramp_direction",
+            )
+        )
+        fields[
+            vol.Optional(
+                CONF_ON_COLOR_MODE,
+                description={"suggested_value": defaults.get(CONF_ON_COLOR_MODE)},
+            )
+        ] = selector.SelectSelector(
+            selector.SelectSelectorConfig(
+                options=ON_COLOR_MODES,
+                mode=selector.SelectSelectorMode.DROPDOWN,
+                translation_key="on_color_mode",
+            )
+        )
+        for field in (
+            CONF_RAMP_INTERVAL,
+            CONF_RAMP_NOTCHES,
+            CONF_SATURATION,
+            CONF_ON_BRIGHTNESS,
+            CONF_ON_KELVIN,
+            CONF_ON_HUE,
+            CONF_ON_SATURATION,
+            CONF_ON_TRANSITION,
+        ):
+            number = BINDING_NUMBERS[field]
+            fields[
+                vol.Optional(
+                    field, description={"suggested_value": defaults.get(field)}
+                )
+            ] = selector.NumberSelector(
+                selector.NumberSelectorConfig(
+                    min=number.min,
+                    max=number.max,
+                    step=number.step,
+                    mode=selector.NumberSelectorMode.BOX,
+                    **({"unit_of_measurement": number.unit} if number.unit else {}),
+                )
+            )
         if wheel:
             fields[
                 vol.Optional(
@@ -658,8 +933,14 @@ class BindingSubentryFlowHandler(ConfigSubentryFlow):
                     description={"suggested_value": defaults.get(CONF_TRIPLE_TARGET)},
                 )
             ] = selector.EntitySelector(
-                selector.EntitySelectorConfig(domain=["light", "switch"])
+                selector.EntitySelectorConfig(domain=list(PRESS_TARGET_DOMAINS))
             )
+            fields[
+                vol.Optional(
+                    CONF_TRIPLE_ACTION,
+                    description={"suggested_value": defaults.get(CONF_TRIPLE_ACTION)},
+                )
+            ] = _target_action_selector()
             fields[
                 vol.Optional(
                     CONF_SCENES,
@@ -667,19 +948,6 @@ class BindingSubentryFlowHandler(ConfigSubentryFlow):
                 )
             ] = selector.EntitySelector(
                 selector.EntitySelectorConfig(domain="scene", multiple=True)
-            )
-        else:
-            fields[
-                vol.Required(
-                    CONF_RAMP_DIRECTION,
-                    default=defaults.get(CONF_RAMP_DIRECTION, DEFAULT_RAMP_DIRECTION),
-                )
-            ] = selector.SelectSelector(
-                selector.SelectSelectorConfig(
-                    options=RAMP_DIRECTIONS,
-                    mode=selector.SelectSelectorMode.DROPDOWN,
-                    translation_key="ramp_direction",
-                )
             )
         return fields
 

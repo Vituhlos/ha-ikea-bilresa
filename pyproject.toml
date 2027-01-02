@@ -25,6 +25,9 @@ known-first-party = ["custom_components"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 asyncio_mode = "auto"
+markers = [
+  "slow: over about 5 s; tools/check.py skips them unless --full (CI runs all)",
+]
 
 [tool.coverage.run]
 branch = true

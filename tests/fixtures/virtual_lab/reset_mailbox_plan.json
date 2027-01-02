@@ -1,0 +1,12 @@
+{
+  "schema": "bilresa-reset-debug-plan/1",
+  "commands": [
+    {"op": "step", "count": 9},
+    {"op": "backup", "name": "before_mailbox"},
+    {"op": "step", "count": 16},
+    {"op": "diff", "name": "before_mailbox"},
+    {"op": "restore", "name": "before_mailbox"},
+    {"op": "step", "count": 16},
+    {"op": "inspect"}
+  ]
+}

@@ -1,0 +1,556 @@
+{
+ "count": 200,
+ "first_seed": 0,
+ "hardware_claim": "none",
+ "options": {
+  "effects": false,
+  "extras": true,
+  "faults": true,
+  "max_gestures": 7,
+  "pair": true,
+  "version": 1,
+  "wheel": true
+ },
+ "schema": "bilresa-lab-fuzz-baseline/1",
+ "violations": {
+  "0": {
+   "detail": "77c33a37d66b731c",
+   "violated": [
+    "hold_pairing",
+    "no_stale_engine_state"
+   ]
+  },
+  "101": {
+   "detail": "74e130fe22530d57",
+   "violated": [
+    "hold_pairing"
+   ]
+  },
+  "103": {
+   "detail": "809d9d41a52fb52c",
+   "violated": [
+    "completion_conservation",
+    "no_stale_engine_state",
+    "notch_conservation",
+    "notch_conservation_by_channel",
+    "toggle_parity"
+   ]
+  },
+  "106": {
+   "detail": "229f118e4c8066c0",
+   "violated": [
+    "hold_pairing"
+   ]
+  },
+  "108": {
+   "detail": "37a7bec8a0a6ea2e",
+   "violated": [
+    "hold_pairing"
+   ]
+  },
+  "110": {
+   "detail": "dafc63e5c832dbd7",
+   "violated": [
+    "no_stale_engine_state",
+    "notch_conservation",
+    "notch_conservation_by_channel"
+   ]
+  },
+  "112": {
+   "detail": "c7b161f2b9b16f8f",
+   "violated": [
+    "no_stale_engine_state",
+    "notch_conservation",
+    "notch_conservation_by_channel"
+   ]
+  },
+  "113": {
+   "detail": "01196ea7e9a51b2a",
+   "violated": [
+    "no_stale_engine_state"
+   ]
+  },
+  "114": {
+   "detail": "f21aeb33394a2df4",
+   "violated": [
+    "hold_pairing"
+   ]
+  },
+  "128": {
+   "detail": "372ebf94fdd8f266",
+   "violated": [
+    "no_stale_engine_state"
+   ]
+  },
+  "129": {
+   "detail": "fb5ad6e443dff8fd",
+   "violated": [
+    "notch_conservation",
+    "notch_conservation_by_channel"
+   ]
+  },
+  "133": {
+   "detail": "2343dbf3ae60f74c",
+   "violated": [
+    "hold_pairing",
+    "no_stale_engine_state",
+    "notch_conservation",
+    "notch_conservation_by_channel"
+   ]
+  },
+  "134": {
+   "detail": "b0b85620aaf31256",
+   "violated": [
+    "completion_conservation",
+    "effect_net_movement",
+    "no_stale_engine_state",
+    "notch_conservation",
+    "notch_conservation_by_channel"
+   ]
+  },
+  "136": {
+   "detail": "482d58c3a6c66cf1",
+   "violated": [
+    "hold_pairing"
+   ]
+  },
+  "139": {
+   "detail": "97688ef3a84eb798",
+   "violated": [
+    "hold_pairing"
+   ]
+  },
+  "140": {
+   "detail": "581e99c57766b0b2",
+   "violated": [
+    "notch_conservation",
+    "notch_conservation_by_channel"
+   ]
+  },
+  "141": {
+   "detail": "b606998bee3d549d",
+   "violated": [
+    "notch_conservation_by_channel"
+   ]
+  },
+  "144": {
+   "detail": "bfc2d9382d13f5f0",
+   "violated": [
+    "hold_pairing"
+   ]
+  },
+  "145": {
+   "detail": "ac9f82f67e3388b4",
+   "violated": [
+    "hold_pairing",
+    "no_stale_engine_state",
+    "notch_conservation",
+    "notch_conservation_by_channel"
+   ]
+  },
+  "146": {
+   "detail": "f4b97c81adff2041",
+   "violated": [
+    "notch_conservation",
+    "notch_conservation_by_channel"
+   ]
+  },
+  "148": {
+   "detail": "57609bcd13c7cff0",
+   "violated": [
+    "completion_conservation",
+    "hold_pairing",
+    "notch_conservation",
+    "notch_conservation_by_channel"
+   ]
+  },
+  "15": {
+   "detail": "562afd2b7a0e4109",
+   "violated": [
+    "notch_conservation",
+    "notch_conservation_by_channel"
+   ]
+  },
+  "151": {
+   "detail": "c35d7493bd31673f",
+   "violated": [
+    "hold_pairing",
+    "no_stale_engine_state"
+   ]
+  },
+  "152": {
+   "detail": "565e98dd9c4f6c98",
+   "violated": [
+    "notch_conservation",
+    "notch_conservation_by_channel"
+   ]
+  },
+  "153": {
+   "detail": "0e22de00ab9beecd",
+   "violated": [
+    "hold_pairing"
+   ]
+  },
+  "159": {
+   "detail": "893dffe4d7fbdd3b",
+   "violated": [
+    "no_stale_engine_state"
+   ]
+  },
+  "160": {
+   "detail": "5c512504a60fb979",
+   "violated": [
+    "no_stale_engine_state",
+    "notch_conservation",
+    "notch_conservation_by_channel"
+   ]
+  },
+  "161": {
+   "detail": "1ef8598fb3c37fd3",
+   "violated": [
+    "no_stale_engine_state"
+   ]
+  },
+  "162": {
+   "detail": "83d275c11a1e0354",
+   "violated": [
+    "completion_conservation",
+    "hold_pairing"
+   ]
+  },
+  "166": {
+   "detail": "3672771a09197676",
+   "violated": [
+    "hold_pairing"
+   ]
+  },
+  "167": {
+   "detail": "a7cc22b716d9121a",
+   "violated": [
+    "notch_conservation",
+    "notch_conservation_by_channel"
+   ]
+  },
+  "168": {
+   "detail": "d05fde5ebfd66a9c",
+   "violated": [
+    "hold_pairing",
+    "no_stale_engine_state",
+    "notch_conservation",
+    "notch_conservation_by_channel"
+   ]
+  },
+  "169": {
+   "detail": "208ae51bf4f3175c",
+   "violated": [
+    "completion_conservation"
+   ]
+  },
+  "17": {
+   "detail": "498c8c51b033db30",
+   "violated": [
+    "completion_conservation"
+   ]
+  },
+  "171": {
+   "detail": "f12fbd413e84a423",
+   "violated": [
+    "hold_pairing"
+   ]
+  },
+  "175": {
+   "detail": "9f310aa711fdd754",
+   "violated": [
+    "completion_conservation",
+    "hold_pairing"
+   ]
+  },
+  "178": {
+   "detail": "d88e1bc6500321d7",
+   "violated": [
+    "no_stale_engine_state",
+    "notch_conservation",
+    "notch_conservation_by_channel"
+   ]
+  },
+  "186": {
+   "detail": "fec3e8571387a910",
+   "violated": [
+    "completion_conservation",
+    "notch_conservation",
+    "notch_conservation_by_channel",
+    "toggle_parity"
+   ]
+  },
+  "19": {
+   "detail": "774da70cd3bfc4a2",
+   "violated": [
+    "hold_pairing",
+    "notch_conservation",
+    "notch_conservation_by_channel"
+   ]
+  },
+  "190": {
+   "detail": "8982422b5d97adba",
+   "violated": [
+    "completion_conservation"
+   ]
+  },
+  "193": {
+   "detail": "7b8b2444c2aec2e1",
+   "violated": [
+    "notch_conservation",
+    "notch_conservation_by_channel"
+   ]
+  },
+  "199": {
+   "detail": "a575d6f9b22daa24",
+   "violated": [
+    "hold_pairing"
+   ]
+  },
+  "26": {
+   "detail": "72e56b261e23f544",
+   "violated": [
+    "completion_conservation",
+    "hold_pairing",
+    "no_stale_engine_state",
+    "notch_conservation",
+    "notch_conservation_by_channel",
+    "toggle_parity"
+   ]
+  },
+  "27": {
+   "detail": "0e9c0830093ac934",
+   "violated": [
+    "notch_conservation",
+    "notch_conservation_by_channel"
+   ]
+  },
+  "28": {
+   "detail": "41f987d6e65e73f2",
+   "violated": [
+    "hold_pairing",
+    "no_stale_engine_state",
+    "notch_conservation",
+    "notch_conservation_by_channel"
+   ]
+  },
+  "29": {
+   "detail": "0b32efd954930d5a",
+   "violated": [
+    "completion_conservation"
+   ]
+  },
+  "3": {
+   "detail": "a43eedf968eded0e",
+   "violated": [
+    "completion_conservation"
+   ]
+  },
+  "30": {
+   "detail": "88e819ad202c6b3a",
+   "violated": [
+    "notch_conservation",
+    "notch_conservation_by_channel"
+   ]
+  },
+  "33": {
+   "detail": "d41fa86a7feefc13",
+   "violated": [
+    "completion_conservation"
+   ]
+  },
+  "35": {
+   "detail": "8e837e36fc1c00f2",
+   "violated": [
+    "notch_conservation",
+    "notch_conservation_by_channel"
+   ]
+  },
+  "37": {
+   "detail": "aa59f5bb218fa4f0",
+   "violated": [
+    "completion_conservation",
+    "notch_conservation",
+    "notch_conservation_by_channel",
+    "toggle_parity"
+   ]
+  },
+  "41": {
+   "detail": "61addcd7594528f8",
+   "violated": [
+    "no_stale_engine_state"
+   ]
+  },
+  "42": {
+   "detail": "8982422b5d97adba",
+   "violated": [
+    "completion_conservation"
+   ]
+  },
+  "46": {
+   "detail": "bd6f742970346769",
+   "violated": [
+    "hold_pairing"
+   ]
+  },
+  "5": {
+   "detail": "ad1b707ff46ac880",
+   "violated": [
+    "hold_pairing",
+    "no_stale_engine_state"
+   ]
+  },
+  "51": {
+   "detail": "d41fa86a7feefc13",
+   "violated": [
+    "completion_conservation"
+   ]
+  },
+  "56": {
+   "detail": "372ebf94fdd8f266",
+   "violated": [
+    "no_stale_engine_state"
+   ]
+  },
+  "61": {
+   "detail": "52629a3aadf5a56e",
+   "violated": [
+    "no_stale_engine_state"
+   ]
+  },
+  "63": {
+   "detail": "d41fa86a7feefc13",
+   "violated": [
+    "completion_conservation"
+   ]
+  },
+  "68": {
+   "detail": "8daed40a3c55f01e",
+   "violated": [
+    "notch_conservation",
+    "notch_conservation_by_channel"
+   ]
+  },
+  "71": {
+   "detail": "28f568cbf3d339ea",
+   "violated": [
+    "completion_conservation",
+    "hold_pairing",
+    "no_stale_engine_state",
+    "notch_conservation",
+    "notch_conservation_by_channel"
+   ]
+  },
+  "72": {
+   "detail": "e6e14507b69fe555",
+   "violated": [
+    "hold_pairing",
+    "notch_conservation",
+    "notch_conservation_by_channel"
+   ]
+  },
+  "73": {
+   "detail": "a5dc2434f4feec65",
+   "violated": [
+    "no_stale_engine_state"
+   ]
+  },
+  "75": {
+   "detail": "4f9bedc08a75cdff",
+   "violated": [
+    "no_stale_engine_state",
+    "notch_conservation",
+    "notch_conservation_by_channel"
+   ]
+  },
+  "79": {
+   "detail": "ceb5d97a16ec15d9",
+   "violated": [
+    "no_stale_engine_state"
+   ]
+  },
+  "82": {
+   "detail": "da6ced6e7f12a2eb",
+   "violated": [
+    "completion_conservation"
+   ]
+  },
+  "84": {
+   "detail": "c6fdf304ea31a5a3",
+   "violated": [
+    "hold_pairing",
+    "no_stale_engine_state"
+   ]
+  },
+  "85": {
+   "detail": "ca76afe84221d67a",
+   "violated": [
+    "hold_pairing",
+    "notch_conservation",
+    "notch_conservation_by_channel"
+   ]
+  },
+  "86": {
+   "detail": "4e5076e80c0baa30",
+   "violated": [
+    "completion_conservation",
+    "hold_pairing"
+   ]
+  },
+  "87": {
+   "detail": "d41fa86a7feefc13",
+   "violated": [
+    "completion_conservation"
+   ]
+  },
+  "88": {
+   "detail": "ac429804e46565bf",
+   "violated": [
+    "hold_pairing",
+    "no_stale_engine_state",
+    "notch_conservation",
+    "notch_conservation_by_channel"
+   ]
+  },
+  "90": {
+   "detail": "cdf33cd8c1706d14",
+   "violated": [
+    "completion_conservation",
+    "notch_conservation",
+    "notch_conservation_by_channel",
+    "toggle_parity"
+   ]
+  },
+  "91": {
+   "detail": "b20e8a37475eccd1",
+   "violated": [
+    "hold_pairing",
+    "no_stale_engine_state",
+    "notch_conservation",
+    "notch_conservation_by_channel"
+   ]
+  },
+  "96": {
+   "detail": "716267315a7785ae",
+   "violated": [
+    "notch_conservation",
+    "notch_conservation_by_channel"
+   ]
+  },
+  "97": {
+   "detail": "31252fb24db75a98",
+   "violated": [
+    "completion_conservation"
+   ]
+  },
+  "98": {
+   "detail": "3abdcf01fd00da71",
+   "violated": [
+    "notch_conservation",
+    "notch_conservation_by_channel"
+   ]
+  }
+ }
+}

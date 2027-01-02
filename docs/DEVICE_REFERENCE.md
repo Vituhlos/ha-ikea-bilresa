@@ -102,6 +102,12 @@ multi_press_complete count=18
   emitted from the gesture's InitialPress.
 - Firmware 1.9.15 batches fast rotation in the device. Ongoing events were
   observed roughly every 0.5–1 second, often advancing by 6–8 counts.
+- **A group change does not end a turn.** The wheel keeps one count per
+  direction and looks the group up at every report. When the group changes
+  within about 0.5 s after a turn, the final MultiPressComplete arrives on the
+  *new* group's endpoint, with the full count and no InitialPress there. Seen on
+  one physical wheel (firmware 1.9.15, 2026-12-30: turn on endpoint 7, count 18
+  completed on endpoint 1) and in the emulated original firmware.
 - **How long the first count takes to arrive.** Measured by
   [@cassus](https://github.com/cassus) on firmware 1.9.15 and contributed in
   [pull request 8](https://github.com/Vituhlos/ha-ikea-bilresa/pull/8): over

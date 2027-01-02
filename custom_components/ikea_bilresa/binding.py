@@ -16,15 +16,29 @@ setting feels consistent across every kind of target.
 
 from __future__ import annotations
 
+import asyncio
 from collections import deque
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Iterable, Mapping
 from datetime import timedelta
 import logging
+import math
 import time
 from typing import Any
 
-from homeassistant.const import ATTR_ENTITY_ID
-from homeassistant.core import HomeAssistant, State, callback
+from homeassistant.components.cover import CoverEntityFeature
+from homeassistant.const import (
+    ATTR_AREA_ID,
+    ATTR_DEVICE_ID,
+    ATTR_ENTITY_ID,
+    ATTR_FLOOR_ID,
+    ATTR_LABEL_ID,
+    ATTR_SUPPORTED_FEATURES,
+    ENTITY_MATCH_ALL,
+    EVENT_CALL_SERVICE,
+)
+from homeassistant.core import Context, Event, HomeAssistant, State, callback
+from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import target as target_helpers
 from homeassistant.helpers.dispatcher import (
     async_dispatcher_connect,
     async_dispatcher_send,
@@ -34,6 +48,16 @@ from homeassistant.helpers.event import (
     async_track_state_change_event,
     async_track_time_interval,
 )
+from homeassistant.helpers.script import (
+    SCRIPT_MODE_QUEUED,
+    Script,
+    async_validate_actions_config,
+)
+from homeassistant.helpers.target import (
+    TargetSelection,
+    async_extract_referenced_entity_ids,
+)
+import voluptuous as vol
 
 from .channel_controls import ScrollAccelerator, perceptual_target
 from .const import (
@@ -41,43 +65,61 @@ from .const import (
     ACTION_PRESS,
     ACTION_RELEASE,
     ACTION_ROTATE,
+    ACTION_RUN,
     BUTTON_RESPONSE_FAST,
     BUTTON_RESPONSE_INSTANT,
     CLICK_NONE,
-    CLICK_OFF,
-    CLICK_ON,
     CONF_ACCELERATION,
     CONF_BUTTON_RESPONSE,
     CONF_CHANNEL,
     CONF_CLICK_ACTION,
+    CONF_CLICK_SEQUENCE,
     CONF_CLICK_TARGET,
+    CONF_DOUBLE_ACTION,
+    CONF_DOUBLE_SEQUENCE,
     CONF_DOUBLE_TARGET,
     CONF_ENDPOINT,
+    CONF_FIRST_NOTCH_TRANSITION,
     CONF_HOLD_ACTION,
+    CONF_HOLD_SEQUENCE,
     CONF_HOLD_TARGET,
+    CONF_HOLD_TARGET_ACTION,
     CONF_MAX_BRIGHTNESS,
+    CONF_MAX_VOLUME,
     CONF_MIN_BRIGHTNESS,
     CONF_MODE,
     CONF_NODE_ID,
     CONF_RAMP_DIRECTION,
+    CONF_RAMP_INTERVAL,
+    CONF_RAMP_MODE,
+    CONF_RAMP_NOTCHES,
+    CONF_ROTATE_OFF_SWITCH,
+    CONF_SATURATION,
     CONF_SCENES,
     CONF_STEP,
     CONF_STEP_CURVE,
     CONF_TARGET,
     CONF_TRANSITION,
+    CONF_TRIPLE_ACTION,
+    CONF_TRIPLE_SEQUENCE,
     CONF_TRIPLE_TARGET,
     DEFAULT_ACCELERATION,
     DEFAULT_BUTTON_RESPONSE,
     DEFAULT_CLICK_ACTION,
     DEFAULT_HOLD_ACTION,
     DEFAULT_MAX_BRIGHTNESS,
+    DEFAULT_MAX_VOLUME,
     DEFAULT_MIN_BRIGHTNESS,
     DEFAULT_MODE,
     DEFAULT_RAMP_DIRECTION,
+    DEFAULT_RAMP_INTERVAL,
+    DEFAULT_RAMP_NOTCHES,
     DEFAULT_STEP,
     DEFAULT_STEP_CURVE,
+    DEFAULT_TARGET_ACTION,
     DEFAULT_TRANSITION,
     DIRECTION_UP,
+    DOMAIN,
     EVT_INITIAL_PRESS,
     EVT_MULTI_PRESS_COMPLETE,
     EVT_SHORT_RELEASE,
@@ -85,32 +127,57 @@ from .const import (
     FALLBACK_MIN_KELVIN,
     HOLD_NONE,
     HOLD_RAMP,
+    HOLD_RUN,
     HOLD_TOGGLE,
     MODE_BRIGHTNESS,
     MODE_COLOR,
     MODE_COLOR_TEMP,
     MODE_COVER,
+    MODE_COVER_TILT,
     MODE_FAN,
     MODE_NUMBER,
     MODE_TEMPERATURE,
     MODE_VOLUME,
+    MULTI_TARGET_MODES,
     RAMP_DIRECTION_ALTERNATE,
+    RAMP_DIRECTION_BOUNCE,
     RAMP_DIRECTION_DOWN,
     ROLE_BUTTON,
     ROLE_SCROLL_DOWN,
     ROLE_SCROLL_UP,
     SIGNAL_BINDING_ACTIVITY,
     SIGNAL_CONNECTION,
+    SIGNAL_TARGETS_COMMANDED,
     STEP_CURVE_PERCEPTUAL,
     SWITCH_EVENT_NAMES,
+    acts_while_unknown,
+    binding_targets,
     mode_supports_target,
     signal_channel,
     signal_raw_button,
 )
 from .engine import WheelAction
+from .gesture_actions import (
+    GESTURE_DOUBLE_PRESS,
+    GESTURE_HOLD,
+    GESTURE_SHORT_PRESS,
+    GESTURE_TRIPLE_PRESS,
+    action_is_supported,
+    gesture_call,
+    passes_variables,
+    result_label,
+)
 from .trace import RotationTrace
+from .turn_on import TurnOnDefaults
 
 _LOGGER = logging.getLogger(__name__)
+
+
+class _Unset:
+    """Marks an argument the caller did not give (None is a real value)."""
+
+
+_UNSET = _Unset()
 
 ATTR_BRIGHTNESS = "brightness"
 ATTR_TRANSITION = "transition"
@@ -119,12 +186,48 @@ ATTR_HS_COLOR = "hs_color"
 ATTR_MIN_KELVIN = "min_color_temp_kelvin"
 ATTR_MAX_KELVIN = "max_color_temp_kelvin"
 
-_CLICK_SERVICE = {"toggle": "toggle", CLICK_ON: "turn_on", CLICK_OFF: "turn_off"}
-
 _UNAVAILABLE = (None, "unknown", "unavailable")
+_COVER_SERVICE_REQUIRED_FEATURES = {
+    "open_cover": CoverEntityFeature.OPEN,
+    "close_cover": CoverEntityFeature.CLOSE,
+    "set_cover_position": CoverEntityFeature.SET_POSITION,
+    "stop_cover": CoverEntityFeature.STOP,
+    "toggle": CoverEntityFeature.OPEN | CoverEntityFeature.CLOSE,
+    "open_cover_tilt": CoverEntityFeature.OPEN_TILT,
+    "close_cover_tilt": CoverEntityFeature.CLOSE_TILT,
+    "stop_cover_tilt": CoverEntityFeature.STOP_TILT,
+    "set_cover_tilt_position": CoverEntityFeature.SET_TILT_POSITION,
+    "toggle_cover_tilt": (CoverEntityFeature.OPEN_TILT | CoverEntityFeature.CLOSE_TILT),
+}
+
+
+def _cover_accepts(hass: HomeAssistant, entity_id: str, service: str) -> bool:
+    """Whether Home Assistant would run this cover service on the cover.
+
+    A command the cover does not support is rejected, so it replaces nothing:
+    the stop it still owes must stay.
+    """
+    required_features = _COVER_SERVICE_REQUIRED_FEATURES.get(service)
+    state = hass.states.get(entity_id)
+    if required_features is None or state is None or state.state == "unavailable":
+        return False
+    supported_features = state.attributes.get(ATTR_SUPPORTED_FEATURES, 0)
+    return (supported_features & required_features) == required_features
+
+
+def _is_tilt_service(service: str) -> bool:
+    return "tilt" in service
+
 
 # How long our tracked target stays authoritative before we resync from state.
 _RESYNC_AFTER = 3.0
+# A multi-light binding waits for the bulbs' late acknowledgements, so it keeps
+# its tracked level longer; past this it reads the lights again.
+_MULTI_RESYNC_AFTER = 30.0
+# After a press switched a multi-light set off, the lights are taken as off for
+# this long (or until one reports on), so a quick scroll does not read the
+# state from before the press and relight them.
+_OFF_INTENT_SECONDS = 5.0
 _STATE_ECHO_MARGIN = 0.25
 
 # A missing gesture boundary must not suppress rotation indefinitely.
@@ -151,6 +254,9 @@ _LIGHT_MODES = frozenset({MODE_BRIGHTNESS, MODE_COLOR_TEMP, MODE_COLOR})
 # Enough dispatched values to cover several delayed batches without keeping an
 # unbounded history.
 _COMMAND_HISTORY = 8
+# How many runs of one gesture's actions may exist at once: Home Assistant counts
+# the one running, so five means one running and four waiting.
+_MAX_RUNS = 5
 
 # The largest single rotary batch recorded on the physical E2490 during the
 # uncontrolled fast-scroll stress run (batches of 14, 9, 6 and 14 notches). A
@@ -181,14 +287,48 @@ _SHORT_RELEASE = SWITCH_EVENT_NAMES[EVT_SHORT_RELEASE]
 _MIN_COMMAND_INTERVAL = 0.18
 
 # Hold-to-ramp: how often and by how much to step while the button is held.
-_RAMP_INTERVAL = timedelta(seconds=0.2)
-_RAMP_NOTCHES = 1
 # A lost Matter LongRelease event must never leave a target changing forever.
 _RAMP_WATCHDOG_SECONDS = 30
+# A shutter or an awning can travel for well over half a minute.
+_COVER_WATCHDOG_SECONDS = 120
 
 
 def _pct_to_units(pct: float) -> int:
     return round(pct / 100 * 255)
+
+
+def _hue_offset(value: float, origin: float) -> float:
+    """Signed distance from ``origin`` to ``value`` on the hue circle."""
+    return (value - origin + 180) % 360 - 180
+
+
+def _on_hue_arc(
+    observed: float, start: float | None, end: float, tolerance: float
+) -> bool:
+    """Whether ``observed`` lies on the shorter arc from ``start`` to ``end``.
+
+    A bulb fading between two hues reports the hues in between, so checking
+    the two ends alone would call every intermediate report an outside change.
+    """
+    if abs(_hue_offset(observed, end)) <= tolerance:
+        return True
+    if start is None:
+        return False
+    length = _hue_offset(end, start)
+    if abs(abs(length) - 180) < 1e-6:
+        # Half way round: both arcs are equally short, and a report is on one.
+        return True
+    travelled = _hue_offset(observed, start)
+    if abs(travelled) <= tolerance:
+        return True
+    return travelled * length > 0 and abs(travelled) <= abs(length)
+
+
+def _mean_hue(hues: list[float]) -> float:
+    """The circular mean of hues in degrees; an arithmetic mean breaks at 0°."""
+    x = sum(math.cos(math.radians(hue)) for hue in hues)
+    y = sum(math.sin(math.radians(hue)) for hue in hues)
+    return math.degrees(math.atan2(y, x)) % 360
 
 
 def _as_float(value: Any) -> float | None:
@@ -196,6 +336,24 @@ def _as_float(value: Any) -> float | None:
         return float(value)
     except (TypeError, ValueError):
         return None
+
+
+def _bound(value: Any, default: float) -> float:
+    """A reported range limit, or ``default`` when it is missing or unreadable.
+
+    ``0`` is a real limit (a thermostat down to 0, a number that stops at 0), so
+    this must not be ``_as_float(value) or default``, which reads it as missing.
+    """
+    number = _as_float(value)
+    return default if number is None else number
+
+
+# The range attributes of the modes that rotate within the entity's own limits,
+# with the default for a limit the entity does not report.
+_VALUE_RANGES = {
+    MODE_TEMPERATURE: ("min_temp", "max_temp", 7.0, 35.0),
+    MODE_NUMBER: ("min", "max", 0.0, 100.0),
+}
 
 
 class LightBinding:
@@ -206,8 +364,16 @@ class LightBinding:
         hass: HomeAssistant,
         data: dict[str, Any],
         trace: RotationTrace | None = None,
+        device_name: Callable[[], str] | None = None,
+        is_connected: Callable[[], bool] | None = None,
     ) -> None:
         self.hass = hass
+        self._is_connected = is_connected if is_connected is not None else lambda: True
+        # The wheel's name, asked for when needed because it can change and the
+        # wheel may be discovered after the binding. A Fast or Instant short
+        # press runs before the gesture engine has built its action, so it
+        # cannot take the name from there.
+        self._device_name = device_name or (lambda: "")
         # Optional so a binding constructed without a coordinator - in tests,
         # and in any future caller - still works, with tracing simply absent.
         self._trace = trace or RotationTrace()
@@ -224,19 +390,39 @@ class LightBinding:
             )
         self._hold_action = data.get(CONF_HOLD_ACTION, DEFAULT_HOLD_ACTION)
         self._hold_target = data.get(CONF_HOLD_TARGET)
-        self._target: str = data.get(CONF_TARGET) or ""
+        # Every entity this binding rotates. Usually one; a multi-light
+        # binding lists several, and they all receive the same value from the
+        # one target tracked below.
+        self._targets: list[str] = binding_targets(data.get(CONF_TARGET))
         if self._endpoint_id is not None and self._hold_action == HOLD_RAMP:
             # A button has no rotary target. Its hold target becomes the
             # brightness-ramp target while the rotary-only mode remains hidden.
-            self._target = self._hold_target or ""
-        if self._channel is not None and not self._target:
-            raise ValueError("A wheel-channel binding requires a target")
+            self._targets = binding_targets(self._hold_target)
+        # The first target names the binding in logs, traces and the
+        # aggregated state of a multi-light binding.
+        self._target: str = self._targets[0] if self._targets else ""
         self._mode = data.get(CONF_MODE, DEFAULT_MODE)
-        self._mode_target_valid = bool(self._target) and mode_supports_target(
-            self._mode, self._target
+        # What a hold changes. A wheel switches to it for the length of the hold;
+        # a button has no rotation, so it is simply its mode.
+        ramp_mode = data.get(CONF_RAMP_MODE) if self._hold_action == HOLD_RAMP else None
+        if self._endpoint_id is not None and ramp_mode:
+            self._mode = ramp_mode
+        button_cover = (
+            self._endpoint_id is not None
+            and self._hold_action == HOLD_RAMP
+            and self._target.startswith("cover.")
         )
+        if button_cover:
+            self._mode = MODE_COVER
+        self._rotation_mode = self._mode
+        self._ramp_mode = self._mode if button_cover else ramp_mode or self._mode
+        self._multi = len(self._targets) > 1
+        # Whether the running hold moves a cover (and so ends with a stop).
+        self._ramp_cover = False
+        self._mode_target_valid = self._mode_fits_targets()
         if not self._mode_target_valid and (
-            self._channel is not None
+            # A channel without a rotation target is for its presses only.
+            (self._channel is not None and self._targets)
             or (self._endpoint_id is not None and self._hold_action == HOLD_RAMP)
         ):
             _LOGGER.error(
@@ -255,22 +441,96 @@ class LightBinding:
         self._max_units = _pct_to_units(
             float(data.get(CONF_MAX_BRIGHTNESS, DEFAULT_MAX_BRIGHTNESS))
         )
+        self._max_volume = float(data.get(CONF_MAX_VOLUME, DEFAULT_MAX_VOLUME)) / 100
         self._transition = float(data.get(CONF_TRANSITION, DEFAULT_TRANSITION))
+        self._first_transition = float(data.get(CONF_FIRST_NOTCH_TRANSITION, 0))
+        self._rotate_off_switch: str | None = data.get(CONF_ROTATE_OFF_SWITCH)
         self._click = data.get(CONF_CLICK_ACTION, DEFAULT_CLICK_ACTION)
-        self._click_target: str | None = data.get(CONF_CLICK_TARGET) or self._target
+        explicit_click = data.get(CONF_CLICK_TARGET)
+        self._click_target: str | None = explicit_click or self._target
+        # A wheel without its own short-press target presses what it rotates:
+        # every light of a multi-light binding, not only the first.
+        self._click_targets: list[str] = (
+            [explicit_click] if explicit_click else list(self._targets)
+        )
         self._double_target = data.get(CONF_DOUBLE_TARGET)
         self._triple_target = data.get(CONF_TRIPLE_TARGET)
+        # What each of them does to its target. A binding saved before the
+        # choice existed has none, and toggled, which is what a missing value
+        # keeps meaning.
+        self._double_action = data.get(CONF_DOUBLE_ACTION, DEFAULT_TARGET_ACTION)
+        self._triple_action = data.get(CONF_TRIPLE_ACTION, DEFAULT_TARGET_ACTION)
+        self._hold_target_action = data.get(
+            CONF_HOLD_TARGET_ACTION, DEFAULT_TARGET_ACTION
+        )
+        # The action sequences of the gestures set to "run", and the scripts
+        # built from them the first time they are needed.
+        self._sequences: dict[str, list[dict[str, Any]]] = {
+            gesture: list(data[field])
+            for gesture, field in (
+                (GESTURE_SHORT_PRESS, CONF_CLICK_SEQUENCE),
+                (GESTURE_DOUBLE_PRESS, CONF_DOUBLE_SEQUENCE),
+                (GESTURE_TRIPLE_PRESS, CONF_TRIPLE_SEQUENCE),
+                (GESTURE_HOLD, CONF_HOLD_SEQUENCE),
+            )
+            if data.get(field)
+        }
+        self._scripts: dict[str, Script] = {}
+        # Two quick first presses must share one script, or their runs would not
+        # queue behind each other; the lock makes the second wait for the first.
+        self._build_lock = asyncio.Lock()
+        self._closed = False
         self._scenes: list[str] = list(data.get(CONF_SCENES) or [])
         self._scene_index = 0
+        self._ramp_watchdog_seconds: float = _RAMP_WATCHDOG_SECONDS
+        # A stop that could not be sent because the cover was unreachable.
+        self._cover_stop_owed = False
+        self._cover_stop_owed_at = 0.0
+        self._cover_stop_owed_tilt = False
+        self._cover_stop_owed_moving_state = "opening"
+        self._cover_stop_inflight = False
+        self._cover_stop_reconnect_pending = False
+        self._cover_stop_retry_pending = False
+        self._cover_stop_retry_used = False
+        # False from a connection change until the cover reports again: a state
+        # read before that may predate the movement and decides nothing.
+        self._cover_state_fresh = True
+        self._cover_stop_attempt = 0
+        self._cover_stop_context_id: str | None = None
+        # Whether the cover hold moves the tilt of the slats, not the cover.
+        self._ramp_tilt = False
+        # The state the cover reports while the hold's movement runs.
+        self._cover_moving_state = "opening"
+        self._owed_stop_unsub: Callable[[], None] | None = None
+        self._owed_stop_expiry_unsub: Callable[[], None] | None = None
+        self._turn_on = TurnOnDefaults(data)
         self._ramp_direction = data.get(CONF_RAMP_DIRECTION, DEFAULT_RAMP_DIRECTION)
         self._ramp_up = self._ramp_direction != RAMP_DIRECTION_DOWN
+        # Whether the way of a hold changes from one hold to the next.
+        self._ramp_alternates = self._ramp_direction in (
+            RAMP_DIRECTION_ALTERNATE,
+            RAMP_DIRECTION_BOUNCE,
+        )
+        # Whether the last step landed on the limit it moved towards; None when
+        # it computed no value (the light is off, or the step still waits).
+        self._at_limit: bool | None = None
+        self._ramp_interval = timedelta(
+            seconds=float(data.get(CONF_RAMP_INTERVAL, DEFAULT_RAMP_INTERVAL))
+        )
+        self._ramp_notches = int(data.get(CONF_RAMP_NOTCHES, DEFAULT_RAMP_NOTCHES))
         self._ramp_active = False
+        # Whether this hold has changed the target yet; see `_ramp_step`.
+        self._ramp_moved = False
         self._ramp_unsub: Callable[[], None] | None = None
         self._ramp_watchdog_unsub: Callable[[], None] | None = None
         self._tracked: float | None = None
         self._command_authoritative_until = 0.0
         self._last_direction: str | None = None
-        self._saturation = 100.0
+        fixed_saturation = data.get(CONF_SATURATION)
+        self._fixed_saturation = fixed_saturation is not None
+        self._saturation = (
+            100.0 if fixed_saturation is None else float(fixed_saturation)
+        )
         self._last = 0.0
         self._scroll_gesture = 0
         # One continuous physical rotation, delimited by the scroll authority
@@ -282,8 +542,18 @@ class LightBinding:
         self._commanded_epoch: int | None = None
         self._active_scrolls: dict[int | None, float] = {}
         self._last_scroll_seen: float | None = None
-        # Where the target last said it was. One end of the path it is on.
-        self._last_reported: float | None = None
+        # Where each target entity last said it was: one end of the path it
+        # is on. Keyed by entity so the lights of a multi-light binding are
+        # each judged against their own trajectory, never against each other.
+        self._last_reported: dict[str, float] = {}
+        # Lights of a multi-light binding that dropped out and have not
+        # reported since. Their first report back is a power cycle or a
+        # reconnect, not a choice anyone made about the brightness.
+        self._rejoining: set[str] = set()
+        self._off_intent_until = 0.0
+        # Counts the service calls this binding made, so a failure only
+        # discards the tracked level when no newer call has been made since.
+        self._command_seq = 0
         # Outgoing-command rate limiting. An instance attribute so a test can
         # disable it without patching the module.
         self._min_command_interval = _MIN_COMMAND_INTERVAL
@@ -291,8 +561,23 @@ class LightBinding:
         # the very first command look like it followed one, and delaying that
         # one is the opposite of what this is for.
         self._last_command_at: float | None = None
+        # The call, the mode whose quantity it sets and the gesture it came
+        # from: values of two modes are never coalesced into one, and the
+        # outcome is reported against the gesture that made the value. The last
+        # two fields say whether a hold's ramp made it (released with the hold)
+        # and which scroll epoch it belongs to.
         self._pending_command: (
-            tuple[str, str, dict[str, Any], dict[str, Any]] | None
+            tuple[
+                str,
+                str,
+                dict[str, Any],
+                dict[str, Any],
+                str,
+                WheelAction | None,
+                bool,
+                int,
+            ]
+            | None
         ) = None
         self._pending_unsub: Callable[[], None] | None = None
         # Recently calculated targets with the range they were derived from,
@@ -309,6 +594,7 @@ class LightBinding:
             instant_requested
             and self._double_target is None
             and self._triple_target is None
+            and ACTION_RUN not in (self._double_action, self._triple_action)
             and self._hold_action == HOLD_NONE
         )
         if instant_requested and not self._instant_single:
@@ -318,11 +604,22 @@ class LightBinding:
             )
         self._fast_single = button_response == BUTTON_RESPONSE_FAST
         self._fast_press_started: float | None = None
+        # The gesture's MultiPressComplete was seen. One past MultiPressMax brings
+        # no press action, so the next raw event ends the suppression instead.
+        self._fast_press_completed = False
         self._latency_trace_sequence = 0
         self._latency_trace_started_at: float | None = None
         self._latency_trace_target_seen = False
         self._active_action: WheelAction | None = None
         self._ramp_action: WheelAction | None = None
+        self._switch_off_task: asyncio.Task[None] | None = None
+        # (notches, up, gesture, made by a ramp, mode, scroll epoch)
+        self._switch_pending_rotations: list[
+            tuple[int, bool, WheelAction | None, bool, str, int]
+        ] = []
+        # The epoch of a queued rotation while it is replayed, so a scroll that
+        # began meanwhile is not taken for the one that made it.
+        self._origin_epoch: int | None = None
 
     @property
     def node_id(self) -> int:
@@ -360,7 +657,7 @@ class LightBinding:
         Only rotation-relevant values, and the target is included so a replay
         can seed its simulated entity — diagnostics redacts it by key.
         """
-        return {
+        config = {
             "mode": self._mode,
             "target": self._target,
             "step": self._step,
@@ -368,8 +665,15 @@ class LightBinding:
             "acceleration": self._accelerator.percent,
             "min_units": self._min_units,
             "max_units": self._max_units,
+            "max_volume": self._max_volume * 100,
             "transition": self._transition,
+            "first_notch_transition": self._first_transition,
         }
+        if self._fixed_saturation:
+            config["saturation"] = self._saturation
+        if self._multi:
+            config["targets"] = list(self._targets)
+        return config
 
     @callback
     def test_action(self, action: WheelAction) -> None:
@@ -392,11 +696,15 @@ class LightBinding:
         connection_unsub = async_dispatcher_connect(
             self.hass, SIGNAL_CONNECTION, self._handle_connection_change
         )
+        commanded_unsub = async_dispatcher_connect(
+            self.hass, SIGNAL_TARGETS_COMMANDED, self._handle_targets_commanded
+        )
+        self._seed_rejoining()
         state_unsub = (
             async_track_state_change_event(
-                self.hass, [self._target], self._handle_target_state_change
+                self.hass, list(self._targets), self._handle_target_state_change
             )
-            if self._target
+            if self._targets
             else None
         )
         trace_state_unsub = (
@@ -405,13 +713,17 @@ class LightBinding:
                 [self._click_target],
                 self._handle_latency_target_state_change,
             )
-            if self._click_target is not None and self._click_target != self._target
+            if self._click_target is not None
+            and self._click_target not in self._targets
+            and self._click_target != self._target
             else None
         )
 
         @callback
         def unsubscribe() -> None:
             self._stop_ramp(change_direction=False)
+            self._clear_owed_stop()
+            self._stop_sequences()
             self._cancel_pending_command()
             self._fast_press_started = None
             self._reset_latency_trace()
@@ -419,6 +731,7 @@ class LightBinding:
                 trace_state_unsub()
             if state_unsub is not None:
                 state_unsub()
+            commanded_unsub()
             connection_unsub()
             raw_button_unsub()
             action_unsub()
@@ -466,9 +779,13 @@ class LightBinding:
                 if action.presses == 1:
                     self._single_press()
                 elif action.presses == 2:
-                    self._toggle(self._double_target)
+                    self._press_target(
+                        GESTURE_DOUBLE_PRESS, self._double_target, self._double_action
+                    )
                 elif action.presses == 3:
-                    self._toggle(self._triple_target)
+                    self._press_target(
+                        GESTURE_TRIPLE_PRESS, self._triple_target, self._triple_action
+                    )
                 else:
                     self._report_activity("skipped", reason="unsupported_press_count")
             elif action.type == ACTION_HOLD:
@@ -476,7 +793,11 @@ class LightBinding:
                 if self._hold_action == HOLD_RAMP:
                     self._start_ramp()
                 elif self._hold_action == HOLD_TOGGLE:
-                    self._toggle(self._hold_target)
+                    self._press_target(
+                        GESTURE_HOLD, self._hold_target, self._hold_target_action
+                    )
+                elif self._hold_action == HOLD_RUN:
+                    self._run_sequence(GESTURE_HOLD)
                 else:
                     self._report_activity("skipped", reason="hold_not_configured")
             elif action.type == ACTION_RELEASE and self._hold_action == HOLD_RAMP:
@@ -497,7 +818,8 @@ class LightBinding:
         self._forget_target("matter_connection_change")
         # Across a reconnect nothing is known about where the target got to.
         self._commanded.clear()
-        self._last_reported = None
+        self._last_reported.clear()
+        self._seed_rejoining()
         self._cancel_pending_command()
         self._command_authoritative_until = 0.0
         self._last_direction = None
@@ -508,32 +830,85 @@ class LightBinding:
         self._suppress_scroll_until = 0.0
         self._reset_velocity()
         self._stop_ramp(change_direction=False)
+        self._cover_state_fresh = False
+        if self._is_connected() and self._cover_stop_owed:
+            self._cover_stop_reconnect_pending = True
+            self._retry_owed_cover_stop()
+
+    def _seed_rejoining(self) -> None:
+        """Mark the lights that are out of reach now as ones that will rejoin.
+
+        A light that is already unavailable when the binding starts, or after a
+        reconnect, sends no "went away" event, so without this its first report
+        back would be taken for an outside change of the whole set.
+        """
+        self._rejoining.clear()
+        if self._multi:
+            self._rejoining.update(
+                member for member in self._targets if self._member_state(member) is None
+            )
 
     @callback
     def _handle_target_state_change(self, event) -> None:
         """Rebase the next action after a genuine external target change."""
-        if self._click_target == self._target:
+        entity_id = self._event_entity_id(event)
+        if entity_id == self._click_target:
             self._handle_latency_target_state_change(event)
         new_state = event.data.get("new_state")
         # An input row: a replay needs the target's own reports, with their
         # timing, to reproduce what the binding was reacting to.
         if self._trace.enabled:
-            self._trace.record(
-                "state",
-                binding=self.trace_key,
-                state=None if new_state is None else new_state.state,
-                value=None if new_state is None else self._observed_value(new_state),
-            )
+            row: dict[str, Any] = {
+                "binding": self.trace_key,
+                "state": None if new_state is None else new_state.state,
+                "value": (
+                    None if new_state is None else self._observed_value(new_state)
+                ),
+            }
+            if self._multi:
+                row["member"] = self._targets.index(entity_id)
+            self._trace.record("state", **row)
         if new_state is None or new_state.state in _UNAVAILABLE:
+            if self._ramp_active and self._ramp_cover:
+                # A cover that drops off for a moment keeps travelling; its hold
+                # still ends with the release or the watchdog, which stop it.
+                return
+            if self._multi:
+                # One light of several dropping off says nothing about where
+                # the others are. Its last position is no longer a path, and
+                # the next command simply leaves it out; the tracked value
+                # stays, so the remaining lights do not jump.
+                self._last_reported.pop(entity_id, None)
+                self._rejoining.add(entity_id)
+                if any(
+                    self._member_state(member) is not None for member in self._targets
+                ):
+                    return
             self._forget_target("target_unavailable")
             # An unavailable target is not travelling anywhere we can describe,
             # and a queued command for it would fail on arrival.
             self._commanded.clear()
-            self._last_reported = None
+            self._last_reported.clear()
             self._cancel_pending_command()
             self._command_authoritative_until = 0.0
             self._stop_ramp(change_direction=False)
             return
+        if entity_id == self._target:
+            self._cover_state_fresh = True
+        if self._cover_stop_owed and entity_id == self._target:
+            if self._cover_stop_owed_tilt or (
+                new_state.state == self._cover_stop_owed_moving_state
+            ):
+                if self._cover_stop_inflight:
+                    if not self._cover_stop_retry_used:
+                        self._cover_stop_retry_pending = True
+                elif not self._cover_stop_retry_used:
+                    self._cover_stop_retry_pending = True
+                    self._retry_owed_cover_stop()
+            else:
+                # The cover is at rest or moving the other way; don't let the
+                # hold's delayed stop interrupt that movement.
+                self._clear_owed_stop()
         # Matter may batch one continuous scroll for several seconds while the
         # target reports older absolute values between decoded deltas. Keep the
         # newest calculated target authoritative for as long as that scroll is
@@ -564,31 +939,131 @@ class LightBinding:
             if now - last_seen < _ACTIVE_SCROLL_TIMEOUT
         }
         observed = self._observed_value(new_state)
-        own_echo = self._is_own_echo(new_state)
-        # Recorded after the decision, so the next report is judged against
-        # where the target has actually got to.
-        if observed is not None:
-            self._last_reported = observed
-        if self._scroll_authoritative(now):
-            if not own_echo and self._mode not in _LIGHT_MODES:
-                self._forget_target("unrecognized_value_during_scroll", observed)
-            else:
+        if entity_id in self._rejoining:
+            # Its level is whatever it woke up at; the next command brings it
+            # in line. Rebasing onto it would move every other light too.
+            self._rejoining.discard(entity_id)
+            if observed is not None:
+                self._last_reported[entity_id] = observed
+            if self._trace.enabled:
                 self._trace.record(
-                    "echo_ignored" if own_echo else "scroll_report_ignored",
+                    "member_rejoined",
                     node_id=self._node_id,
                     channel=self._channel,
                     endpoint=self._endpoint_id,
                     reported=observed,
-                    tracked=(
-                        None if self._tracked is None else round(self._tracked, 2)
-                    ),
                 )
+            return
+        if self._multi and new_state.state == "on":
+            self._off_intent_until = 0.0
+        if (
+            self._multi
+            and (self._tracked is not None or self._pending_command is not None)
+            and new_state.state == "off"
+            and not self._any_member_on()
+        ):
+            # Every light is off, so nothing is left to follow the tracked
+            # level. This holds inside the scroll-authority window too: an
+            # off report is not a bulb catching up.
+            if observed is not None:
+                self._last_reported[entity_id] = observed
+            self._invalidate_tracking("all_lights_off")
+            return
+        own_echo = self._is_own_echo(new_state, entity_id)
+        settling = self._multi and self._is_settling(observed, entity_id)
+        # Recorded after the decision, so the next report is judged against
+        # where the target has actually got to.
+        if observed is not None:
+            self._last_reported[entity_id] = observed
+        # Echo tolerance must not suppress a volume correction at the ceiling.
+        # Below it, keep recognized catch-up reports: a player descending
+        # from an old high level must not undo further downward steps.
+        if (
+            self._mode == MODE_VOLUME
+            and observed is not None
+            and observed > self._max_volume
+            and (
+                not own_echo
+                or self._tracked is None
+                or round(self._tracked, 3) >= round(self._max_volume, 3)
+            )
+        ):
+            # Keep a queued bounded command; it may be the final correction.
+            self._forget_target("volume_above_maximum", observed)
+            return
+        if self._scroll_authoritative(now):
+            if (
+                not own_echo
+                and (self._mode not in _LIGHT_MODES or self._multi)
+                and not settling
+            ):
+                self._forget_target("unrecognized_value_during_scroll", observed)
+            else:
+                if self._trace.enabled:
+                    self._trace.record(
+                        "echo_ignored" if own_echo else "scroll_report_ignored",
+                        node_id=self._node_id,
+                        channel=self._channel,
+                        endpoint=self._endpoint_id,
+                        reported=observed,
+                        tracked=(
+                            None if self._tracked is None else round(self._tracked, 2)
+                        ),
+                    )
             return
         # Outside a scroll, ignore only state echoes covered by the configured
         # service transition. A later external update invalidates the desired
         # value so the next gesture reads reality again.
         if now >= self._command_authoritative_until:
+            if settling:
+                # Several lights never report together: one bulb's
+                # acknowledgement can trail the others by seconds, mid-fade,
+                # long after the transition window. A report still on its
+                # way to the value we sent is that bulb catching up, not
+                # somebody changing it. Rebasing onto it is what made a
+                # multi-light binding jump to one lagging bulb's level.
+                if self._trace.enabled:
+                    self._trace.record(
+                        "echo_ignored",
+                        node_id=self._node_id,
+                        channel=self._channel,
+                        endpoint=self._endpoint_id,
+                        reported=observed,
+                        tracked=(
+                            None if self._tracked is None else round(self._tracked, 2)
+                        ),
+                    )
+                return
             self._forget_target("outside_scroll_authority", observed)
+
+    def _event_entity_id(self, event) -> str:
+        """Name the target entity a state event belongs to."""
+        entity_id = event.data.get("entity_id") or getattr(
+            event.data.get("new_state"), "entity_id", None
+        )
+        if isinstance(entity_id, str) and entity_id in self._targets:
+            return entity_id
+        return self._target
+
+    def _is_settling(self, observed: float | None, entity_id: str) -> bool:
+        """Report whether one light is still on its way to our newest value.
+
+        Multi-light bindings only. The path is this light's own: from where
+        it last reported to the value most recently sent, widened by the
+        mode's quantization. Another light's position never enters it, so
+        two bulbs at different points of the same fade cannot make each other
+        look foreign. A light that settles anywhere else was changed by
+        someone else, and that still rebases.
+        """
+        if observed is None or not self._commanded:
+            return False
+        newest, span = self._commanded[-1]
+        tolerance = span * _ECHO_MATCH_FRACTION
+        previous = self._last_reported.get(entity_id)
+        if self._mode == MODE_COLOR:
+            return _on_hue_arc(observed, previous, newest, tolerance)
+        values = [newest] if previous is None else [newest, previous]
+        return min(values) - tolerance <= observed <= max(values) + tolerance
 
     def _scroll_authoritative(self, now: float) -> bool:
         """Report whether one continuous scroll still owns the target value."""
@@ -598,7 +1073,7 @@ class LightBinding:
             return False
         return now - self._last_scroll_seen < _SCROLL_AUTHORITY_GRACE
 
-    def _is_own_echo(self, state: State) -> bool:
+    def _is_own_echo(self, state: State, entity_id: str | None = None) -> bool:
         """Report whether a report is consistent with the target catching up.
 
         Matching the reported value against the ones we sent is wrong for any
@@ -627,8 +1102,9 @@ class LightBinding:
         if observed is None or not self._commanded:
             return True
         values = [value for value, _span in self._commanded]
-        if self._last_reported is not None:
-            values.append(self._last_reported)
+        previous = self._last_reported.get(entity_id or self._target)
+        if previous is not None:
+            values.append(previous)
         span = max(span for _value, span in self._commanded)
         tolerance = span * _ECHO_MATCH_FRACTION
         if self._mode == MODE_COLOR:
@@ -654,6 +1130,8 @@ class LightBinding:
             return _as_float(attributes.get("volume_level"))
         if self._mode == MODE_COVER:
             return _as_float(attributes.get("current_position"))
+        if self._mode == MODE_COVER_TILT:
+            return _as_float(attributes.get("current_tilt_position"))
         if self._mode == MODE_TEMPERATURE:
             return _as_float(attributes.get("temperature"))
         if self._mode == MODE_FAN:
@@ -678,7 +1156,7 @@ class LightBinding:
         them here, and the reason plus the value that triggered it is what
         turns "steps went missing" into a specific defect.
         """
-        if self._tracked is not None:
+        if self._tracked is not None and self._trace.enabled:
             self._trace.record(
                 "forget",
                 node_id=self._node_id,
@@ -765,6 +1243,13 @@ class LightBinding:
         """Run an unambiguous early single-press binding exactly once."""
         if not self._fast_single and not self._instant_single:
             return
+        if event_type == _COMPLETE:
+            # A press action, if there is one, still follows this raw event.
+            self._fast_press_completed = True
+            return
+        if self._fast_press_completed:
+            self._fast_press_completed = False
+            self._fast_press_started = None
         now = time.monotonic()
         if event_type == _INITIAL_PRESS:
             if (
@@ -798,7 +1283,7 @@ class LightBinding:
         previous_action = self._active_action
         self._active_action = WheelAction(
             node_id=self._node_id,
-            wheel_name="",
+            wheel_name=self._device_name(),
             channel=self._channel,
             endpoint_id=self._endpoint_id or 0,
             type=ACTION_PRESS,
@@ -923,9 +1408,15 @@ class LightBinding:
         before: float | int,
         after: float | int,
         result: dict[str, Any],
+        force: bool = False,
     ) -> bool:
-        """Dispatch a bounded value only when its service payload can change."""
-        if before == after:
+        """Dispatch a bounded value only when its service payload can change.
+
+        ``force`` sends it anyway, for a value that stays put while a light of
+        a multi-light binding is not yet at it, or an above-ceiling volume
+        whose correction would otherwise round to the same comparison value.
+        """
+        if before == after and not force:
             self._report_activity(
                 "completed",
                 result=result,
@@ -977,12 +1468,61 @@ class LightBinding:
 
     @callback
     def _rotate_by(self, notches: int, up: bool) -> bool:
+        if not self._targets:
+            self._report_activity("skipped", reason="target_not_configured")
+            return False
         if not self._mode_target_valid:
             self._report_activity("skipped", reason="mode_target_mismatch")
             self._forget_target("mode_target_mismatch")
             self._stop_ramp(change_direction=False)
             return False
-        if self._available_state(self._target) is None:
+        if self._target_state() is None:
+            self._report_activity("skipped", reason="target_unavailable")
+            self._forget_target("target_unavailable")
+            self._stop_ramp(change_direction=False)
+            return False
+        switch = self._rotate_off_switch
+        queued = (
+            notches,
+            up,
+            self._active_action,
+            self._ramp_active,
+            self._mode,
+            self._effective_epoch(),
+        )
+        if self._switch_off_task is not None:
+            self._switch_pending_rotations.append(queued)
+            return True
+        if switch is not None and self._switch_blocks(switch):
+            self._switch_pending_rotations.append(queued)
+            task = self.hass.async_create_task(self._switch_off_then_rotate(switch))
+            # The task starts eagerly: one that already failed or finished has
+            # run its cleanup and must not be recorded as still waiting.
+            if not task.done():
+                self._switch_off_task = task
+            return True
+        changed = self._apply_rotation(notches, up)
+        self._ramp_moved |= changed and self._ramp_active
+        return changed
+
+    def _switch_blocks(self, switch: str) -> bool:
+        """Whether Adaptive Lighting may still be active through this switch.
+
+        Only a switch that reports ``off`` is off: ``on``, ``unknown`` and
+        ``unavailable`` all leave it in charge. A switch that does not exist
+        has nothing to turn off, so it blocks nothing.
+        """
+        state = self.hass.states.get(switch)
+        return state is not None and state.state != "off"
+
+    @callback
+    def _apply_rotation(self, notches: int, up: bool) -> bool:
+        if not self._mode_target_valid:
+            self._report_activity("skipped", reason="mode_target_mismatch")
+            self._forget_target("mode_target_mismatch")
+            self._stop_ramp(change_direction=False)
+            return False
+        if self._target_state() is None:
             self._report_activity("skipped", reason="target_unavailable")
             self._forget_target("target_unavailable")
             self._stop_ramp(change_direction=False)
@@ -995,7 +1535,7 @@ class LightBinding:
         # whatever the entity was reporting at that instant.
         self._trace_source = None
         self._trace_from = None
-        state = self._available_state(self._target)
+        state = self._target_state()
         observed = self._observed_value(state) if state is not None else None
         changed = self._rotate_mode(notches, up)
         self._trace.describe_binding(self.trace_key, self.trace_config())
@@ -1015,6 +1555,80 @@ class LightBinding:
         )
         return changed
 
+    async def _switch_off_then_rotate(self, switch: str) -> None:
+        """Wait for switch-off before applying the first queued rotation."""
+        completed = False
+        try:
+            try:
+                await self.hass.services.async_call(
+                    "switch", "turn_off", {ATTR_ENTITY_ID: switch}, blocking=True
+                )
+            except Exception:
+                _LOGGER.exception(
+                    "Could not turn off %s before rotating; skipping queued changes",
+                    switch,
+                )
+                pending, self._switch_pending_rotations = (
+                    self._switch_pending_rotations,
+                    [],
+                )
+                if self._ramp_active and any(item[3] for item in pending):
+                    self._stop_ramp(change_direction=False)
+                # A value that was waiting for its rate-limit timer is just as
+                # unsafe to send with the switch still on.
+                self._cancel_pending_command()
+                return
+
+            pending, self._switch_pending_rotations = (
+                self._switch_pending_rotations,
+                [],
+            )
+            if self._switch_blocks(switch):
+                # A blocking call only says the handler returned; the switch may
+                # still report on, or nothing. Adaptive Lighting is then still
+                # in charge and nothing is sent: there is no retry and no
+                # further waiting.
+                _LOGGER.warning(
+                    "%s does not report off after turning it off; skipping"
+                    " queued changes",
+                    switch,
+                )
+                if self._ramp_active and any(item[3] for item in pending):
+                    self._stop_ramp(change_direction=False)
+                self._cancel_pending_command()
+                return
+            try:
+                for notches, up, action, is_ramp, mode, epoch in pending:
+                    if self._closed:
+                        return
+                    if is_ramp and not self._ramp_active:
+                        continue
+                    # A hold may have changed what a step changes since this
+                    # turn was queued: it is applied to the quantity it was
+                    # made for.
+                    self._use_mode(mode)
+                    previous_action = self._active_action
+                    self._active_action = action
+                    self._origin_epoch = epoch
+                    try:
+                        changed = self._apply_rotation(notches, up)
+                        self._ramp_moved |= changed and is_ramp
+                    finally:
+                        self._active_action = previous_action
+                        self._origin_epoch = None
+            finally:
+                if not self._closed:
+                    self._use_mode(
+                        self._ramp_mode
+                        if self._ramp_active and not self._ramp_cover
+                        else self._rotation_mode
+                    )
+            completed = True
+        finally:
+            self._switch_off_task = None
+        if completed and not self._closed:
+            self._resume_pending_command()
+
     @callback
     def _rotate_mode(self, notches: int, up: bool) -> bool:
         if self._mode == MODE_COLOR_TEMP:
@@ -1023,7 +1637,7 @@ class LightBinding:
             return self._rotate_color(notches, up)
         if self._mode == MODE_VOLUME:
             return self._rotate_volume(notches, up)
-        if self._mode == MODE_COVER:
+        if self._mode in (MODE_COVER, MODE_COVER_TILT):
             return self._rotate_cover(notches, up)
         if self._mode == MODE_TEMPERATURE:
             return self._rotate_temperature(notches, up)
@@ -1037,33 +1651,217 @@ class LightBinding:
 
     @callback
     def _start_ramp(self) -> None:
-        if (
-            self._ramp_active
-            or not self._target
-            or not self._mode_target_valid
-            or self._available_state(self._target) is None
-        ):
+        if self._ramp_active:
+            self._report_activity("skipped", reason="ramp_unavailable")
+            return
+        # A cover is moved and stopped, instead of stepped like a light: steps
+        # run ahead of a slow cover, which then keeps going after the release.
+        # A wheel keeps stepping a cover that cannot stop, or cannot move the
+        # held way. The tilt of the slats is moved and stopped the same way when
+        # it can stop.
+        self._ramp_tilt = self._ramp_mode == MODE_COVER_TILT
+        self._ramp_cover = (
+            self._ramp_mode in (MODE_COVER, MODE_COVER_TILT)
+            and self._target.startswith("cover.")
+            and (self._endpoint_id is not None or self._cover_can_move_and_stop())
+        )
+        if self._ramp_cover:
+            self._start_cover_ramp()
+            return
+        if self._ramp_active or not self._target or self._target_state() is None:
+            self._report_activity("skipped", reason="ramp_unavailable")
+            return
+        self._use_mode(self._ramp_mode)
+        if not self._mode_target_valid:
+            self._use_mode(self._rotation_mode)
             self._report_activity("skipped", reason="ramp_unavailable")
             return
         self._ramp_active = True
+        self._ramp_moved = False
+        self._at_limit = None
         self._ramp_action = self._active_action
-        changed = self._rotate_by(_RAMP_NOTCHES, self._ramp_up)
+        changed = self._ramp_step()
         if not self._ramp_active:
             return
         if changed:
             self._ramp_unsub = async_track_time_interval(
-                self.hass, self._ramp_tick, _RAMP_INTERVAL
+                self.hass, self._ramp_tick, self._ramp_interval
             )
+        self._ramp_watchdog_seconds = self._value_watchdog_seconds()
         self._ramp_watchdog_unsub = async_call_later(
-            self.hass, _RAMP_WATCHDOG_SECONDS, self._ramp_watchdog
+            self.hass, self._ramp_watchdog_seconds, self._ramp_watchdog
         )
+
+    def _value_watchdog_seconds(self) -> float:
+        """Long enough for a slow ramp to cross the whole range, within limits."""
+        steps = math.ceil(100 / max(self._step * self._ramp_notches, 1))
+        crossing = steps * self._ramp_interval.total_seconds()
+        return min(_COVER_WATCHDOG_SECONDS, max(_RAMP_WATCHDOG_SECONDS, crossing))
+
+    @callback
+    def _use_mode(self, mode: str) -> None:
+        """Switch what a step changes, between the rotation and the hold ramp."""
+        if mode == self._mode:
+            return
+        # A tracked brightness says nothing about a colour temperature.
+        self._forget_target("ramp_mode")
+        self._commanded.clear()
+        self._last_reported.clear()
+        self._mode = mode
+        self._mode_target_valid = self._mode_fits_targets()
+
+    def _mode_fits_targets(self) -> bool:
+        return (
+            bool(self._targets)
+            and (not self._multi or self._mode in MULTI_TARGET_MODES)
+            and all(mode_supports_target(self._mode, t) for t in self._targets)
+        )
+
+    def _cover_can_stop(self) -> bool:
+        state = self._target_state()
+        stop = (
+            CoverEntityFeature.STOP_TILT if self._ramp_tilt else CoverEntityFeature.STOP
+        )
+        return state is not None and bool(
+            state.attributes.get(ATTR_SUPPORTED_FEATURES, 0) & stop
+        )
+
+    def _cover_start_direction(self, state: State) -> bool:
+        """The way a cover hold would move now: at an end only one way is left."""
+        position = state.attributes.get(
+            "current_tilt_position" if self._ramp_tilt else "current_position"
+        )
+        if self._ramp_alternates and position in (0, 100):
+            return position == 0
+        return self._ramp_up
+
+    def _cover_can_move_and_stop(self) -> bool:
+        """Whether the cover can both move the held way and stop."""
+        state = self._target_state()
+        if state is None or not self._cover_can_stop():
+            return False
+        up = self._cover_start_direction(state)
+        if self._ramp_tilt:
+            feature = (
+                CoverEntityFeature.OPEN_TILT if up else CoverEntityFeature.CLOSE_TILT
+            )
+        else:
+            feature = CoverEntityFeature.OPEN if up else CoverEntityFeature.CLOSE
+        return bool(state.attributes.get(ATTR_SUPPORTED_FEATURES, 0) & feature)
+
+    @callback
+    def _start_cover_ramp(self) -> None:
+        """Move the cover while the button is held; ``_stop_ramp`` stops it."""
+        state = self._target_state()
+        # Without a stop, a release could not end the movement.
+        if state is None or not self._cover_can_stop():
+            self._report_activity("skipped", reason="ramp_unavailable")
+            return
+        position = state.attributes.get(
+            "current_tilt_position" if self._ramp_tilt else "current_position"
+        )
+        # At an end only one way is left, whatever the last hold did.
+        self._ramp_up = self._cover_start_direction(state)
+        if position == (100 if self._ramp_up else 0):
+            # Nothing to move, and some motors treat a stop at rest as a
+            # command of its own: send neither.
+            self._report_activity("skipped", reason="ramp_unavailable")
+            return
+        if self._ramp_tilt:
+            movement_feature = (
+                CoverEntityFeature.OPEN_TILT
+                if self._ramp_up
+                else CoverEntityFeature.CLOSE_TILT
+            )
+        else:
+            movement_feature = (
+                CoverEntityFeature.OPEN if self._ramp_up else CoverEntityFeature.CLOSE
+            )
+        if not (state.attributes.get(ATTR_SUPPORTED_FEATURES, 0) & movement_feature):
+            self._report_activity("skipped", reason="ramp_unavailable")
+            return
+        way = "open" if self._ramp_up else "close"
+        self._cover_moving_state = "opening" if self._ramp_up else "closing"
+        tilt = "_tilt" if self._ramp_tilt else ""
+        verb = f"{way}{tilt}"
+        if not self._call_entity(
+            "cover",
+            f"{way}_cover{tilt}",
+            self._target,
+            result={
+                "kind": "entity_action",
+                "action": result_label(self._target, verb),
+                "target": self._target,
+            },
+        ):
+            return
+        self._ramp_active = True
+        self._ramp_action = self._active_action
+        self._ramp_watchdog_seconds = _COVER_WATCHDOG_SECONDS
+        self._ramp_watchdog_unsub = async_call_later(
+            self.hass, self._ramp_watchdog_seconds, self._ramp_watchdog
+        )
+
+    @callback
+    def _ramp_step(self) -> bool:
+        """Take one step; an alternating hold that starts at an end turns around.
+
+        A light just switched on at full brightness has only one way left, as a
+        fully open cover has (issue #89). Without this the first hold did
+        nothing. Once the hold has moved the target, reaching the other end
+        stops it: one hold never goes back, unless it bounces.
+        """
+        if self._bouncing():
+            return self._bounce_step()
+        if self._rotate_by(self._ramp_notches, self._ramp_up):
+            return True
+        if self._ramp_moved or not self._ramp_active or not self._ramp_alternates:
+            return False
+        self._ramp_up = not self._ramp_up
+        if self._rotate_by(self._ramp_notches, self._ramp_up):
+            return True
+        # Neither way moves it, so the direction was not the reason.
+        self._ramp_up = not self._ramp_up
+        return False
+
+    def _bouncing(self) -> bool:
+        """Whether the running hold turns around at its limits.
+
+        Only a light level or a white tone has two ends worth sweeping between;
+        any other hold with this direction alternates.
+        """
+        return (
+            self._ramp_active
+            and self._ramp_direction == RAMP_DIRECTION_BOUNCE
+            and self._mode in (MODE_BRIGHTNESS, MODE_COLOR_TEMP)
+        )
+
+    @callback
+    def _bounce_step(self) -> bool:
+        """Take one step and turn around at the limit it ran into (issue #95).
+
+        The limit is what the step computed, not whether anything was sent: a
+        step too small to show on the light must add up, not turn around.
+        """
+        if self._at_limit:
+            self._ramp_up = not self._ramp_up
+        self._at_limit = None
+        if self._rotate_by(self._ramp_notches, self._ramp_up):
+            return True
+        if self._ramp_active and self._at_limit:
+            # A hold that starts at the end it would move towards.
+            self._ramp_up = not self._ramp_up
+            self._at_limit = None
+            if self._rotate_by(self._ramp_notches, self._ramp_up):
+                return True
+        return self._ramp_active and self._at_limit is not None
 
     @callback
     def _ramp_tick(self, _now) -> None:
         previous_action = self._active_action
         self._active_action = self._ramp_action
         try:
-            if not self._rotate_by(_RAMP_NOTCHES, self._ramp_up):
+            if not self._ramp_step():
                 self._pause_ramp_at_limit()
         finally:
             self._active_action = previous_action
@@ -1080,7 +1878,7 @@ class LightBinding:
     def _ramp_watchdog(self, _now) -> None:
         _LOGGER.warning(
             "Stopping hold-to-ramp after %s seconds without a release event",
-            _RAMP_WATCHDOG_SECONDS,
+            round(self._ramp_watchdog_seconds),
         )
         self._ramp_watchdog_unsub = None
         self._stop_ramp(change_direction=False)
@@ -1100,10 +1898,212 @@ class LightBinding:
         if self._ramp_watchdog_unsub is not None:
             self._ramp_watchdog_unsub()
             self._ramp_watchdog_unsub = None
-        if change_direction and self._ramp_direction == RAMP_DIRECTION_ALTERNATE:
+        if change_direction and self._ramp_alternates:
             self._ramp_up = not self._ramp_up
+        moving = self._ramp_active and self._ramp_cover
+        pending = self._pending_command
+        if pending is not None and pending[6]:
+            # A value this hold's ramp left waiting for the rate limit goes
+            # with it: the light must not move after the release. A turn of
+            # another gesture that is waiting is kept.
+            self._cancel_pending_command(keep_rotations=True)
         self._ramp_active = False
         self._ramp_action = None
+        self._switch_pending_rotations = [
+            item for item in self._switch_pending_rotations if not item[3]
+        ]
+        self._use_mode(self._rotation_mode)
+        if moving:
+            self._send_cover_stop()
+
+    @callback
+    def _send_cover_stop(self) -> None:
+        """Stop the cover now, retaining the stop if it cannot be confirmed."""
+        self._clear_owed_stop()
+        self._cover_stop_owed = True
+        self._cover_stop_owed_at = time.monotonic()
+        self._cover_stop_owed_tilt = self._ramp_tilt
+        self._cover_stop_owed_moving_state = self._cover_moving_state
+        self._cover_stop_retry_pending = False
+        self._cover_stop_retry_used = False
+        self._retry_owed_cover_stop(check_movement=False)
+
+    @callback
+    def _retry_owed_cover_stop(self, *, check_movement: bool = True) -> None:
+        if not self._cover_stop_owed or self._cover_stop_inflight:
+            return
+        if time.monotonic() - self._cover_stop_owed_at >= _COVER_WATCHDOG_SECONDS:
+            self._clear_owed_stop()
+            return
+        state = self._available_state(self._target)
+        if state is None:
+            self._track_owed_cover_stop()
+            return
+        if check_movement and not self._is_connected():
+            self._track_owed_cover_stop()
+            return
+        if (
+            check_movement
+            and not self._cover_stop_owed_tilt
+            and (state.state != self._cover_stop_owed_moving_state)
+        ):
+            if self._cover_state_fresh:
+                self._clear_owed_stop()
+            else:
+                # Possibly the state from before the movement began: keep the
+                # stop owed and let the cover's next report, or the watchdog,
+                # decide.
+                self._track_owed_cover_stop()
+            return
+
+        # Spend the retry budget before dispatching: Home Assistant starts the
+        # service task eagerly, so an immediate failure re-enters this method
+        # before the dispatch returns and must already see the budget as used.
+        consumes_retry = self._cover_stop_retry_pending
+        was_reconnect_pending = self._cover_stop_reconnect_pending
+        if consumes_retry:
+            self._cover_stop_retry_used = True
+        self._cover_stop_retry_pending = False
+        self._cover_stop_reconnect_pending = False
+        self._cover_stop_inflight = True
+        self._cover_stop_attempt += 1
+        attempt = self._cover_stop_attempt
+        context = Context()
+        self._cover_stop_context_id = context.id
+        tilt = self._cover_stop_owed_tilt
+        self._track_owed_cover_stop()
+        if not self._call_entity(
+            "cover",
+            "stop_cover_tilt" if tilt else "stop_cover",
+            self._target,
+            result={
+                "kind": "entity_action",
+                "action": result_label(self._target, "stop_tilt" if tilt else "stop"),
+                "target": self._target,
+            },
+            blocking=True,
+            context=context,
+            clear_owed_stop=False,
+            on_failure=lambda: self._cover_stop_failed(attempt),
+            on_success=lambda: self._cover_stop_succeeded(attempt),
+        ):
+            # Not dispatched: nothing was attempted, so nothing was spent.
+            self._cover_stop_inflight = False
+            self._cover_stop_context_id = None
+            if consumes_retry:
+                self._cover_stop_retry_used = False
+                self._cover_stop_retry_pending = True
+            self._cover_stop_reconnect_pending = was_reconnect_pending
+            self._track_owed_cover_stop()
+
+    @callback
+    def _track_owed_cover_stop(self) -> None:
+        if self._owed_stop_unsub is None:
+            # Any newer command for the cover replaces the stop it still owed.
+            self._owed_stop_unsub = self.hass.bus.async_listen(
+                EVENT_CALL_SERVICE, self._cover_commanded, event_filter=self._for_cover
+            )
+        if self._owed_stop_expiry_unsub is None:
+            remaining = max(
+                0.0,
+                _COVER_WATCHDOG_SECONDS - (time.monotonic() - self._cover_stop_owed_at),
+            )
+            self._owed_stop_expiry_unsub = async_call_later(
+                self.hass, remaining, self._expire_owed_cover_stop
+            )
+
+    @callback
+    def _expire_owed_cover_stop(self, _now: Any) -> None:
+        self._owed_stop_expiry_unsub = None
+        if not self._cover_stop_owed:
+            return
+        if time.monotonic() - self._cover_stop_owed_at >= _COVER_WATCHDOG_SECONDS:
+            self._clear_owed_stop()
+        else:
+            self._track_owed_cover_stop()
+
+    @callback
+    def _cover_stop_failed(self, attempt: int) -> None:
+        if attempt != self._cover_stop_attempt or not self._cover_stop_owed:
+            return
+        self._cover_stop_inflight = False
+        self._cover_stop_context_id = None
+        self._track_owed_cover_stop()
+        retry_after_failure = self._cover_stop_reconnect_pending
+        if self._cover_stop_retry_pending and not self._cover_stop_retry_used:
+            retry_after_failure = True
+        if retry_after_failure and self._is_connected():
+            self._retry_owed_cover_stop()
+
+    @callback
+    def _cover_stop_succeeded(self, attempt: int) -> None:
+        if attempt == self._cover_stop_attempt:
+            self._clear_owed_stop()
+
+    @callback
+    def _for_cover(self, data: Mapping[str, Any]) -> bool:
+        if data.get("domain") != "cover":
+            return False
+        service = data.get("service")
+        if not isinstance(service, str):
+            return False
+        if service not in _COVER_SERVICE_REQUIRED_FEATURES:
+            return False
+        service_data = data.get("service_data") or {}
+        if not isinstance(service_data, Mapping):
+            return False
+        target = data.get("target")
+        target_data = (
+            {**service_data, **target} if isinstance(target, Mapping) else service_data
+        )
+        selection = TargetSelection(target_data)
+        if ENTITY_MATCH_ALL in selection.entity_ids:
+            extract_excluded = getattr(
+                target_helpers, "async_extract_excluded_entity_ids", None
+            )
+            excluded = (
+                extract_excluded(self.hass, selection) if extract_excluded else set()
+            )
+            targeted = self._target not in excluded
+        else:
+            # The event carries the target as chosen: an area, a device, a floor
+            # or a label reaches the cover only through the registries.
+            selected = async_extract_referenced_entity_ids(self.hass, selection)
+            targeted = self._target in (
+                selected.referenced | selected.indirectly_referenced
+            )
+        return targeted and _cover_accepts(self.hass, self._target, service)
+
+    @callback
+    def _cover_commanded(self, event: Event) -> None:
+        context = getattr(event, "context", None)
+        if context is not None and context.id == self._cover_stop_context_id:
+            return
+        # Lift and tilt move independently: only a command for the axis the
+        # stop is owed on replaces it.
+        service = event.data.get("service")
+        if (
+            isinstance(service, str)
+            and _is_tilt_service(service) != self._cover_stop_owed_tilt
+        ):
+            return
+        self._clear_owed_stop()
+
+    @callback
+    def _clear_owed_stop(self) -> None:
+        self._cover_stop_attempt += 1
+        self._cover_stop_owed = False
+        self._cover_stop_inflight = False
+        self._cover_stop_reconnect_pending = False
+        self._cover_stop_retry_pending = False
+        self._cover_stop_retry_used = False
+        self._cover_stop_context_id = None
+        if self._owed_stop_unsub is not None:
+            self._owed_stop_unsub()
+            self._owed_stop_unsub = None
+        if self._owed_stop_expiry_unsub is not None:
+            self._owed_stop_expiry_unsub()
+            self._owed_stop_expiry_unsub = None
 
     def _accelerate(self, notches: int, direction: str | None = None) -> int:
         return self._accelerator.accelerate(notches, direction)
@@ -1113,9 +2113,19 @@ class LightBinding:
         self._reset_velocity_after_rotate = False
 
     def _resync(self, current: float | None, fallback: float) -> float:
-        """Return the tracked target, resyncing from reality when idle."""
+        """Return the tracked target, resyncing from reality when idle.
+
+        A multi-light binding keeps its tracked value for longer
+        (`_MULTI_RESYNC_AFTER`): the lights were all sent this value, and
+        reading it back from bulbs that acknowledge at different times is
+        exactly what made the level jump. `_forget_target` — a light settling
+        somewhere we did not send it, all of them switched off, a press that
+        changes them, a reconnect — makes the next gesture read the lights
+        again sooner.
+        """
         now = time.monotonic()
-        recent = self._tracked is not None and (now - self._last) < _RESYNC_AFTER
+        window = _MULTI_RESYNC_AFTER if self._multi else _RESYNC_AFTER
+        recent = self._tracked is not None and (now - self._last) < window
         self._last = now
         if recent and self._tracked is not None:
             # Recorded for the trace: which of these two branches ran is the
@@ -1131,7 +2141,16 @@ class LightBinding:
             # path any report during this gesture will be travelling along.
             # Without it, the first report from a slow target — a cover motor
             # that has barely set off — looks like it came from nowhere.
-            self._last_reported = current
+            if self._multi:
+                # Each light starts its own path from its own level, not from
+                # the aggregate the binding resynced to.
+                for member in self._targets:
+                    state = self._member_state(member)
+                    observed = None if state is None else self._observed_value(state)
+                    if observed is not None:
+                        self._last_reported[member] = observed
+            else:
+                self._last_reported[self._target] = current
         self._tracked = value
         return value
 
@@ -1151,14 +2170,18 @@ class LightBinding:
             return value + self._delta(self._step, 255, notches, up)
         return perceptual_target(value, self._step, notches, up)
 
+    def _effective_epoch(self) -> int:
+        return self._scroll_epoch if self._origin_epoch is None else self._origin_epoch
+
     def _smoothing_transition(self, notches: int) -> float:
         """Return the service transition for one batch of decoded notches.
 
-        The first dispatched batch of a scroll is never smoothed: the eager
-        first notch is the whole point of the RC.5 optimization. A first
-        batch that already bundles several notches is the firmware compressing
-        a fast flick into one jump, so it is spread proportionally to its
-        size, up to the configured transition.
+        The first dispatched batch of a scroll is not smoothed unless the
+        binding sets a first-notch fade (issue #70): the eager first notch is
+        the whole point of the RC.5 optimization. A first batch that already
+        bundles several notches is the firmware compressing a fast flick into
+        one jump, so it is spread proportionally to its size, up to the
+        configured transition, and never less than the first-notch fade.
 
         Every batch after the first of the same continuous scroll receives
         the whole configured transition. A slow scroll arrives as
@@ -1172,38 +2195,46 @@ class LightBinding:
         transition longer than the roughly 0.5-second spacing between
         batches is interrupted by the next batch, which is a real effect the
         owner can hear out during the Hardware A/B rather than something to
-        clamp away silently. Zero disables smoothing entirely.
+        clamp away silently. Zero disables smoothing of everything after the
+        first batch.
         """
-        if self._transition <= 0 or self._ramp_active:
+        if self._ramp_active:
             return 0.0
-        if self._commanded_epoch == self._scroll_epoch:
+        if self._commanded_epoch == self._effective_epoch():
             return self._transition
-        if notches <= 1:
-            return 0.0
-        return self._transition * min(1.0, notches / _SMOOTHING_FULL_BATCH)
+        spread = 0.0
+        if notches > 1:
+            spread = self._transition * min(1.0, notches / _SMOOTHING_FULL_BATCH)
+        return max(spread, self._first_transition)
 
     @callback
     def _rotate_brightness(self, notches: int, up: bool) -> bool:
-        state = self._available_state(self._target)
+        state = self._target_state()
         if state is None:
             return False
         state_on = state.state == "on"
         current = state.attributes.get(ATTR_BRIGHTNESS) if state_on else 0
         tracked = self._resync(current, 0)
+        minimum = self._min_units
+        if self._bouncing():
+            # A sweep between two limits must not end in an off light.
+            minimum = max(minimum, _pct_to_units(1))
         if not state_on and tracked <= 0 and not up:
+            self._at_limit = True
             self._report_activity("skipped", reason="light_already_off")
             return False  # don't switch a light on by scrolling down
 
         if not state_on and up:
             first_step = self._brightness_step(0, 1, True)
-            start = max(self._min_units, first_step)
+            start = max(minimum, first_step)
             target = self._brightness_step(start, max(0, notches - 1), True)
         else:
             target = self._brightness_step(tracked, notches, up)
+        self._at_limit = target >= self._max_units if up else target <= minimum
         if target >= self._max_units:
             target = self._max_units
-        elif target <= self._min_units:
-            if self._min_units <= 0:
+        elif target <= minimum:
+            if minimum <= 0:
                 self._set_target(0, 255)
                 self._call(
                     "light",
@@ -1217,7 +2248,7 @@ class LightBinding:
                     ),
                 )
                 return True
-            target = self._min_units
+            target = minimum
         self._set_target(target, 255)
         result = self._value_result(
             "brightness",
@@ -1235,6 +2266,10 @@ class LightBinding:
             before=round(tracked),
             after=round(target),
             result=result,
+            # At a limit the value no longer changes, but a light that is off
+            # or at another level still has to join the others.
+            force=self._multi
+            and not self._members_aligned(ATTR_BRIGHTNESS, target, 255),
         )
 
     @callback
@@ -1242,12 +2277,24 @@ class LightBinding:
         state = self._lit_state()
         if state is None:
             return False
-        min_k = state.attributes.get(ATTR_MIN_KELVIN, FALLBACK_MIN_KELVIN)
-        max_k = state.attributes.get(ATTR_MAX_KELVIN, FALLBACK_MAX_KELVIN)
+        if self._multi:
+            limits = self._shared_kelvin_range()
+            if limits is None:
+                _LOGGER.warning(
+                    "BILRESA lights %s have no colour temperature in common",
+                    ", ".join(self._targets),
+                )
+                self._report_activity("skipped", reason="kelvin_ranges_do_not_overlap")
+                return False
+            min_k, max_k = limits
+        else:
+            min_k = state.attributes.get(ATTR_MIN_KELVIN, FALLBACK_MIN_KELVIN)
+            max_k = state.attributes.get(ATTR_MAX_KELVIN, FALLBACK_MAX_KELVIN)
         tracked = self._resync(
             state.attributes.get(ATTR_COLOR_TEMP_KELVIN), (min_k + max_k) / 2
         )
         target = tracked + self._delta(self._step, max(max_k - min_k, 1), notches, up)
+        self._at_limit = target >= max_k if up else target <= min_k
         target = min(max_k, max(min_k, target))
         self._set_target(target, max(max_k - min_k, 1))
         result = self._value_result(
@@ -1263,6 +2310,12 @@ class LightBinding:
             before=round(tracked),
             after=round(target),
             result=result,
+            # At a limit a light that is off or at another level still has to
+            # join the others.
+            force=self._multi
+            and not self._members_aligned(
+                ATTR_COLOR_TEMP_KELVIN, target, max(max_k - min_k, 1)
+            ),
         )
 
     @callback
@@ -1271,9 +2324,16 @@ class LightBinding:
         if state is None:
             return False
         hs_color = state.attributes.get(ATTR_HS_COLOR)
-        if hs_color:
-            self._saturation = float(hs_color[1])
         tracked = self._resync(hs_color[0] if hs_color else None, 0.0)
+        # A multi-light binding keeps the saturation it started with: the
+        # lights' mean changes as they acknowledge at different times, and
+        # taking it again each notch would drift the colour.
+        if (
+            hs_color
+            and not self._fixed_saturation
+            and (not self._multi or self._trace_source == "state")
+        ):
+            self._saturation = float(hs_color[1])
         hue = (tracked + self._delta(self._step, 360, notches, up)) % 360
         self._set_target(hue, 360)
         self._call(
@@ -1289,11 +2349,14 @@ class LightBinding:
 
     @callback
     def _rotate_volume(self, notches: int, up: bool) -> bool:
-        state = self._available_state(self._target)
+        state = self._target_state()
         if state is None:
             return False
         tracked = self._resync(_as_float(state.attributes.get("volume_level")), 0.5)
-        target = min(1.0, max(0.0, tracked + self._delta(self._step, 1, notches, up)))
+        target = min(
+            self._max_volume,
+            max(0.0, tracked + self._delta(self._step, 1, notches, up)),
+        )
         self._set_target(target, 1)
         result = self._value_result(
             "volume", round(tracked * 100), round(target * 100), "%"
@@ -1301,39 +2364,70 @@ class LightBinding:
         return self._call_value_if_changed(
             "media_player",
             "volume_set",
-            {"volume_level": round(target, 3)},
+            # Rounding must not raise a fractional ceiling (40.06% -> 40.1%).
+            {"volume_level": min(self._max_volume, round(target, 3))},
             before=round(tracked, 3),
             after=round(target, 3),
             result=result,
+            force=tracked > self._max_volume,
         )
 
     @callback
     def _rotate_cover(self, notches: int, up: bool) -> bool:
-        state = self._available_state(self._target)
+        state = self._target_state()
         if state is None:
             return False
-        tracked = self._resync(_as_float(state.attributes.get("current_position")), 50)
+        tilt = self._mode == MODE_COVER_TILT
+        if tilt and not (
+            state.attributes.get(ATTR_SUPPORTED_FEATURES, 0)
+            & CoverEntityFeature.SET_TILT_POSITION
+        ):
+            self._report_activity("skipped", reason="mode_target_mismatch")
+            return False
+        attribute = "current_tilt_position" if tilt else "current_position"
+        tracked = self._resync(_as_float(state.attributes.get(attribute)), 50)
         target = min(
             100, max(0, round(tracked + self._delta(self._step, 100, notches, up)))
         )
         self._set_target(target, 100)
-        result = self._value_result("cover_position", round(tracked), target, "%")
+        result = self._value_result(
+            "cover_tilt" if tilt else "cover_position", round(tracked), target, "%"
+        )
         return self._call_value_if_changed(
             "cover",
-            "set_cover_position",
-            {"position": target},
+            "set_cover_tilt_position" if tilt else "set_cover_position",
+            {"tilt_position" if tilt else "position": target},
             before=round(tracked),
             after=target,
             result=result,
         )
 
+    def _value_range(self, state: State, mode: str) -> tuple[float, float] | None:
+        """The entity's min and max for ``mode``, or None when no value fits.
+
+        An empty, reversed or non-finite range has nothing to send.
+        """
+        low_attr, high_attr, low_default, high_default = _VALUE_RANGES[mode]
+        low = _bound(state.attributes.get(low_attr), low_default)
+        high = _bound(state.attributes.get(high_attr), high_default)
+        if math.isfinite(low) and math.isfinite(high) and low < high:
+            return low, high
+        return None
+
+    def _skip_invalid_range(self) -> bool:
+        self._report_activity("skipped", reason="invalid_target_range")
+        self._invalidate_tracking("invalid_target_range")
+        return False
+
     @callback
     def _rotate_temperature(self, notches: int, up: bool) -> bool:
-        state = self._available_state(self._target)
+        state = self._target_state()
         if state is None:
             return False
-        min_t = _as_float(state.attributes.get("min_temp")) or 7.0
-        max_t = _as_float(state.attributes.get("max_temp")) or 35.0
+        limits = self._value_range(state, MODE_TEMPERATURE)
+        if limits is None:
+            return self._skip_invalid_range()
+        min_t, max_t = limits
         temp_step = _as_float(state.attributes.get("target_temp_step")) or 0.5
         tracked = self._resync(
             _as_float(state.attributes.get("temperature")), (min_t + max_t) / 2
@@ -1358,7 +2452,7 @@ class LightBinding:
 
     @callback
     def _rotate_fan(self, notches: int, up: bool) -> bool:
-        state = self._available_state(self._target)
+        state = self._target_state()
         if state is None:
             return False
         tracked = self._resync(_as_float(state.attributes.get("percentage")), 50)
@@ -1378,11 +2472,13 @@ class LightBinding:
 
     @callback
     def _rotate_number(self, notches: int, up: bool) -> bool:
-        state = self._available_state(self._target)
+        state = self._target_state()
         if state is None:
             return False
-        min_n = _as_float(state.attributes.get("min")) or 0.0
-        max_n = _as_float(state.attributes.get("max")) or 100.0
+        limits = self._value_range(state, MODE_NUMBER)
+        if limits is None:
+            return self._skip_invalid_range()
+        min_n, max_n = limits
         num_step = _as_float(state.attributes.get("step")) or 1.0
         current = _as_float(state.state)
         tracked = self._resync(current, (min_n + max_n) / 2)
@@ -1408,7 +2504,7 @@ class LightBinding:
         )
 
     def _lit_state(self) -> State | None:
-        state = self._available_state(self._target)
+        state = self._target_state()
         if state is None:
             self._report_activity("skipped", reason="target_unavailable")
             return None
@@ -1417,10 +2513,203 @@ class LightBinding:
             return None
         return state
 
+    def _target_state(self) -> State | None:
+        """Return the state the rotation reads, or None when out of reach.
+
+        One target is read as it is. Several lights are read as one, the way a
+        Home Assistant light group reads its members: on while any of them is
+        on, at the mean brightness and colour temperature of the lit ones and
+        at their mean hue and saturation. The values seed the tracked level
+        only when nothing is tracked; a tracked level is not read back, though
+        this is still called on every gesture to tell whether any light can be
+        reached.
+        """
+        if not self._multi:
+            return self._available_state(self._target)
+        states = [
+            state
+            for member in self._targets
+            if (state := self._available_state(member)) is not None
+        ]
+        if not states:
+            return None
+        lit = [state for state in states if state.state == "on"]
+        if not lit or time.monotonic() < self._off_intent_until:
+            return State(self._target, "off")
+        attributes: dict[str, Any] = {}
+        brightness = [
+            value
+            for state in lit
+            if (value := _as_float(state.attributes.get(ATTR_BRIGHTNESS))) is not None
+        ]
+        if brightness:
+            attributes[ATTR_BRIGHTNESS] = round(sum(brightness) / len(brightness))
+        kelvin = [
+            value
+            for state in lit
+            if (value := _as_float(state.attributes.get(ATTR_COLOR_TEMP_KELVIN)))
+            is not None
+        ]
+        if kelvin:
+            attributes[ATTR_COLOR_TEMP_KELVIN] = round(sum(kelvin) / len(kelvin))
+        colours = [
+            (float(colour[0]), float(colour[1]))
+            for state in lit
+            if (colour := state.attributes.get(ATTR_HS_COLOR))
+        ]
+        if colours:
+            attributes[ATTR_HS_COLOR] = [
+                _mean_hue([hue for hue, _saturation in colours]),
+                sum(saturation for _hue, saturation in colours) / len(colours),
+            ]
+        return State(self._target, "on", attributes)
+
+    def _shared_kelvin_range(self) -> tuple[float, float] | None:
+        """The colour temperatures every light that gets the command can reach.
+
+        Taken over every available light, lit or not, because the command goes
+        to all of them. ``None`` when their ranges do not overlap: no single
+        value suits them all, so the caller must not send one.
+        """
+        states = [self._member_state(member) for member in self._targets]
+        # A light that names no bound is assumed to have the fallback one.
+        reachable = [state for state in states if state is not None]
+        mins = [
+            _as_float(state.attributes.get(ATTR_MIN_KELVIN)) or FALLBACK_MIN_KELVIN
+            for state in reachable
+        ]
+        maxs = [
+            _as_float(state.attributes.get(ATTR_MAX_KELVIN)) or FALLBACK_MAX_KELVIN
+            for state in reachable
+        ]
+        low = max(mins, default=FALLBACK_MIN_KELVIN)
+        high = min(maxs, default=FALLBACK_MAX_KELVIN)
+        return (low, high) if low <= high else None
+
+    @callback
+    def _invalidate_tracking(self, reason: str) -> None:
+        """Drop tracked rotation state and queued commands for any binding.
+
+        A press acting on the rotation target, or an action sequence that may
+        change it, must not be followed by an older queued value.
+        """
+        self._cancel_pending_command()
+        self._forget_target(reason)
+
+    def _keeps_volume(self, domain: str | None, service: str | None) -> bool:
+        """Whether a call leaves this volume binding's queued level valid.
+
+        Playback and mute leave volume_level untouched. The power actions go
+        through homeassistant and cancel queued volume.
+        """
+        return (
+            self._mode == MODE_VOLUME
+            and domain == "media_player"
+            and service not in ("volume_set", "volume_up", "volume_down")
+        )
+
+    @callback
+    def _signal_targets_commanded(
+        self, entity_ids: Iterable[str], domain: str | None, service: str | None
+    ) -> None:
+        """Tell the other bindings which entities a press is about to change."""
+        async_dispatcher_send(
+            self.hass,
+            SIGNAL_TARGETS_COMMANDED,
+            self,
+            self._with_members(entity_ids),
+            domain,
+            service,
+        )
+
+    def _with_members(self, entity_ids: Iterable[str]) -> set[str]:
+        """Add the members of every scene or group, nested ones included."""
+        found: set[str] = set()
+        todo = list(entity_ids)
+        while todo:
+            entity_id = todo.pop()
+            if entity_id in found:
+                continue
+            found.add(entity_id)
+            state = self.hass.states.get(entity_id)
+            members = state.attributes.get(ATTR_ENTITY_ID) if state else None
+            if isinstance(members, (list, tuple)):
+                todo.extend(members)
+        return found
+
+    @callback
+    def _handle_targets_commanded(
+        self,
+        sender: LightBinding,
+        entity_ids: set[str],
+        domain: str | None,
+        service: str | None,
+    ) -> None:
+        """Drop a rotation still queued here for a light another binding changed.
+
+        Two bindings may control one light; without this, the older queued
+        value of one would undo the other's press. A rotation of the other
+        binding sends no signal, so two wheels dimming one light behave as
+        before.
+        """
+        if sender is self or self._keeps_volume(domain, service):
+            return
+        # A rotated group also changes when one of its lights is pressed.
+        if not self._with_members(self._targets).isdisjoint(entity_ids):
+            self._invalidate_tracking("other_binding_changed_target")
+
+    def _members_aligned(self, attribute: str, target: float, span: float) -> bool:
+        """Whether every reachable light is on and at ``target``.
+
+        A light that is off, or whose reported level differs by more than 2 %
+        of ``span``, still has to receive the value even when the value itself
+        no longer changes (at a limit, or after a light rejoined).
+        """
+        for member in self._targets:
+            state = self._member_state(member)
+            if state is None:
+                continue
+            if state.state != "on":
+                return False
+            level = _as_float(state.attributes.get(attribute))
+            if level is not None and abs(level - target) > span * 0.02:
+                return False
+        return True
+
+    def _any_member_on(self) -> bool:
+        """Whether any reachable light of this binding is on."""
+        return any(
+            (state := self._member_state(member)) is not None and state.state == "on"
+            for member in self._targets
+        )
+
+    def _member_state(self, entity_id: str) -> State | None:
+        """Read one light of a multi-light binding without logging it."""
+        state = self.hass.states.get(entity_id)
+        if state is None or state.state in _UNAVAILABLE:
+            return None
+        return state
+
+    def _available_targets(self) -> list[str]:
+        """Return the target entities a command can reach right now."""
+        return [
+            member
+            for member in self._targets
+            if self._available_state(member) is not None
+        ]
+
     def _available_state(self, entity_id: str) -> State | None:
         """Return an available state and log only availability transitions."""
         state = self.hass.states.get(entity_id)
-        if state is None or state.state in _UNAVAILABLE:
+        # A scene that was never activated reports "unknown" and still runs, as
+        # does a script and a button that was never pressed; only a missing or
+        # unavailable one is out of reach.
+        unreachable = (
+            ("unavailable",)
+            if acts_while_unknown(entity_id)
+            else ("unknown", "unavailable")
+        )
+        if state is None or state.state in unreachable:
             if entity_id not in self._unavailable_targets:
                 self._unavailable_targets.add(entity_id)
                 _LOGGER.warning(
@@ -1431,7 +2720,9 @@ class LightBinding:
 
         if entity_id in self._unavailable_targets:
             self._unavailable_targets.remove(entity_id)
-            if entity_id == self._target:
+            # One light of several coming back is brought in line by the next
+            # command; forgetting would resync the others from its stale level.
+            if entity_id == self._target and not self._multi:
                 self._forget_target("target_became_available")
             _LOGGER.info("BILRESA target %s is available again", entity_id)
         return state
@@ -1442,6 +2733,10 @@ class LightBinding:
     def _single_press(self) -> None:
         if self._scenes:
             scene = self._scenes[self._scene_index]
+            # A scene may change the rotated lights, even if it is not itself
+            # the rotation target. Do not let an older dim command override it.
+            if self._targets and self._available_state(scene) is not None:
+                self._invalidate_tracking("scene_activated")
             if self._call_entity(
                 "scene",
                 "turn_on",
@@ -1459,36 +2754,233 @@ class LightBinding:
         if self._click == CLICK_NONE:
             self._report_activity("skipped", reason="short_press_not_configured")
             return
-        service = _CLICK_SERVICE.get(self._click, "toggle")
-        if self._click_target is None:
+        self._press_target(GESTURE_SHORT_PRESS, self._click_target, self._click)
+
+    @callback
+    def _press_target(self, gesture: str, target: str | None, action: str) -> None:
+        """Carry out ``action`` on the target of one press gesture.
+
+        What the action means for this kind of entity is decided in
+        ``gesture_actions``; this only runs it and tells the activity feed.
+        """
+        if action == ACTION_RUN:
+            self._run_sequence(gesture)
+            return
+        if not target:
             self._report_activity("skipped", reason="target_not_configured")
             return
+        if (
+            self._multi
+            and gesture == GESTURE_SHORT_PRESS
+            and self._click_targets == self._targets
+        ):
+            self._press_all_targets(action)
+            return
+        # A verb that needs state (a mute is the opposite of what it is now)
+        # reads it here, once, and is skipped when it cannot be read.
+        state = self.hass.states.get(target)
+        call = gesture_call(target, action, state.attributes if state else None)
+        if call is None:
+            reason = (
+                "action_not_supported"
+                if not action_is_supported(target, action)
+                else "state_not_readable"
+            )
+            self._report_activity("skipped", reason=reason)
+            return
+        domain, service, data = call
+        label = result_label(target, action)
+        if (
+            state is not None
+            and target.startswith("light.")
+            and self._turn_on.switches_on(state, action)
+        ):
+            domain, service, data = "light", "turn_on", self._turn_on.data(state)
+            label = "turn_on"
+        if passes_variables(target, action):
+            data = {**data, "variables": self._script_variables(gesture)}
         self._call_entity(
-            "homeassistant",
+            domain,
             service,
-            self._click_target,
+            target,
+            data=data or None,
             result={
                 "kind": "entity_action",
-                "action": service,
-                "target": self._click_target,
+                "action": label,
+                "target": target,
             },
         )
 
     @callback
-    def _toggle(self, target: str | None) -> None:
-        if target:
-            self._call_entity(
-                "homeassistant",
-                "toggle",
-                target,
-                result={
-                    "kind": "entity_action",
-                    "action": "toggle",
-                    "target": target,
-                },
-            )
+    def _press_all_targets(self, action: str) -> None:
+        """Press every light of a multi-light binding as one.
+
+        Pressing each light separately would invert a mixed set: the lit ones
+        off, the dark ones on. Like a light group, a toggle turns them all off
+        while any of them is on, and all on otherwise.
+        """
+        call = gesture_call(self._target, action)
+        if call is None:
+            self._report_activity("skipped", reason="action_not_supported")
             return
-        self._report_activity("skipped", reason="target_not_configured")
+        domain, service, data = call
+        if service == "toggle":
+            state = self._target_state()
+            service = (
+                "turn_off" if state is not None and state.state == "on" else "turn_on"
+            )
+        if service == "turn_off":
+            self._off_intent_until = time.monotonic() + _OFF_INTENT_SECONDS
+        result = {"kind": "entity_action", "action": service, "target": self._target}
+        if service == "turn_on":
+            # Lights that can show different things get different values.
+            groups: list[tuple[dict[str, Any], list[str]]] = []
+            for member in self._available_targets():
+                state = self.hass.states.get(member)
+                values = self._turn_on.data(state) if state is not None else {}
+                for known, members in groups:
+                    if known == values:
+                        members.append(member)
+                        break
+                else:
+                    groups.append((values, [member]))
+            if any(values for values, _members in groups):
+                for values, members in groups:
+                    self._call_entity(
+                        "light", service, members, data=values or None, result=result
+                    )
+                return
+        self._call_entity(
+            domain, service, list(self._targets), data=data or None, result=result
+        )
+
+    def _run_sequence(self, gesture: str) -> None:
+        """Run the Home Assistant actions the user set for this gesture."""
+        result = {"kind": "actions", "action": "run"}
+        sequence = self._sequences.get(gesture)
+        if not sequence:
+            self._report_activity("skipped", result=result, reason="actions_missing")
+            return
+        if self._targets:
+            # A configured sequence may change any rotation target, even
+            # when the binding controls only one entity.
+            self._invalidate_tracking("actions_started")
+        action = self._active_action
+        self._report_activity("pending", result=result, action=action)
+        self.hass.async_create_task(
+            self._async_run_sequence(
+                gesture, sequence, self._script_variables(gesture), result, action
+            )
+        )
+
+    async def _async_run_sequence(
+        self,
+        gesture: str,
+        sequence: list[dict[str, Any]],
+        variables: dict[str, Any],
+        result: dict[str, Any],
+        action: WheelAction | None,
+    ) -> None:
+        """Build the script on first use and start a run of it.
+
+        The sequence is validated as an automation validates its actions, so a
+        device action or condition is resolved too. A sequence that no longer
+        validates (an integration it used was removed) is reported, not raised.
+        Runs are queued, in order, so two quick presses do not interleave; the
+        run itself is Home Assistant's, with its own trace-less logging.
+        """
+        script = self._scripts.get(gesture)
+        if script is None:
+            async with self._build_lock:
+                script = self._scripts.get(gesture)
+                if script is None:
+                    try:
+                        validated = await async_validate_actions_config(
+                            self.hass, sequence
+                        )
+                        script = Script(
+                            self.hass,
+                            validated,
+                            f"BILRESA {gesture}",
+                            DOMAIN,
+                            script_mode=SCRIPT_MODE_QUEUED,
+                            max_runs=_MAX_RUNS,
+                            logger=_LOGGER,
+                        )
+                    except (vol.Invalid, HomeAssistantError) as err:
+                        _LOGGER.warning(
+                            "BILRESA %s actions are not valid and were not run: %s",
+                            gesture,
+                            err,
+                        )
+                        self._report_activity(
+                            "failed",
+                            result=result,
+                            reason="invalid_actions",
+                            action=action,
+                        )
+                        return
+                    self._scripts[gesture] = script
+        if self._closed:
+            # Unloaded while the script was being built: nothing may start now.
+            return
+        self._signal_targets_commanded(self._sequence_entities(script), None, None)
+        self.hass.async_create_task(
+            script.async_run(run_variables=variables, context=Context())
+        )
+        self._report_activity("accepted", result=result, action=action)
+
+    def _sequence_entities(self, script: Script) -> set[str]:
+        """The entities a run of actions names, and those of its areas,
+        devices, floors and labels.
+
+        shortcut: an entity a template picks at run time is not known here;
+        resolve the run's own service calls if that is ever needed.
+        """
+        selected = async_extract_referenced_entity_ids(
+            self.hass,
+            TargetSelection(
+                {
+                    ATTR_AREA_ID: list(script.referenced_areas),
+                    ATTR_DEVICE_ID: list(script.referenced_devices),
+                    ATTR_FLOOR_ID: list(script.referenced_floors),
+                    ATTR_LABEL_ID: list(script.referenced_labels),
+                }
+            ),
+        )
+        return (
+            script.referenced_entities
+            | selected.referenced
+            | selected.indirectly_referenced
+        )
+
+    @callback
+    def _stop_sequences(self) -> None:
+        """Stop whatever the gesture actions are still doing (on unload)."""
+        self._closed = True
+        self._switch_pending_rotations.clear()
+        if self._switch_off_task is not None:
+            self._switch_off_task.cancel()
+            self._switch_off_task = None
+        for script in self._scripts.values():
+            self.hass.async_create_task(script.async_stop())
+        self._scripts.clear()
+
+    def _script_variables(self, gesture: str) -> dict[str, Any]:
+        """What a script started by a gesture is told about it.
+
+        Lets one script serve several buttons: it can branch on the gesture,
+        the press count or the channel.
+        """
+        active = self._active_action
+        return {
+            "gesture": gesture,
+            "presses": active.presses if active is not None else 0,
+            "channel": self._channel,
+            "endpoint": self._endpoint_id,
+            "device": (active.wheel_name if active is not None else "")
+            or self._device_name(),
+        }
 
     # -- service helpers --------------------------------------------------
 
@@ -1515,7 +3007,7 @@ class LightBinding:
         send rather than adding to it. A pending send always fires, so the last
         target of a gesture can never be the one that gets dropped.
         """
-        if self._available_state(self._target) is None:
+        if self._target_state() is None:
             self._report_activity("skipped", result=result, reason="target_unavailable")
             return
         now = time.monotonic()
@@ -1524,17 +3016,34 @@ class LightBinding:
             if self._last_command_at is None
             else now - self._last_command_at
         )
+        pending = self._pending_command
+        # An older value of another quantity is not redundant, whether the new
+        # command arrives inside the interval or just after it but before the
+        # timer ran: it is sent now instead of being replaced.
+        if pending is not None and pending[4] != self._mode and self._send_pending(now):
+            elapsed = 0.0
         if self._min_command_interval > 0 and elapsed < self._min_command_interval:
-            # Replace whatever was queued: an older absolute value has no
-            # value of its own once a newer one exists.
-            self._pending_command = (domain, service, data, result)
-            self._trace.record(
-                "coalesced",
-                binding=self.trace_key,
-                domain=domain,
-                service=service,
-                waited=round(self._min_command_interval - elapsed, 3),
+            # Replace whatever was queued: an older absolute value of the same
+            # quantity has no value of its own once a newer one exists.
+            self._pending_command = (
+                domain,
+                service,
+                data,
+                result,
+                self._mode,
+                self._active_action,
+                # Made by this hold's own ramp, not by a scroll during the hold.
+                self._ramp_active and self._active_action is self._ramp_action,
+                self._effective_epoch(),
             )
+            if self._trace.enabled:
+                self._trace.record(
+                    "coalesced",
+                    binding=self.trace_key,
+                    domain=domain,
+                    service=service,
+                    waited=round(self._min_command_interval - elapsed, 3),
+                )
             if self._pending_unsub is None:
                 self._pending_unsub = async_call_later(
                     self.hass,
@@ -1542,26 +3051,87 @@ class LightBinding:
                     self._flush_pending_command,
                 )
             return
+        # Sent now, so an older queued value of this quantity has nothing left
+        # to add.
+        if self._pending_unsub is not None:
+            self._pending_unsub()
+            self._pending_unsub = None
+        self._pending_command = None
         self._last_command_at = now
         self._dispatch_call(domain, service, data, result)
+
+    @callback
+    def _send_pending(self, now: float) -> bool:
+        """Send the queued value, unless its range became invalid meanwhile."""
+        if self._pending_unsub is not None:
+            self._pending_unsub()
+            self._pending_unsub = None
+        pending = self._pending_command
+        self._pending_command = None
+        if pending is None:
+            return False
+        mode = pending[4]
+        # The range may have become invalid while the value waited.
+        if mode in _VALUE_RANGES:
+            state = self._target_state()
+            if state is not None and self._value_range(state, mode) is None:
+                self._skip_invalid_range()
+                return False
+        self._last_command_at = now
+        self._dispatch_call(*pending[:4], action=pending[5], epoch=pending[7])
+        return True
+
+    @callback
+    def _resume_pending_command(self) -> None:
+        """Send a value that waited out the switch-off, within the rate limit."""
+        if self._pending_command is None or self._pending_unsub is not None:
+            return
+        elapsed = (
+            float("inf")
+            if self._last_command_at is None
+            else time.monotonic() - self._last_command_at
+        )
+        remaining = self._min_command_interval - elapsed
+        if remaining > 0:
+            self._pending_unsub = async_call_later(
+                self.hass, remaining, self._flush_pending_command
+            )
+        else:
+            self._flush_pending_command()
 
     @callback
     def _flush_pending_command(self, _now=None) -> None:
         """Send the newest queued value once the interval has passed."""
         self._pending_unsub = None
-        pending = self._pending_command
-        self._pending_command = None
-        if pending is None:
+        if self._switch_off_task is not None:
+            # The switch must be off before a value is sent: the value stays
+            # queued and goes out when the switch-off completes.
             return
-        self._last_command_at = time.monotonic()
-        self._dispatch_call(*pending)
+        if self._pending_command is None:
+            return
+        switch = self._rotate_off_switch
+        if switch is not None and self._switch_blocks(switch):
+            # Not off any more while the value waited: the newer state wins.
+            # The next turn switches it off again; this value is not sent.
+            _LOGGER.debug("Dropping a queued value: %s is not off", switch)
+            self._cancel_pending_command()
+            return
+        self._send_pending(time.monotonic())
 
     @callback
-    def _cancel_pending_command(self) -> None:
+    def _cancel_pending_command(self, *, keep_rotations: bool = False) -> None:
         if self._pending_unsub is not None:
             self._pending_unsub()
             self._pending_unsub = None
+        if self._pending_command is not None:
+            # The tracked target was calculated for a value that is never
+            # sent: the next turn must start from what the light reports.
+            self._forget_target("dropped_command")
         self._pending_command = None
+        # Rotations still waiting for the switch are older than whatever
+        # cancelled the pending value (a press, a disconnect, an unload).
+        if not keep_rotations:
+            self._switch_pending_rotations.clear()
 
     @callback
     def _dispatch_call(
@@ -1570,16 +3140,49 @@ class LightBinding:
         service: str,
         data: dict[str, Any],
         result: dict[str, Any],
+        *,
+        action: WheelAction | None | _Unset = _UNSET,
+        epoch: int | None = None,
     ) -> None:
+        # A queued value is reported against the gesture that made it, not
+        # against whichever one is active when it finally goes out.
+        if isinstance(action, _Unset):
+            action = self._active_action
         transition = _as_float(data.get(ATTR_TRANSITION)) or 0.0
         # The scroll epoch this command belongs to. The next batch of the
         # same scroll is a follow-up, so smoothing treats it accordingly.
-        self._commanded_epoch = self._scroll_epoch
+        self._commanded_epoch = self._effective_epoch() if epoch is None else epoch
         self._command_authoritative_until = (
             time.monotonic() + transition + _STATE_ECHO_MARGIN
         )
-        payload = {ATTR_ENTITY_ID: self._target, **data}
-        action = self._active_action
+        # One value, every light: a multi-light binding never commands its
+        # members individually, so they cannot drift apart. A light that is
+        # unavailable right now is left out rather than failing the call.
+        entity_ids: str | list[str] = (
+            self._available_targets() if self._multi else self._target
+        )
+        if service != "turn_off":
+            self._off_intent_until = 0.0
+        self._command_seq += 1
+        trace_command = None
+        if self._trace.enabled:
+            trace_command = self._trace.record(
+                "command",
+                binding=self.trace_key,
+                domain=domain,
+                service=service,
+                transition=transition,
+                target=result.get("after"),
+                unit=result.get("unit"),
+                brightness=data.get(ATTR_BRIGHTNESS),
+            )
+        payload = {ATTR_ENTITY_ID: entity_ids, **data}
+        if not transition and not self._transition and not self._first_transition:
+            # Some dimmers ignore a brightness that comes with any transition,
+            # 0 included (issue #99). A binding with no fades at all therefore
+            # names none. With a fade configured the 0 stays: it keeps the first
+            # notch immediate on a light that fades by default.
+            payload.pop(ATTR_TRANSITION, None)
         self._report_activity("pending", result=result, action=action)
         service_call = self.hass.services.async_call(
             domain, service, payload, blocking=False
@@ -1591,6 +3194,8 @@ class LightBinding:
                 service_call,
                 result=result,
                 action=action,
+                seq=self._command_seq,
+                trace_command=trace_command,
             )
         )
 
@@ -1599,19 +3204,60 @@ class LightBinding:
         self,
         domain: str,
         service: str,
-        entity_id: str,
+        entity_id: str | list[str],
         *,
+        data: dict[str, Any] | None = None,
         result: dict[str, Any],
+        blocking: bool = False,
+        context: Context | None = None,
+        clear_owed_stop: bool = True,
+        on_failure: Callable[[], None] | None = None,
+        on_success: Callable[[], None] | None = None,
     ) -> bool:
-        if self._available_state(entity_id) is None:
+        if isinstance(entity_id, list):
+            entity_id = [e for e in entity_id if self._available_state(e) is not None]
+            if not entity_id:
+                self._report_activity(
+                    "skipped", result=result, reason="target_unavailable"
+                )
+                return False
+            if self._click_target in entity_id:
+                self._log_latency_stage("service_dispatch")
+        elif self._available_state(entity_id) is None:
             self._report_activity("skipped", result=result, reason="target_unavailable")
             return False
-        if entity_id == self._click_target:
+        elif entity_id == self._click_target:
             self._log_latency_stage("service_dispatch")
+        # Only discard queued rotation once the press can actually be sent.
+        # A skipped/unavailable target must not erase a pending command.
+        dispatched_targets = entity_id if isinstance(entity_id, list) else [entity_id]
+        if any(
+            target in self._targets for target in dispatched_targets
+        ) and not self._keeps_volume(domain, service):
+            self._invalidate_tracking("press_changed_target")
+        self._signal_targets_commanded(dispatched_targets, domain, service)
+        # A newer command to the target replaces a stop it still owed.
+        if (
+            clear_owed_stop
+            and self._target in dispatched_targets
+            and (
+                domain != "cover"
+                or (
+                    _is_tilt_service(service) == self._cover_stop_owed_tilt
+                    and _cover_accepts(self.hass, self._target, service)
+                )
+            )
+        ):
+            self._clear_owed_stop()
         action = self._active_action
         self._report_activity("pending", result=result, action=action)
+        self._command_seq += 1
         service_call = self.hass.services.async_call(
-            domain, service, {ATTR_ENTITY_ID: entity_id}, blocking=False
+            domain,
+            service,
+            {ATTR_ENTITY_ID: entity_id, **(data or {})},
+            blocking=blocking,
+            context=context,
         )
         self.hass.async_create_task(
             self._async_dispatch_service(
@@ -1620,6 +3266,9 @@ class LightBinding:
                 service_call,
                 result=result,
                 action=action,
+                seq=self._command_seq,
+                on_failure=on_failure,
+                on_success=on_success,
             )
         )
         return True
@@ -1632,27 +3281,56 @@ class LightBinding:
         *,
         result: dict[str, Any],
         action: WheelAction | None,
+        seq: int | None = None,
+        trace_command: tuple[int, int] | None = None,
+        on_failure: Callable[[], None] | None = None,
+        on_success: Callable[[], None] | None = None,
     ) -> None:
         """Report whether Home Assistant accepted this exact service action.
 
-        ``blocking=False`` preserves the tuned dispatch latency. ``accepted``
-        means Home Assistant validated and scheduled the service call; it is not
-        a claim that the target device physically changed.
+        Non-blocking calls preserve tuned dispatch latency. A safety stop waits
+        for the entity service result so failed Matter commands can be retried;
+        neither result proves the target physically stopped.
         """
+        if trace_command is not None:
+            self._trace.record_service("service_dispatch", trace_command)
         try:
             await service_call
+        except asyncio.CancelledError:
+            if trace_command is not None:
+                self._trace.record_service("service_cancelled", trace_command)
+            if on_failure is not None:
+                on_failure()
+            raise
         except Exception as err:
+            if trace_command is not None:
+                self._trace.record_service("service_failed", trace_command)
             _LOGGER.warning(
                 "BILRESA service dispatch failed: %s.%s (%s)",
                 domain,
                 service,
                 type(err).__name__,
             )
+            if (
+                self._multi
+                and self._pending_command is None
+                and (seq is None or seq == self._command_seq)
+            ):
+                # The lights never got the tracked level; reading them again
+                # beats carrying a value none of them has. A newer call has
+                # replaced that level, so only the newest one decides.
+                self._forget_target("service_dispatch_failed")
             self._report_activity(
                 "failed",
                 result=result,
                 reason=type(err).__name__,
                 action=action,
             )
+            if on_failure is not None:
+                on_failure()
             return
+        if trace_command is not None:
+            self._trace.record_service("service_accepted", trace_command)
         self._report_activity("accepted", result=result, action=action)
+        if on_success is not None:
+            on_success()

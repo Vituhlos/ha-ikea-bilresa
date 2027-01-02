@@ -7,27 +7,37 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
+from homeassistant.components.cover import CoverEntityFeature
+import pytest
+
 from custom_components.ikea_bilresa.channel_controls import (
     DEFAULT_SETTINGS,
 )
 from custom_components.ikea_bilresa.const import (
     CONF_CHANNEL,
+    CONF_CHANNEL_EXTERNAL,
     CONF_CLICK_ACTION,
     CONF_CLICK_TARGET,
+    CONF_DOUBLE_ACTION,
     CONF_DOUBLE_TARGET,
     CONF_ENDPOINT,
     CONF_HOLD_ACTION,
     CONF_HOLD_TARGET,
+    CONF_HOLD_TARGET_ACTION,
     CONF_MODE,
     CONF_NODE_ID,
     CONF_RAMP_DIRECTION,
+    CONF_RAMP_MODE,
     CONF_SCENES,
     CONF_TARGET,
+    CONF_TRIPLE_ACTION,
     CONF_TRIPLE_TARGET,
     HOLD_RAMP,
+    HOLD_TOGGLE,
     MODE_BRIGHTNESS,
     MODE_VOLUME,
     SUBENTRY_BINDING,
+    SUBENTRY_WHEEL,
 )
 from custom_components.ikea_bilresa.device_link import MatterDeviceLink
 from custom_components.ikea_bilresa.model import (
@@ -37,6 +47,8 @@ from custom_components.ikea_bilresa.model import (
 )
 from custom_components.ikea_bilresa.panel_models import (
     CONTRACT_VERSION,
+    _button_gesture_summaries,
+    _wheel_gesture_summaries,
     async_overview_snapshot,
     wheel_key,
 )
@@ -201,13 +213,16 @@ def test_key_is_stable_and_hides_the_node_id() -> None:
 def test_snapshot_uses_the_user_name_not_the_product_name(monkeypatch) -> None:
     """model.py sets wheel.name to the product name, identical for every wheel."""
     device = SimpleNamespace(
-        id="dev", name_by_user="Kolecko obyvak", name="Matter device", area_id="area-1"
+        id="dev",
+        name_by_user="Living room wheel",
+        name="Matter device",
+        area_id="area-1",
     )
     _patch(monkeypatch, device=device)
 
     result = async_overview_snapshot(_hass(), _entry([_wheel(NODE_A)]))
 
-    assert result["wheels"][0]["name"] == "Kolecko obyvak"
+    assert result["wheels"][0]["name"] == "Living room wheel"
     assert result["wheels"][0]["area"] == "Living room"
 
 
@@ -225,6 +240,25 @@ def test_snapshot_includes_dual_button_as_two_buttons(monkeypatch) -> None:
     assert button["channels"] == []
     assert [item["button"] for item in button["buttons"]] == [1, 2]
     assert all(item["binding"] is None for item in button["buttons"])
+
+
+def test_snapshot_exposes_only_known_external_channel_flags(monkeypatch) -> None:
+    _patch(monkeypatch)
+    settings = SimpleNamespace(
+        subentry_id="settings-1",
+        subentry_type=SUBENTRY_WHEEL,
+        title="Wheel settings",
+        data={
+            CONF_NODE_ID: str(NODE_A),
+            CONF_CHANNEL_EXTERNAL: {"1": True, "2": False, "private": True},
+        },
+    )
+    snapshot = async_overview_snapshot(_hass(), _entry([_wheel(NODE_A)], [settings]))
+    assert snapshot["wheels"][0]["settings"]["channel_external"] == {
+        "1": True,
+        "2": False,
+        "3": False,
+    }
 
 
 def test_live_e2489_shape_reaches_panel_as_two_buttons(monkeypatch) -> None:
@@ -283,6 +317,203 @@ def test_dual_button_bindings_are_independent_and_hide_endpoints(monkeypatch) ->
         "release",
     }
     assert buttons[1]["actions"][2]["action_label"] == "Dim"
+
+
+@pytest.mark.parametrize(
+    ("data", "expected"),
+    [
+        ({}, "Ramp target"),
+        ({CONF_RAMP_MODE: "color_temp"}, "White temperature"),
+        (
+            {"target": "cover.blind", "mode": "cover_position"},
+            "Open or close while held",
+        ),
+        ({"target": "cover.fixed", "mode": "cover_position"}, "Ramp target"),
+        ({CONF_RAMP_DIRECTION: "bounce"}, "Ramp up and down"),
+        ({CONF_RAMP_DIRECTION: "down"}, "Dim"),
+        (
+            {
+                "target": "cover.blind",
+                "mode": "cover_position",
+                CONF_RAMP_DIRECTION: "bounce",
+            },
+            "Open or close while held",
+        ),
+    ],
+)
+def test_a_wheel_ledger_says_what_its_hold_changes(monkeypatch, data, expected) -> None:
+    _patch(monkeypatch)
+    hass = _hass(
+        {
+            "cover.blind": SimpleNamespace(
+                state="open", attributes={"supported_features": 15}
+            ),
+            "cover.fixed": SimpleNamespace(
+                state="open", attributes={"supported_features": 3}
+            ),
+        }
+    )
+    stored = {
+        "target": "light.desk",
+        "mode": "brightness",
+        CONF_HOLD_ACTION: "ramp",
+        **data,
+    }
+
+    rows = _wheel_gesture_summaries(hass, stored, "en")
+
+    assert next(r for r in rows if r.gesture == "hold").action_label == expected
+
+
+@pytest.mark.parametrize(
+    ("data", "expected"),
+    [
+        ({}, "Dim"),
+        ({CONF_RAMP_MODE: "brightness"}, "Dim"),
+        ({CONF_RAMP_MODE: "color_temp"}, "White temperature"),
+        ({CONF_RAMP_MODE: "volume"}, "Volume"),
+        ({"hold_target": "cover.blind"}, "Close while held"),
+        ({CONF_RAMP_DIRECTION: "bounce"}, "Ramp up and down"),
+        (
+            {"hold_target": "cover.blind", CONF_RAMP_DIRECTION: "bounce"},
+            "Open or close while held",
+        ),
+        (
+            {"hold_target": "cover.blind", CONF_RAMP_MODE: "cover_position"},
+            "Close while held",
+        ),
+        # A button hold on a cover is always a position hold in the runtime,
+        # whatever ramp mode is stored: it never says Tilt.
+        (
+            {"hold_target": "cover.blind", CONF_RAMP_MODE: "cover_tilt"},
+            "Close while held",
+        ),
+    ],
+)
+def test_a_button_ledger_says_what_its_hold_changes(
+    monkeypatch, data, expected
+) -> None:
+    _patch(monkeypatch)
+    stored = {
+        CONF_HOLD_ACTION: "ramp",
+        CONF_HOLD_TARGET: "light.desk",
+        CONF_RAMP_DIRECTION: "down",
+        **data,
+    }
+
+    hass = _hass(
+        {
+            "cover.blind": SimpleNamespace(
+                state="open", attributes={"supported_features": 15}
+            )
+        }
+    )
+    rows = _button_gesture_summaries(hass, stored, "en", multi_press_max=2)
+
+    assert next(r for r in rows if r.gesture == "hold").action_label == expected
+
+
+@pytest.mark.parametrize(
+    "state", [None, SimpleNamespace(state="open", attributes={"supported_features": 3})]
+)
+def test_a_button_hold_on_a_cover_that_cannot_stop_does_nothing(
+    monkeypatch, state
+) -> None:
+    """Without STOP the runtime skips the hold, so the panel must not promise it."""
+    _patch(monkeypatch)
+    hass = _hass({"cover.blind": state} if state else None)
+    stored = {CONF_HOLD_ACTION: "ramp", CONF_HOLD_TARGET: "cover.blind"}
+
+    rows = _button_gesture_summaries(hass, stored, "en", multi_press_max=2)
+
+    labels = {r.gesture: r.action_label for r in rows}
+    assert labels["hold"] == labels["release"] == "No action"
+
+
+@pytest.mark.parametrize(
+    ("state", "label", "target_state"),
+    [
+        # Removed: nothing to move, and the missing target must still show.
+        (None, "No action", "missing"),
+        (
+            SimpleNamespace(state="unavailable", attributes={"supported_features": 15}),
+            "Close while held",
+            "unavailable",
+        ),
+        # Reachable but without STOP: no action, and no fault to repair.
+        (
+            SimpleNamespace(state="open", attributes={"supported_features": 3}),
+            "No action",
+            "ok",
+        ),
+    ],
+)
+def test_a_cover_hold_keeps_the_health_of_its_target(
+    monkeypatch, state, label, target_state
+) -> None:
+    _patch(monkeypatch)
+    hass = _hass({"cover.blind": state} if state else None)
+    stored = {
+        CONF_HOLD_ACTION: "ramp",
+        CONF_HOLD_TARGET: "cover.blind",
+        CONF_RAMP_DIRECTION: "down",
+    }
+
+    rows = _button_gesture_summaries(hass, stored, "en", multi_press_max=2)
+
+    for row in (r for r in rows if r.gesture in ("hold", "release")):
+        assert row.target_state == target_state
+        assert row.target_missing is (target_state == "missing")
+    assert next(r for r in rows if r.gesture == "hold").action_label == label
+
+
+_STOP = CoverEntityFeature.STOP
+_OPEN = CoverEntityFeature.OPEN
+_CLOSE = CoverEntityFeature.CLOSE
+
+
+@pytest.mark.parametrize(
+    ("features", "direction", "expected"),
+    [
+        (CoverEntityFeature.STOP | CoverEntityFeature.OPEN, "up", "Open while held"),
+        (CoverEntityFeature.STOP | CoverEntityFeature.OPEN, "down", "No action"),
+        (
+            CoverEntityFeature.STOP | CoverEntityFeature.CLOSE,
+            "down",
+            "Close while held",
+        ),
+        (CoverEntityFeature.STOP | CoverEntityFeature.CLOSE, "up", "No action"),
+        (CoverEntityFeature.OPEN | CoverEntityFeature.CLOSE, "up", "No action"),
+        (CoverEntityFeature.STOP, "alternate", "No action"),
+        (
+            CoverEntityFeature.STOP
+            | CoverEntityFeature.OPEN
+            | CoverEntityFeature.CLOSE,
+            "alternate",
+            "Open or close while held",
+        ),
+    ],
+)
+def test_a_button_cover_hold_is_only_promised_in_a_direction_the_cover_moves(
+    monkeypatch, features, direction, expected
+) -> None:
+    _patch(monkeypatch)
+    hass = _hass(
+        {
+            "cover.blind": SimpleNamespace(
+                state="open", attributes={"supported_features": int(features)}
+            )
+        }
+    )
+    stored = {
+        CONF_HOLD_ACTION: "ramp",
+        CONF_HOLD_TARGET: "cover.blind",
+        CONF_RAMP_DIRECTION: direction,
+    }
+
+    rows = _button_gesture_summaries(hass, stored, "en", multi_press_max=2)
+
+    assert next(r for r in rows if r.gesture == "hold").action_label == expected
 
 
 def test_multiple_dual_buttons_keep_their_bindings_separate(monkeypatch) -> None:
@@ -498,6 +729,62 @@ def test_a_dead_click_target_flags_the_channel(monkeypatch) -> None:
     assert channels[0]["target_missing"] is True
 
 
+def _click_target_channel(monkeypatch, **extra) -> dict:
+    """Summary of a channel whose stored short-press target no longer exists."""
+    _patch(monkeypatch, device=SimpleNamespace(id="d", name_by_user="A", area_id=None))
+    entry = _entry(
+        [_wheel(NODE_A)],
+        [
+            _subentry(
+                NODE_A,
+                1,
+                **{
+                    CONF_MODE: MODE_BRIGHTNESS,
+                    CONF_TARGET: "light.ok",
+                    CONF_CLICK_TARGET: "switch.gone",
+                    **extra,
+                },
+            )
+        ],
+    )
+    hass = _hass(
+        {
+            "light.ok": _state("on", "Main light"),
+            "scene.a": _state("scening", "Scene A"),
+        }
+    )
+    return async_overview_snapshot(hass, entry)["wheels"][0]["channels"][0]
+
+
+def test_a_dead_click_target_behind_scene_cycling_is_not_a_fault(
+    monkeypatch,
+) -> None:
+    """Scenes replace the short press, so its stored target is never used.
+
+    The editor shows no target picker for a scene cycle, so a fault reported
+    for it could not be seen or cleared by the user.
+    """
+    channel = _click_target_channel(monkeypatch, **{CONF_SCENES: ["scene.a"]})
+
+    assert channel["target_state"] == "ok"
+    assert channel["target_missing"] is False
+
+
+def test_a_dead_click_target_behind_no_action_is_not_a_fault(monkeypatch) -> None:
+    """Likewise for a short press set to do nothing."""
+    channel = _click_target_channel(monkeypatch, **{CONF_CLICK_ACTION: "none"})
+
+    assert channel["target_state"] == "ok"
+    assert channel["target_missing"] is False
+
+
+def test_a_dead_click_target_still_flags_an_active_short_press(monkeypatch) -> None:
+    """The fix only ignores a target nothing uses."""
+    channel = _click_target_channel(monkeypatch, **{CONF_CLICK_ACTION: "toggle"})
+
+    assert channel["target_missing"] is True
+
+
 def test_a_binding_without_a_stored_mode_names_the_default_quantity(
     monkeypatch,
 ) -> None:
@@ -636,6 +923,23 @@ def test_scene_binding_reports_its_count(monkeypatch) -> None:
     assert short_press["gesture"] == "short_press"
     assert short_press["action_label"] == "Cycle scenes"
     assert short_press["target_label"] == "Evening / Reading / Movie"
+
+
+def test_a_channel_for_its_button_alone_names_the_press_target(monkeypatch) -> None:
+    """Issue #100: no rotation target is a choice, not a missing target."""
+    _patch(monkeypatch, device=SimpleNamespace(id="d", name_by_user="A", area_id=None))
+    binding = {CONF_MODE: MODE_BRIGHTNESS, CONF_CLICK_TARGET: "light.a"}
+    entry = _entry([_wheel(NODE_A)], [_subentry(NODE_A, 2, **binding)])
+    hass = _hass({"light.a": _state("on", "Lamp")})
+
+    channel = async_overview_snapshot(hass, entry)["wheels"][0]["channels"][1]
+
+    assert channel["behaviour"] == "Button actions"
+    assert channel["target_label"] == "Lamp"
+    assert channel["target_missing"] is False
+    rotation, short_press = channel["actions"][:2]
+    assert (rotation["gesture"], rotation["action_label"]) == ("rotation", "No action")
+    assert short_press["target_label"] == "Lamp"
 
 
 # -- last activity ---------------------------------------------------------
@@ -882,6 +1186,140 @@ def test_an_unknown_instance_language_falls_back_to_english(monkeypatch) -> None
         [_subentry(NODE_A, 1, **{CONF_MODE: MODE_BRIGHTNESS, CONF_TARGET: "light.a"})],
     )
 
-    snapshot = async_overview_snapshot(_hass(language="de"), entry)
+    snapshot = async_overview_snapshot(_hass(language="fr"), entry)
 
     assert snapshot["wheels"][0]["channels"][0]["behaviour"] == "Smooth dimming"
+
+
+def test_a_scene_is_described_as_run_and_a_script_as_toggled(monkeypatch) -> None:
+    channel = _click_target_channel(
+        monkeypatch,
+        **{
+            CONF_CLICK_TARGET: "script.go",
+            CONF_DOUBLE_TARGET: "scene.a",
+            CONF_TRIPLE_TARGET: "switch.fan",
+        },
+    )
+
+    labels = {
+        action["gesture"]: action["action_label"] for action in channel["actions"]
+    }
+
+    assert labels["short_press"] == "Toggle"
+    assert labels["double_press"] == "Run"
+    assert labels["triple_press"] == "Toggle"
+
+
+def test_the_ledger_names_each_gestures_action_in_its_own_words(monkeypatch) -> None:
+    channel = _click_target_channel(
+        monkeypatch,
+        **{
+            CONF_CLICK_TARGET: "script.go",
+            CONF_CLICK_ACTION: "on",
+            CONF_DOUBLE_TARGET: "script.go",
+            CONF_DOUBLE_ACTION: "off",
+            CONF_TRIPLE_TARGET: "switch.fan",
+            CONF_TRIPLE_ACTION: "off",
+            CONF_HOLD_ACTION: HOLD_TOGGLE,
+            CONF_HOLD_TARGET: "scene.a",
+            CONF_HOLD_TARGET_ACTION: "on",
+        },
+    )
+
+    labels = {
+        action["gesture"]: action["action_label"] for action in channel["actions"]
+    }
+
+    assert labels["short_press"] == "Run"
+    assert labels["double_press"] == "Stop"
+    assert labels["triple_press"] == "Turn off"
+    assert labels["hold"] == "Run"
+
+
+def test_the_ledger_says_a_gesture_runs_actions_though_it_has_no_target(
+    monkeypatch,
+) -> None:
+    """A gesture that runs its own actions is not "No action"."""
+    channel = _click_target_channel(
+        monkeypatch,
+        **{
+            CONF_CLICK_ACTION: "run",
+            "click_sequence": [{"action": "light.toggle"}],
+            CONF_DOUBLE_ACTION: "run",
+            "double_press_sequence": [{"action": "light.toggle"}],
+            CONF_HOLD_ACTION: "run",
+            "hold_sequence": [{"action": "light.toggle"}],
+        },
+    )
+
+    labels = {
+        action["gesture"]: action["action_label"] for action in channel["actions"]
+    }
+
+    assert labels["short_press"] == "Run actions"
+    assert labels["double_press"] == "Run actions"
+    assert labels["hold"] == "Run actions"
+    assert labels["triple_press"] == "No action"
+
+
+def _lights_channel(monkeypatch, hass) -> dict:
+    """Return the summary of one channel dimming three lights together."""
+    _patch(monkeypatch, device=SimpleNamespace(id="d", name_by_user="A", area_id=None))
+    entry = _entry(
+        [_wheel(NODE_A)],
+        [
+            _subentry(
+                NODE_A,
+                1,
+                **{
+                    CONF_MODE: MODE_BRIGHTNESS,
+                    CONF_TARGET: ["light.a", "light.b", "light.c"],
+                },
+            )
+        ],
+    )
+    return async_overview_snapshot(hass, entry)["wheels"][0]["channels"][0]
+
+
+def test_a_multi_light_channel_counts_its_lights(monkeypatch) -> None:
+    hass = _hass(
+        {
+            "light.a": _state("on", "A"),
+            "light.b": _state("on", "B"),
+            "light.c": _state("off", "C"),
+        }
+    )
+
+    channel = _lights_channel(monkeypatch, hass)
+
+    assert channel["target_label"] == "3 targets"
+    assert channel["target_state"] == "ok"
+    assert channel["actions"][0]["target_label"] == "3 targets"
+
+
+def test_a_multi_light_channel_names_the_light_that_is_gone(monkeypatch) -> None:
+    hass = _hass({"light.a": _state("on", "A"), "light.c": _state("on", "C")})
+
+    channel = _lights_channel(monkeypatch, hass)
+
+    assert channel["target_state"] == "missing"
+    assert channel["target_label"] == "light.b"
+
+
+def test_the_ledger_names_the_short_press_of_a_multi_light_binding(
+    monkeypatch,
+) -> None:
+    """No click target: the press acts on every light, so it is not 'No action'."""
+    channel = _click_target_channel(
+        monkeypatch,
+        **{
+            CONF_TARGET: ["light.ok", "light.two"],
+            CONF_CLICK_TARGET: None,
+            CONF_CLICK_ACTION: "toggle",
+        },
+    )
+
+    labels = {
+        action["gesture"]: action["action_label"] for action in channel["actions"]
+    }
+    assert labels["short_press"] == "Toggle"

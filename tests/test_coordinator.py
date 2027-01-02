@@ -9,6 +9,7 @@ from unittest.mock import AsyncMock, Mock
 
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import issue_registry as ir
+from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.util import dt as dt_util
 import pytest
 
@@ -35,7 +36,9 @@ from custom_components.ikea_bilresa.const import (
     EVENT_BILRESA,
     HOLD_NONE,
     ISSUE_CANNOT_CONNECT,
+    SIGNAL_SETTINGS_UPDATED,
     SUBENTRY_BINDING,
+    SUBENTRY_WHEEL,
     signal_raw_button,
 )
 from custom_components.ikea_bilresa.coordinator import BilresaCoordinator
@@ -81,6 +84,10 @@ async def test_initial_core_failure_falls_back_and_records_reason(monkeypatch) -
     monkeypatch.setattr(
         "custom_components.ikea_bilresa.coordinator.async_get_clientsession",
         lambda _hass: Mock(),
+    )
+    monkeypatch.setattr(
+        "custom_components.ikea_bilresa.coordinator.Store",
+        lambda *_args: Mock(async_load=AsyncMock(return_value=None)),
     )
 
     coordinator = BilresaCoordinator(hass, "ws://matter/ws")
@@ -186,7 +193,7 @@ def test_current_position_is_forwarded_only_as_engine_safety_hint(
     coordinator._engine.observe_position = Mock()
     coordinator._dispatch = Mock()
 
-    coordinator._on_event("attribute_updated", [12, "1/59/0", 0])
+    coordinator._on_event("attribute_updated", [12, "1/59/1", 0])
 
     coordinator._engine.observe_position.assert_called_once_with(12, 1, 0)
     coordinator._dispatch.assert_not_called()
@@ -231,7 +238,7 @@ async def test_reload_does_not_raise_disconnect_repair(
         await hass.async_block_till_done()
         reload_repair = registry.async_get_issue(DOMAIN, ISSUE_CANNOT_CONNECT)
 
-        client.callback("server_shutdown", None)
+        client.signal("server_shutdown")
         assert not replacement.connected
         repair_during_grace = registry.async_get_issue(DOMAIN, ISSUE_CANNOT_CONNECT)
         async_fire_time_changed(hass, dt_util.utcnow() + grace)
@@ -389,7 +396,11 @@ def test_button_binding_keys_separate_endpoints_and_multiple_devices(
     created = []
 
     class FakeBinding:
-        def __init__(self, _hass, data, trace=None) -> None:
+        def __init__(
+            self, _hass, data, trace=None, device_name=None, is_connected=None
+        ) -> None:
+            self.device_name = device_name
+            self.is_connected = is_connected
             self.node_id = int(data[CONF_NODE_ID])
             self.channel = int(data[CONF_CHANNEL]) if CONF_CHANNEL in data else None
             self.endpoint_id = (
@@ -451,6 +462,10 @@ def test_button_binding_keys_separate_endpoints_and_multiple_devices(
         binding.test_action.call_count == (1 if binding is created[2] else 0)
         for binding in created
     )
+    # Each binding can ask for the name of its own wheel.
+    coordinator.wheels[202] = SimpleNamespace(name="Second dual button")
+    assert created[2].device_name() == "Second dual button"
+    assert created[0].device_name() == ""
 
 
 def test_public_event_includes_registry_device_id_without_breaking_payload(
@@ -632,3 +647,40 @@ def test_dual_button_short_release_is_told_apart_by_endpoint(monkeypatch) -> Non
         (None, 2),
     ]
     dispatch.assert_not_called()
+
+
+def test_a_binding_can_ask_for_its_wheels_current_name() -> None:
+    coordinator = BilresaCoordinator(SimpleNamespace(), "ws://matter/ws")
+    name = coordinator._device_name_for("101")
+
+    assert name() == ""  # not discovered yet
+    coordinator.wheels[101] = SimpleNamespace(name="Living room wheel")
+    assert name() == "Living room wheel"
+    coordinator.wheels[101] = SimpleNamespace(name="Renamed")
+    assert name() == "Renamed"
+    assert coordinator._device_name_for(None)() == ""
+
+
+@pytest.mark.asyncio
+async def test_settings_notification_exposes_new_channel_state(
+    hass: HomeAssistant,
+) -> None:
+    """Live listeners must see the new settings when the dispatcher calls them."""
+    coordinator = BilresaCoordinator(hass, "ws://matter/ws")
+    observed = []
+    unsubscribe = async_dispatcher_connect(
+        hass,
+        SIGNAL_SETTINGS_UPDATED,
+        lambda: observed.append(coordinator.channel_enabled(12, 1)),
+    )
+    try:
+        # The entry mirrors the same wheel settings subentry used by the panel.
+        subentry = SimpleNamespace(
+            subentry_type=SUBENTRY_WHEEL,
+            data={CONF_NODE_ID: "12", CONF_CHANNEL_ENABLED: {"1": False}},
+        )
+        coordinator.async_setup_settings(SimpleNamespace(subentries={"test": subentry}))
+        await hass.async_block_till_done()
+        assert observed == [False]
+    finally:
+        unsubscribe()
