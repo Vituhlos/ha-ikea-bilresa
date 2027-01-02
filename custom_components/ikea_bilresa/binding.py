@@ -230,6 +230,9 @@ _MULTI_RESYNC_AFTER = 30.0
 _OFF_INTENT_SECONDS = 5.0
 _STATE_ECHO_MARGIN = 0.25
 
+# A slow target answers a command seconds later; after this it never will.
+_ANSWER_TIMEOUT = 30.0
+
 # A missing gesture boundary must not suppress rotation indefinitely.
 _TRAILING_GESTURE_TIMEOUT = 2.0
 # Matter rotary batches observed on the physical E2490 arrive roughly every
@@ -529,6 +532,9 @@ class LightBinding:
         self._step_rest: tuple[float, float] = (0.0, 0.0)
         # The last rotation was only kept, not sent; for the trace.
         self._step_kept = False
+        # Values sent on the entity's own steps that it has not reported yet,
+        # with the time each was sent; see `_takes_answer`.
+        self._unanswered: deque[tuple[float, float]] = deque(maxlen=_COMMAND_HISTORY)
         self._command_authoritative_until = 0.0
         self._last_direction: str | None = None
         fixed_saturation = data.get(CONF_SATURATION)
@@ -823,6 +829,7 @@ class LightBinding:
         self._forget_target("matter_connection_change")
         # Across a reconnect nothing is known about where the target got to.
         self._commanded.clear()
+        self._unanswered.clear()
         self._last_reported.clear()
         self._seed_rejoining()
         self._cancel_pending_command()
@@ -893,6 +900,7 @@ class LightBinding:
             # An unavailable target is not travelling anywhere we can describe,
             # and a queued command for it would fail on arrival.
             self._commanded.clear()
+            self._unanswered.clear()
             self._last_reported.clear()
             self._cancel_pending_command()
             self._command_authoritative_until = 0.0
@@ -975,16 +983,19 @@ class LightBinding:
             self._invalidate_tracking("all_lights_off")
             return
         own_echo = self._is_own_echo(new_state, entity_id)
-        answering = (
-            self._last_command_at is not None
-            and now - self._last_command_at < _RESYNC_AFTER
-        )
-        if not (own_echo and answering):
+        answer = self._takes_answer(observed, now)
+        if (
+            self._step_rest[1]
+            and not answer
+            and not (own_echo and self._command_just_sent(now))
+            and observed != self._last_reported.get(entity_id)
+            and not self._stands_at_rest_base(observed)
+        ):
             # The echo filter also lets a small outside change pass, next to
-            # a value that was only kept or sent long ago. Only a command sent
-            # just now still has answers on the way, and a slow target's come
-            # when the turn is already past them.
-            self._drop_rest_unless_at_base(observed)
+            # a value that was only kept or sent long ago. The turn goes on
+            # from the new value: kept beside the old one, every report of the
+            # new one would drop the kept part again.
+            self._forget_target("outside_change_beside_kept_step", observed)
         settling = self._multi and self._is_settling(observed, entity_id)
         # Recorded after the decision, so the next report is judged against
         # where the target has actually got to.
@@ -1183,23 +1194,46 @@ class LightBinding:
                 recent_commands=[round(value, 2) for value, _span in self._commanded],
             )
         self._tracked = None
-        self._drop_rest_unless_at_base(reported)
+        if not self._stands_at_rest_base(reported):
+            self._step_rest = (0.0, 0.0)
         # The command history is deliberately kept. It describes where the
         # target is still travelling to, and that stays true after we give up
         # our calculated value — clearing it made the very next report look
         # unrecognizable too, turning one rebase into a cascade.
 
-    def _drop_rest_unless_at_base(self, reported: float | None) -> None:
-        """Forget what rounding left over once the entity stands elsewhere.
+    def _command_just_sent(self, now: float) -> bool:
+        """Whether the entity may still be on its way to the newest command."""
+        return (
+            self._last_command_at is not None
+            and now - self._last_command_at < _RESYNC_AFTER
+        )
 
-        It belongs to the value it was left over from. A report of that same
-        value (a thermostat's other readings) keeps it.
+    def _takes_answer(self, reported: float | None, now: float) -> bool:
+        """Whether a report answers a stepped value we sent, however late.
+
+        Each value is answered once, and with it those sent before. The same
+        value reported again later was set by somebody else.
+        """
+        if reported is None:
+            return False
+        for index, (value, sent_at) in enumerate(self._unanswered):
+            if now - sent_at < _ANSWER_TIMEOUT and math.isclose(
+                reported, value, abs_tol=1e-6
+            ):
+                for _ in range(index + 1):
+                    self._unanswered.popleft()
+                return True
+        return False
+
+    def _stands_at_rest_base(self, reported: float | None) -> bool:
+        """Whether the entity still has the value rounding left a part over from.
+
+        A thermostat's other readings report that same value again.
         """
         base, rest = self._step_rest
-        if reported is None or not math.isclose(
+        return reported is not None and math.isclose(
             reported, base, rel_tol=0.0, abs_tol=abs(rest) * 1e-2
-        ):
-            self._step_rest = (0.0, 0.0)
+        )
 
     @callback
     def _handle_latency_target_state_change(self, event) -> None:
@@ -1735,6 +1769,7 @@ class LightBinding:
         # A tracked brightness says nothing about a colour temperature.
         self._forget_target("ramp_mode")
         self._commanded.clear()
+        self._unanswered.clear()
         self._last_reported.clear()
         self._mode = mode
         self._mode_target_valid = self._mode_fits_targets()
@@ -2517,6 +2552,8 @@ class LightBinding:
             result=result,
         )
         self._step_kept = moved and not sent
+        if sent:
+            self._unanswered.append((round(target, 2), time.monotonic()))
         return sent or moved
 
     @callback
@@ -2574,6 +2611,8 @@ class LightBinding:
             result=result,
         )
         self._step_kept = moved and not sent
+        if sent:
+            self._unanswered.append((round(target, 4), time.monotonic()))
         return sent or moved
 
     def _lit_state(self) -> State | None:

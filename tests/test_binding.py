@@ -6239,6 +6239,61 @@ def test_a_slow_target_does_not_make_a_turn_run_ahead(monkeypatch, latency) -> N
     assert float(target.binding.hass.states.get.return_value.state) == 40
 
 
+@pytest.mark.parametrize(("up", "expected"), [(True, 21), (False, 20)])
+def test_a_turn_goes_on_from_where_an_outside_change_left_the_target(
+    monkeypatch, up, expected
+) -> None:
+    """Other readings repeat the new value after every notch."""
+    target = _SteppedTarget(monkeypatch, "temperature", 20, 5, 35, 1)
+    target.binding._step = 1
+    assert target.turn(1) == []
+
+    _report_during_a_turn(target, 20.2)
+    sent = []
+    for _ in range(4):
+        sent += target.turn(1, up)
+        if not sent:
+            _report_during_a_turn(target, 20.2)
+
+    assert sent[0] == expected
+
+
+def test_a_very_late_answer_does_not_turn_the_target_back(monkeypatch) -> None:
+    """Two commands are on the way, and the first is answered after seconds."""
+    target = _SteppedTarget(monkeypatch, "number", 50, 0, 100, 5)
+    target.binding._step = 1
+    assert target.turn(8) == [55, 60]  # 58 by now, two notches ahead
+    target.set(50)
+    for _ in range(4):
+        target.now[0] += 1
+        _report_during_a_turn(target, 50)
+    kept = target.binding._step_rest
+    assert kept == (60, pytest.approx(-2))
+
+    # It may also repeat an answer, with another reading of its own.
+    _report_during_a_turn(target, 55, 55)
+    assert target.binding._step_rest == kept
+    assert target.binding._tracked == 60
+
+    _report_during_a_turn(target, 60)
+    assert target.turn(4) == []
+    assert target.turn(1) == [65]
+
+
+def test_an_answered_value_set_again_from_elsewhere_counts(monkeypatch) -> None:
+    target = _SteppedTarget(monkeypatch, "number", 50, 0, 100, 5)
+    target.binding._step = 1
+    assert target.turn(8) == [55, 60]
+    target.set(50)
+    _report_during_a_turn(target, 55, 60)
+    target.now[0] += 4
+
+    _report_during_a_turn(target, 55)
+
+    assert target.turn(2) == []
+    assert target.turn(1) == [60]
+
+
 def test_a_trace_tells_a_kept_notch_from_a_sent_one(monkeypatch) -> None:
     target = _SteppedTarget(monkeypatch, "number", 50, 0, 100, 5)
     target.binding._step = 1
