@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ## [Unreleased]
 
+### Fixed
+- **A slow turn no longer gets lost on a number or thermostat with coarse steps.**
+  When one notch was less than half a step of the entity (for example 1% per notch
+  on a value from 0 to 100 that changes by 5), every notch was rounded back to the
+  old value and nothing ever happened; a slightly larger notch moved the value
+  further than the turn. What rounding leaves out is now added to the next notch,
+  also during a hold. A limit that is not on a step can be reached, and a value
+  between two steps no longer moves against the turn. A hold that alternates still
+  turns around when rounding has already brought the value to its limit. (The idea comes from pull
+  request #71 by @Hinrixx3026.)
+
 ## [0.7.0] - 2027-01-02
 
 The first stable release since 0.6.1. The sections `0.6.2-rc.1` to `0.7.0-rc.8`

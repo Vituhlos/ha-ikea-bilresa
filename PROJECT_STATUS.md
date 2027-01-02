@@ -5,6 +5,31 @@ The dated log up to the first handoff, and the entries `main` wrote on 2026-10-2
 (PR #16, Issue #9 / PRs #14 and #15, PR #13, the 0.6.1 language release), are in
 [docs/archive/PROJECT_STATUS_HISTORY_2026-10-25.md](docs/archive/PROJECT_STATUS_HISTORY_2026-10-25.md).
 
+## 2027-01-02 — small steps on coarse targets, PRs #71 and #75 compared (Claude Code)
+
+**Done (PR #108, `hardware_claim: none`):** `_stepped_target` in `binding.py`
+keeps the part of a turn that rounding to the entity's step leaves out, for numbers and
+thermostats. It is stored with the value it belongs to, so a value changed elsewhere drops
+it without a reset. A rotation too small to send returns "moved", or a hold would stop as
+if at a limit. 14 new test cases in `tests/test_binding.py` fail on `v0.7.0` and pass now.
+
+**After the review of PR #108:** three findings, all confirmed and
+fixed. An alternating hold did not turn around at a limit reached by rounding; a remainder
+was kept at such a limit; and it outlived a value changed elsewhere and set back. The
+remainder is cleared only for a turn *towards* the limit: cleared always, a slow turn away
+from it would never start. 10 more test cases, 7 of them fail without the fix.
+
+CodeRabbit added that a range which shrinks could turn a value against the turn, and that
+the trace called a kept notch `dispatched`; both are fixed, with 3 more test cases.
+
+**Compared with 0.7.0:** PR #75 is taken in completely. Of PR #71 the fix is in (its 16
+tests pass on `v0.7.0`), the sub-step part is this change, and its hardware run is now in
+`docs/HARDWARE_TEST.md` (a limit of 0 on an `input_number`, on a hand-edited rc.7; neither
+small steps nor a thermostat). Both can be closed on the owner's word.
+
+**Known, not done:** two bindings turning the same light at once can still send an older
+queued brightness (read from the code, not reproduced); #106 invites a separate issue.
+
 ## 2027-01-02 — stable 0.7.0 released, Home Assistant 2027.1 (Claude Code)
 
 **Owner's decisions (2027-01-02):** no further release candidate, go to stable
@@ -37,9 +62,12 @@ lint; the suite without the lab on Home Assistant 2026.8.0 (1792), 2026.12.4 and
 integration and our entities side by side; the panel in a browser on 2027.1; the final
 2027.1.
 
-**Remaining, each needs the owner's word:** bring `main` to 0.7.0 (a fast-forward, `main`
-is contained in this branch and still shows 0.6.1); send the replies to reporters; report the
-*Rotary* fault to core; close the PRs taken in; then `docs/HA_2027_1_PLAN.md`.
+**Later the same day:** `main` is on 0.7.0 (PR #107, merge commit `3073d28`). The *Rotary*
+fault is reported as home-assistant/core issue 201163. Replies posted to #87, #89, #95, #96,
+#97, #99, #100, #104, #105 and PRs #98, #103, #106. PRs #98 and #103 are closed (taken in).
+
+**Remaining, each needs the owner's word:** close the issues done; PR #106 waits for its
+author (offered: reduce it to the test, or we add the test with credit); brand, README and panel review by Codex in its own branch; then `docs/HA_2027_1_PLAN.md`.
 
 ## 2026-12-30 — 0.7.0-rc.9 prepared locally (Claude Code)
 
@@ -713,7 +741,7 @@ PR #73, then complete maintainer-approved CI and fresh reviews before merging.
 
 ## Goal
 
-- **Stable line:** `v0.7.0` is the latest stable release (2027-01-02); `main` still holds `v0.6.1`.
+- **Stable line:** `v0.7.0` is the latest stable release (2027-01-02), on `main`.
 - **Development line:** branch `agent/panel-0.6.1` carries the redesigned panel, the binding editor, actions by kind of target, action sequences with the panel editor, one binding for several lights and everything on `main` up to the Issue #21 fix. It becomes **0.7.0**. The newest pre-release is `v0.7.0-rc.7` (2026-11-09; the tag is recorded in the next entry once it exists); the earlier candidates are `v0.7.0-rc.1` to `rc.6` and, on `main`, `v0.6.2-rc.1` and `rc.2`.
 - **Nearest step:** the owner tries `v0.7.0-rc.7` in the owner's Home Assistant (2026.11, installed through the Marketplace, where HACS has moved) and reports what the panel, the action editor and the new actions do; the hardware checks stay open and postponed by the owner (tracker BILRESA-12, `docs/HARDWARE_TEST.md`).
 - **Do not** install `0.6.2-rc.*` or `0.6.1` on the owner's instance: they have the old panel layout. Do not deploy, tag or release without the owner's explicit word.

@@ -34,7 +34,8 @@ part marked *done* is decided.
 2. **Tell core about the group switch.** When the wheel changes group within 0.5 s of a
    turn, it reports the end of that turn on the new group. Core's handler, run on the
    sequence recorded from a real wheel, counts 18 notches on the old group and 18 more
-   on the new one. We fixed the same fault in 0.7.0. Needs the owner's word to post.
+   on the new one. We fixed the same fault in 0.7.0. *Done:* reported
+   2027-01-02 as [core #201163](https://github.com/home-assistant/core/issues/201163).
 3. **Explain the choice to users**: core's entity for a simple automation, a binding
    for smooth control, never both for one gesture. Consider a hint in the panel when
    core's entities exist.
