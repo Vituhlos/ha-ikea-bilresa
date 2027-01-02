@@ -27,6 +27,20 @@ const TRACE = "ikea_bilresa/trace";
 const ACTIVITY_LIMIT = 8;
 // The version this script was loaded for (`?v=` of the module URL). A page left
 // open across an update keeps running its old script until it is reloaded.
+// Why a binding did nothing, for the reasons a person can act on. The first group
+// is not a fault: the gesture has no action, and the Live test says just that.
+const NO_ACTION_REASONS = new Set([
+  "gesture_not_configured",
+  "hold_not_configured",
+  "short_press_not_configured",
+  "target_not_configured",
+]);
+const SKIP_REASONS = {
+  light_is_off: "dispatch_light_is_off",
+  light_already_off: "dispatch_light_is_off",
+  target_unavailable: "dispatch_target_unavailable",
+  invalid_target_range: "dispatch_invalid_range",
+};
 const SCRIPT_VERSION = new URL(import.meta.url).searchParams.get("v");
 
 const MODE_DOMAINS = {
@@ -5214,7 +5228,36 @@ class IkeaBilresaPanel extends HTMLElement {
     })}`;
   }
 
+  _skipReason(activity) {
+    if (activity.dispatch_status !== "skipped") return null;
+    return NO_ACTION_REASONS.has(activity.reason)
+      ? "dispatch_no_action"
+      : SKIP_REASONS[activity.reason] || null;
+  }
+
+  // What the big card shows: the newest activity, except that a hold or a
+  // release without an action does not push out the result of the gesture
+  // before it. Letting go of the wheel after a turn is not news.
+  _featuredActivity() {
+    const [latest, ...earlier] = this._activities;
+    const idle = (item) =>
+      ["hold", "release"].includes(item.gesture) &&
+      (item.dispatch_status === "received" ||
+        this._skipReason(item) === "dispatch_no_action");
+    if (!latest || !idle(latest)) return latest;
+    const previous = earlier.find((item) => !idle(item));
+    return previous?.result &&
+      previous.channel === latest.channel &&
+      previous.button === latest.button
+      ? previous
+      : latest;
+  }
+
   _dispatchLabel(activity) {
+    const reason = this._skipReason(activity);
+    if (reason) {
+      return [reason === "dispatch_no_action" ? "unknown" : "failed", reason];
+    }
     const labels = {
       accepted: ["success", "dispatch_accepted"],
       pending: ["unknown", "dispatch_pending"],
@@ -5311,6 +5354,7 @@ class IkeaBilresaPanel extends HTMLElement {
 
   _liveExplanation(activity) {
     if (activity.result !== null && activity.result !== undefined) return null;
+    if (this._skipReason(activity)) return null;
     if (activity.dispatch_status === "not_configured") {
       return this._t(
         activity.button !== null && activity.button !== undefined
@@ -5544,7 +5588,7 @@ class IkeaBilresaPanel extends HTMLElement {
     );
     output.appendChild(listening);
 
-    const latest = this._activities[0];
+    const latest = this._featuredActivity();
     const body = el("div", "live-body");
     if (!latest) {
       body.appendChild(

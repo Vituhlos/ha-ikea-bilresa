@@ -2200,6 +2200,9 @@ class FakeNode {
   append(...children) {
     this.children.push(...children);
   }
+  prepend(...children) {
+    this.children.unshift(...children);
+  }
   addEventListener(name, handler) {
     this.listeners[name] = handler;
   }
@@ -3405,4 +3408,82 @@ test("a page left open across an update asks for a reload", () => {
   assert.equal(panel._outdatedBanner(null), null);
   assert.deepEqual(shown, []);
   assert.equal(panel._outdatedBanner("0.7.0-rc.8"), "Reload");
+});
+
+// -- what the Live test says ------------------------------------------------
+
+const turn = {
+  channel: 1,
+  gesture: "rotate",
+  direction: "up",
+  notches: 1,
+  dispatch_status: "accepted",
+  result: { kind: "brightness", before: 39, after: 49, unit: "%" },
+};
+
+test("a hold or release without an action leaves the last result on the card", () => {
+  const panel = newPanel();
+  const hold = {
+    channel: 1,
+    gesture: "hold",
+    dispatch_status: "skipped",
+    reason: "hold_not_configured",
+    result: null,
+  };
+  const release = { ...hold, gesture: "release", reason: "gesture_not_configured" };
+
+  panel._activities = [release, hold, turn];
+  assert.equal(panel._featuredActivity(), turn);
+  // The raw gesture comes first and its outcome a moment later: no flicker.
+  panel._activities = [{ ...release, dispatch_status: "received" }, hold, turn];
+  assert.equal(panel._featuredActivity(), turn);
+  // Nothing to keep, or a result of another channel: show what happened.
+  panel._activities = [release, hold];
+  assert.equal(panel._featuredActivity(), release);
+  panel._activities = [{ ...release, channel: 2 }, turn];
+  assert.equal(panel._featuredActivity().gesture, "release");
+});
+
+test("a release that does something, and a failed hold, take the card", () => {
+  const panel = newPanel();
+  const done = {
+    channel: 1,
+    gesture: "release",
+    dispatch_status: "completed",
+    result: { kind: "hold", action: "ramp_stopped" },
+  };
+  const failed = {
+    channel: 1,
+    gesture: "hold",
+    dispatch_status: "skipped",
+    reason: "target_unavailable",
+    result: null,
+  };
+  for (const activity of [done, failed]) {
+    panel._activities = [activity, turn];
+    assert.equal(panel._featuredActivity(), activity);
+  }
+});
+
+test("a skipped gesture says why, and a missing action is not a fault", () => {
+  const panel = newPanel();
+  const skipped = (reason) => ({ channel: 1, dispatch_status: "skipped", reason });
+
+  for (const reason of ["hold_not_configured", "gesture_not_configured",
+    "short_press_not_configured", "target_not_configured"]) {
+    assert.deepEqual(panel._dispatchLabel(skipped(reason)), [
+      "unknown", "dispatch_no_action",
+    ]);
+    assert.equal(panel._liveExplanation(skipped(reason)), null);
+  }
+  assert.deepEqual(panel._dispatchLabel(skipped("light_is_off")), [
+    "failed", "dispatch_light_is_off",
+  ]);
+  assert.deepEqual(panel._dispatchLabel(skipped("target_unavailable")), [
+    "failed", "dispatch_target_unavailable",
+  ]);
+  // A reason this script does not know keeps the general words.
+  assert.deepEqual(panel._dispatchLabel(skipped("something_new")), [
+    "failed", "dispatch_skipped",
+  ]);
 });
