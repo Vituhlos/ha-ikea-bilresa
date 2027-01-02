@@ -1983,6 +1983,7 @@ class IkeaBilresaPanel extends HTMLElement {
     this._editorChoices = {};
     this._editorBaseline = null;
     this._discardArmed = null;
+    this._afterBusy = null;
     this._discardTimer = null;
     this._editorBinding = null;
     this._editorErrors = {};
@@ -2331,8 +2332,29 @@ class IkeaBilresaPanel extends HTMLElement {
       return;
     }
     this._setView(this._viewsFor(device)[0]);
-    this._armDiscard(then);
+    this._askToDiscard(then);
+  }
+
+  // Nothing can be thrown away while a save is under way: its outcome decides
+  // whether there is still anything to ask about.
+  _askToDiscard(then) {
+    if (this._editorBusy) this._afterBusy = then;
+    else this._armDiscard(then);
     this._showEditor();
+  }
+
+  // A save or delete has ended: go where the person asked to go meanwhile.
+  _leaveAfterBusy() {
+    const then = this._afterBusy;
+    this._afterBusy = null;
+    if (!then) return false;
+    if (this._editorDirty()) {
+      this._askToDiscard(then);
+    } else {
+      this._closeEditor();
+      then();
+    }
+    return true;
   }
 
   _showEditor() {
@@ -2346,6 +2368,7 @@ class IkeaBilresaPanel extends HTMLElement {
   }
 
   _showOverview() {
+    const left = this._open;
     this._stopTraceStatus();
     this._stopActivity();
     this._view = "channels";
@@ -2353,6 +2376,7 @@ class IkeaBilresaPanel extends HTMLElement {
     this._activities = [];
     this._closeEditor();
     this._render();
+    this._focusById(`device-${left}`);
   }
 
   _viewsFor(device) {
@@ -2526,6 +2550,7 @@ class IkeaBilresaPanel extends HTMLElement {
 
   _wheel(wheel) {
     const card = el("button", "wheel");
+    card.id = `device-${wheel.key}`;
     card.type = "button";
     card.setAttribute(
       "aria-label",
@@ -2838,13 +2863,18 @@ class IkeaBilresaPanel extends HTMLElement {
   // decision, and an armed button falls back after four seconds.
   _discard() {
     const number = this._editingChannel;
+    const armed = this._discardArmed;
     if (!this._editorDirty()) {
+      // A save may have left nothing to throw away since the question came up.
       this._closeEditor();
+      if (armed?.then) {
+        armed.then();
+        return;
+      }
       this._render();
       this._focusEdit(number);
       return;
     }
-    const armed = this._discardArmed;
     if (!armed) {
       this._armDiscard(null);
       return;
@@ -2884,8 +2914,7 @@ class IkeaBilresaPanel extends HTMLElement {
       this._startEditor(device, control);
       return;
     }
-    this._armDiscard(() => this._startEditor(device, control));
-    this._showEditor();
+    this._askToDiscard(() => this._startEditor(device, control));
   }
 
   // "Discard" and "Discard?" share one cell, so arming does not resize it.
@@ -3940,7 +3969,7 @@ class IkeaBilresaPanel extends HTMLElement {
       });
     } finally {
       this._editorBusy = false;
-      this._render();
+      if (!this._leaveAfterBusy()) this._render();
     }
   }
 
@@ -3977,8 +4006,10 @@ class IkeaBilresaPanel extends HTMLElement {
       });
     } finally {
       this._editorBusy = false;
-      this._render();
-      if (this._editingChannel === null) this._focusEdit(number);
+      if (!this._leaveAfterBusy()) {
+        this._render();
+        if (this._editingChannel === null) this._focusEdit(number);
+      }
     }
   }
 
@@ -5351,8 +5382,10 @@ class IkeaBilresaPanel extends HTMLElement {
   }
 
   // What the big card shows: the newest activity, except that a hold or a
-  // release without an action does not push out the result of the gesture
-  // before it. Letting go of the wheel after a turn is not news.
+  // release without an action does not push out the outcome of the gesture
+  // before it, also when that was why nothing happened. Letting go of the
+  // wheel after a turn is not news. Gestures still without an outcome are
+  // passed over.
   _featuredActivity() {
     const [latest, ...earlier] = this._activities;
     const idle = (item) =>
@@ -5360,8 +5393,11 @@ class IkeaBilresaPanel extends HTMLElement {
       (item.dispatch_status === "received" ||
         this._skipReason(item) === "dispatch_no_action");
     if (!latest || !idle(latest)) return latest;
-    const previous = earlier.find((item) => !idle(item));
-    return previous?.result &&
+    const previous = earlier.find(
+      (item) =>
+        !idle(item) && !["received", "pending"].includes(item.dispatch_status),
+    );
+    return previous &&
       previous.channel === latest.channel &&
       previous.button === latest.button
       ? previous

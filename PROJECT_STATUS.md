@@ -25,6 +25,10 @@ owner's theme.
 **Known, not done:** `ha-selector-number` gives its slider and box no accessible name; that
 is Home Assistant's to fix (report not sent).
 
+The first review of PR #110 found lost focus after Back, a Back pressed during a save that
+went nowhere, and a skipped turn replaced by its release; fixed with tests.
+**Next action:** merge PR #110 once its checks and review are clean.
+
 **PR #108 merged** into `main` (`02a812e`, 2027-01-02) on the owner's word, not released.
 CodeRabbit's last finding on it is fixed on `fix/coarse-step-outside-change`.
 

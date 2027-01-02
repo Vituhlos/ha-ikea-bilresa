@@ -3437,6 +3437,13 @@ test("a hold or release without an action leaves the last result on the card", (
   // The raw gesture comes first and its outcome a moment later: no flicker.
   panel._activities = [{ ...release, dispatch_status: "received" }, hold, turn];
   assert.equal(panel._featuredActivity(), turn);
+  // Why the turn did nothing is an outcome too.
+  const dark = { ...turn, dispatch_status: "skipped", reason: "light_already_off", result: null };
+  panel._activities = [release, dark, turn];
+  assert.equal(panel._featuredActivity(), dark);
+  // A turn whose outcome is still on its way does not hide the one before it.
+  panel._activities = [release, { ...turn, dispatch_status: "received", result: null }, turn];
+  assert.equal(panel._featuredActivity(), turn);
   // Nothing to keep, or a result of another channel: show what happened.
   panel._activities = [release, hold];
   assert.equal(panel._featuredActivity(), release);
@@ -3600,14 +3607,112 @@ test("a switch carries its words inside and reports one change", () => {
   }
 });
 
-test("closing the editor gives the focus back to Edit", () => {
-  const { panel } = editing();
+// Draws with the panel's own methods; focus goes to what was really drawn.
+const drawn = (panel, draw) => {
   const focused = [];
-  panel.shadowRoot.getElementById = (id) => ({ focus: () => focused.push(id) });
+  let nodes = [];
+  panel._panel = { config: { labels: {} } };
+  panel._render = () => {
+    nodes = walk(draw());
+  };
+  panel.shadowRoot.getElementById = (id) => {
+    const node = nodes.find((item) => item.id === id);
+    return node && { focus: () => focused.push(id) };
+  };
+  return focused;
+};
+
+test("closing the editor gives the focus back to the drawn Edit button", () => {
+  withFakeDom(() => {
+    const { panel, wheel } = editing();
+    const focused = drawn(panel, () =>
+      panel._headerActions(wheel, wheel.channels[0], 1),
+    );
+
+    panel._discard();
+
+    assert.deepEqual(focused, ["edit-wheel-a-1"]);
+  });
+});
+
+test("going back gives the focus to the drawn card of the device", () => {
+  withFakeDom(() => {
+    const { panel, wheel } = editing();
+    const focused = drawn(panel, () => panel._wheel(wheel));
+    panel._editorData.step = 17;
+
+    panel._backToOverview();
+    panel._discardArmed.at -= 1000;
+    panel._discard();
+
+    assert.deepEqual(focused, ["device-wheel-a"]);
+  });
+});
+
+test("Back pressed during a save follows its outcome", async () => {
+  for (const ok of [true, false]) {
+    const { panel, wheel } = editing();
+    panel._editorData.step = 17;
+    const saved = { id: "b", revision: "r2", data: { ...panel._editorData } };
+    let answer;
+    panel._hass = { callWS: () => new Promise((resolve) => { answer = resolve; }) };
+    panel._refreshSnapshot = async () => {
+      panel._snapshot = { wheels: [{ ...wheel, channels: [{ channel: 1, binding: saved }] }] };
+    };
+
+    const saving = panel._saveBinding(wheel, wheel.channels[0]);
+    panel._backToOverview();
+    assert.equal(panel._open, "wheel-a");
+    assert.equal(panel._discardArmed, null);
+    answer(ok ? { ok: true, binding: saved } : { ok: false, error: "x" });
+    await saving;
+
+    // Saved: on the way. Not saved: the draft is still there, and it asks.
+    assert.equal(panel._open, ok ? null : "wheel-a");
+    assert.equal(panel._editorData?.step, ok ? undefined : 17);
+    assert.equal(panel._discardArmed === null, ok);
+    panel._disarmDiscard();
+  }
+});
+
+test("a question answered after a save still goes where it was asked", () => {
+  const { panel } = editing();
+  panel._editorData.step = 17;
+  panel._backToOverview();
+  panel._editorDirty = () => false;
 
   panel._discard();
 
-  assert.deepEqual(focused, ["edit-wheel-a-1"]);
+  assert.equal(panel._open, null);
+});
+
+test("focus waiting for a control follows it through a redraw", async () => {
+  const panel = newPanel();
+  delete panel._render;
+  const body = (ready, log, name) => ({
+    isConnected: true, updateComplete: ready, focus: () => log.push(name),
+  });
+  const log = [];
+  const nodes = [
+    body(Promise.resolve(), log, "old"),
+    body(Promise.resolve(), log, "new"),
+  ];
+  let shown = 0;
+  panel.shadowRoot.activeElement = null;
+  panel.shadowRoot.getElementById = () => nodes[shown];
+  panel.shadowRoot.replaceChildren = () => {
+    nodes[shown].isConnected = false;
+    shown += 1;
+  };
+  panel._body = () => new FakeNode("div");
+  panel._header = () => new FakeNode("div");
+  panel._readableLabel = () => undefined;
+
+  panel._focusById("x");
+  withFakeDom(() => panel._render());
+  await new Promise((resolve) => setImmediate(resolve));
+
+  assert.deepEqual(log, ["new"]);
 });
 
 test("a control that has not drawn yet is focused once it has", async () => {
