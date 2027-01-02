@@ -37,9 +37,13 @@ lint; the suite without the lab on Home Assistant 2026.8.0 (1792), 2026.12.4 and
 integration and our entities side by side; the panel in a browser on 2027.1; the final
 2027.1.
 
-**Remaining, each needs the owner's word:** bring `main` to 0.7.0 (a fast-forward, `main`
-is contained in this branch and still shows 0.6.1); send the replies to reporters; report the
-*Rotary* fault to core; close the PRs taken in; then `docs/HA_2027_1_PLAN.md`.
+**Later the same day:** `main` is on 0.7.0 (PR #107, merge commit `3073d28`). The *Rotary*
+fault is reported as home-assistant/core issue 201163. Replies posted to #87, #89, #95, #96,
+#97, #99, #100, #104 and PRs #98, #103; nothing was closed.
+
+**Remaining, each needs the owner's word:** close PRs #98 and #103 (taken in) and the issues
+done; answer #105 / PR #106 (only the 0.6 line has the fault, their test passes on 0.7.0);
+brand, README and panel review by Codex in its own branch; then `docs/HA_2027_1_PLAN.md`.
 
 ## 2026-12-30 — 0.7.0-rc.9 prepared locally (Claude Code)
 
@@ -713,7 +717,7 @@ PR #73, then complete maintainer-approved CI and fresh reviews before merging.
 
 ## Goal
 
-- **Stable line:** `v0.7.0` is the latest stable release (2027-01-02); `main` still holds `v0.6.1`.
+- **Stable line:** `v0.7.0` is the latest stable release (2027-01-02), on `main`.
 - **Development line:** branch `agent/panel-0.6.1` carries the redesigned panel, the binding editor, actions by kind of target, action sequences with the panel editor, one binding for several lights and everything on `main` up to the Issue #21 fix. It becomes **0.7.0**. The newest pre-release is `v0.7.0-rc.7` (2026-11-09; the tag is recorded in the next entry once it exists); the earlier candidates are `v0.7.0-rc.1` to `rc.6` and, on `main`, `v0.6.2-rc.1` and `rc.2`.
 - **Nearest step:** the owner tries `v0.7.0-rc.7` in the owner's Home Assistant (2026.11, installed through the Marketplace, where HACS has moved) and reports what the panel, the action editor and the new actions do; the hardware checks stay open and postponed by the owner (tracker BILRESA-12, `docs/HARDWARE_TEST.md`).
 - **Do not** install `0.6.2-rc.*` or `0.6.1` on the owner's instance: they have the old panel layout. Do not deploy, tag or release without the owner's explicit word.
