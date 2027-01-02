@@ -1065,7 +1065,8 @@ and behaviour with multiple lights in the Hue group were not verified.
 - @Hinrixx3026 reported this run in pull request #71: one BILRESA scroll wheel
   (firmware `1.9.15`, hardware `P2.0`) on Home Assistant Core `2026.11.2` with
   Matter Server app `9.3.0`, and `v0.7.0-rc.7` **with a manual local edit** that
-  treats a limit of 0 as a limit. It was not a released build.
+  treats a limit of 0 as a limit. It was not a released build, and no commit SHA
+  was given, so it is kept as a contributor's report and not counted as evidence.
 - Target: an `input_number` from -10 to 0 in steps of 1, 10% per notch, 1 s
   smoothing, no acceleration. Before the edit (2026-11-13) one notch up at -1
   calculated 10.

@@ -6102,6 +6102,42 @@ def test_turning_on_past_a_limit_reached_by_rounding_saves_nothing(monkeypatch) 
 
 
 @pytest.mark.parametrize(
+    ("up", "low", "high"),
+    [(True, 0, 51), (False, 49, 100)],
+)
+def test_a_range_that_shrinks_never_turns_a_value_against_the_turn(
+    monkeypatch, up, low, high
+) -> None:
+    """The kept part of a turn may lie outside the entity's new range."""
+    target = _SteppedTarget(monkeypatch, "number", 50, 0, 100, 5)
+    target.binding._step = 1
+    assert target.turn(2, up) == []
+
+    target.low, target.high = low, high
+    target.set(50)
+
+    sent = target.turn(8, not up)
+    assert sent
+    assert all((value < 50) is up for value in sent)
+
+
+def test_a_trace_tells_a_kept_notch_from_a_sent_one(monkeypatch) -> None:
+    target = _SteppedTarget(monkeypatch, "number", 50, 0, 100, 5)
+    target.binding._step = 1
+    record = Mock()
+    monkeypatch.setattr(
+        target.binding,
+        "_trace",
+        SimpleNamespace(enabled=True, record=record, describe_binding=Mock()),
+    )
+
+    assert target.turn(3) == [55]
+
+    rows = [c.kwargs for c in record.call_args_list if c.args[0] == "rotate"]
+    assert [row["dispatched"] for row in rows] == [False, False, True]
+
+
+@pytest.mark.parametrize(
     ("reported", "expected"),
     [
         (20, []),  # changed elsewhere and set back before the next notch

@@ -527,6 +527,8 @@ class LightBinding:
         # The part of a turn a number or thermostat could not show yet, with
         # the value it belongs to; see `_stepped_target`.
         self._step_rest: tuple[float, float] = (0.0, 0.0)
+        # The last rotation was only kept, not sent; for the trace.
+        self._step_kept = False
         self._command_authoritative_until = 0.0
         self._last_direction: str | None = None
         fixed_saturation = data.get(CONF_SATURATION)
@@ -1545,6 +1547,7 @@ class LightBinding:
         # whatever the entity was reporting at that instant.
         self._trace_source = None
         self._trace_from = None
+        self._step_kept = False
         state = self._target_state()
         observed = self._observed_value(state) if state is not None else None
         changed = self._rotate_mode(notches, up)
@@ -1561,7 +1564,7 @@ class LightBinding:
             from_value=None if self._trace_from is None else round(self._trace_from, 2),
             state_value=None if observed is None else round(observed, 2),
             target=None if self._tracked is None else round(self._tracked, 2),
-            dispatched=changed,
+            dispatched=changed and not self._step_kept,
         )
         return changed
 
@@ -2453,9 +2456,10 @@ class LightBinding:
             target = exact
         else:
             target = min(high, max(low, round(exact / step) * step))
-            if low <= tracked <= high and (target - tracked) * delta < 0:
-                # A value between two steps must not move against the turn.
-                target = tracked
+        if low <= tracked <= high and (target - tracked) * delta < 0:
+            # Neither a value between two steps nor a range that has shrunk
+            # since the last turn may move the target against the turn.
+            target = tracked
         if target == (high if delta > 0 else low):
             self._step_rest = (target, 0.0)
             return target, target != tracked
@@ -2496,6 +2500,7 @@ class LightBinding:
             after=round(target, 2),
             result=result,
         )
+        self._step_kept = moved and not sent
         return sent or moved
 
     @callback
@@ -2552,6 +2557,7 @@ class LightBinding:
             after=round(target, 4),
             result=result,
         )
+        self._step_kept = moved and not sent
         return sent or moved
 
     def _lit_state(self) -> State | None:

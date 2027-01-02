@@ -19,9 +19,13 @@ was kept at such a limit; and it outlived a value changed elsewhere and set back
 remainder is cleared only for a turn *towards* the limit: cleared always, a slow turn away
 from it would never start. 10 more test cases, 7 of them fail without the fix.
 
+CodeRabbit added that a range which shrinks could turn a value against the turn, and that
+the trace called a kept notch `dispatched`; both are fixed, with 3 more test cases.
+
 **Compared with 0.7.0:** PR #75 is taken in completely. Of PR #71 the fix is in (its 16
 tests pass on `v0.7.0`), the sub-step part is this change, and its hardware run is now in
-`docs/HARDWARE_TEST.md`. Both can be closed on the owner's word.
+`docs/HARDWARE_TEST.md` (a limit of 0 on an `input_number`, on a hand-edited rc.7; neither
+small steps nor a thermostat). Both can be closed on the owner's word.
 
 **Known, not done:** two bindings turning the same light at once can still send an older
 queued brightness (read from the code, not reproduced); #106 invites a separate issue.
