@@ -8,6 +8,22 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 ## [Unreleased]
 
 ### Fixed
+- **Panel, Live test: it says why nothing happened.** A gesture without an action
+  reads "This gesture has no action set" instead of "Binding skipped the action";
+  a light that is off or a target that is not available is named too. Letting go of
+  the wheel no longer replaces the result of the turn before it.
+- **Panel: unsaved changes are no longer lost without a question** when you press the
+  back arrow or set up another channel from the Live test. The editor asks
+  "Discard?" first, as it does between channels. Leaving through Home Assistant's own
+  sidebar is still not covered.
+- **Panel: a switch and its label are one control.** They sit on one line, pressing
+  the words works, and a screen reader hears the name with the channel's number.
+- Panel: the keyboard focus moves into the editor when it opens, stays on "More
+  rotation settings", and returns to "Edit binding" when the editor closes.
+- Panel: errors, a missing target, "Delete binding" and "Discard?" use the normal
+  text colour with a red mark. Red text was hard to read in both default themes.
+- Panel: "1 notch" instead of "1 steps" in the Live test, in German "1 Rasterstufe";
+  a shorter German option no longer makes its field wider than the card on a phone.
 - **A slow turn no longer gets lost on a number or thermostat with coarse steps.**
   When one notch was less than half a step of the entity (for example 1% per notch
   on a value from 0 to 100 that changes by 5), every notch was rounded back to the

@@ -5,6 +5,29 @@ The dated log up to the first handoff, and the entries `main` wrote on 2026-10-2
 (PR #16, Issue #9 / PRs #14 and #15, PR #13, the 0.6.1 language release), are in
 [docs/archive/PROJECT_STATUS_HISTORY_2026-10-25.md](docs/archive/PROJECT_STATUS_HISTORY_2026-10-25.md).
 
+## 2027-01-02 — panel fixes after 0.7.0, package 1 (Claude Code)
+
+**Approved by the owner (2027-01-02):** package 1 of the panel review: A1, A2, A3
+(switches), A6, A8, A9 of Codex and C1, C2, C7 of Claude Code. Packages 2 and 3 are not.
+
+**Done (branch `fix/panel-0.7.1`, on `main` at `02a812e`, `hardware_claim: none`):** see
+`CHANGELOG.md`. Worth knowing: `ha-switch` is used directly with its words as content,
+because a label outside `ha-selector` reaches neither its input nor its name. It throws
+when focused before it has drawn; `_focusById` waits for it.
+
+**Checked:** 10 new panel tests; Virtual Lab with Home Assistant 2026.12.0 in Chromium
+(cs, en, de; 400 and 1440 px): switch names, label clicks, keyboard, Back from every tab,
+saving. Missing target and field errors in the offline preview only.
+
+**Not checked:** Home Assistant 2026.8 and 2027.1 in a browser, VoiceOver, a phone, the
+owner's theme.
+
+**Known, not done:** `ha-selector-number` gives its slider and box no accessible name; that
+is Home Assistant's to fix (report not sent).
+
+**PR #108 merged** into `main` (`02a812e`, 2027-01-02) on the owner's word, not released.
+CodeRabbit's last finding on it is fixed on `fix/coarse-step-outside-change`.
+
 ## 2027-01-02 — small steps on coarse targets, PRs #71 and #75 compared (Claude Code)
 
 **Done (PR #108, `hardware_claim: none`):** `_stepped_target` in `binding.py`
