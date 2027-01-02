@@ -6183,6 +6183,62 @@ def test_a_late_answer_during_a_turn_keeps_the_saved_part(monkeypatch, reports) 
     assert target.turn(1) == [55]
 
 
+def test_a_change_to_a_value_sent_long_ago_drops_the_saved_part(monkeypatch) -> None:
+    target = _SteppedTarget(monkeypatch, "number", 50, 0, 100, 5)
+    target.binding._step = 1
+    assert target.turn(3) == [55]
+    assert target.turn(1, False) == [50]
+    target.now[0] += 60
+    assert target.turn(1) == [55]
+    assert target.turn(1, False) == [50]
+    target.now[0] += 60
+
+    _report_during_a_turn(target, 55, 50)
+
+    assert target.binding._step_rest[1] == 0
+
+
+def test_a_change_after_a_late_answer_drops_the_saved_part(monkeypatch) -> None:
+    target = _SteppedTarget(monkeypatch, "number", 50, 0, 100, 5)
+    target.binding._step = 1
+    assert target.turn(3) == [55]
+    assert target.turn(1, False) == [50]
+    _report_during_a_turn(target, 55)
+    target.now[0] += 60
+
+    _report_during_a_turn(target, 53, 50)
+
+    assert target.binding._step_rest[1] == 0
+
+
+def test_a_value_on_the_way_to_a_command_keeps_the_saved_part(monkeypatch) -> None:
+    """Some targets report the values between two commands."""
+    target = _SteppedTarget(monkeypatch, "number", 50, 0, 100, 5)
+    target.binding._step = 1
+    assert target.turn(3) == [55]
+    assert target.turn(1, False) == [50]
+
+    _report_during_a_turn(target, 52, 55, 52, 50)
+
+    assert target.binding._step_rest == (50, pytest.approx(2))
+
+
+@pytest.mark.parametrize("latency", [0.5, 2.0])
+def test_a_slow_target_does_not_make_a_turn_run_ahead(monkeypatch, latency) -> None:
+    """Each answer arrives when the turn has already sent the next value."""
+    target = _SteppedTarget(monkeypatch, "number", 0, 0, 100, 5)
+    target.binding._step = 2
+    target.turn(2)
+    for _ in range(18):
+        answer = target.binding.hass.states.get.return_value.state
+        sent = target.turn(1, pause=0.1)
+        if sent:
+            target.now[0] += latency
+            _report_during_a_turn(target, float(answer), sent[-1])
+
+    assert float(target.binding.hass.states.get.return_value.state) == 40
+
+
 def test_a_trace_tells_a_kept_notch_from_a_sent_one(monkeypatch) -> None:
     target = _SteppedTarget(monkeypatch, "number", 50, 0, 100, 5)
     target.binding._step = 1

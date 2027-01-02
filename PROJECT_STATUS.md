@@ -10,9 +10,11 @@ The dated log up to the first handoff, and the entries `main` wrote on 2026-10-2
 PR #108 is merged (`02a812e`), not released. CodeRabbit's last finding on it was real:
 a value that was only kept, not sent, made a small outside change (50, 51, 50 with
 step 5) look like our own echo, so the kept part survived and the next notch moved the
-value early. `_drop_rest_after_outside_change` forgets it once the entity leaves that
-value for one we never calculated. Late answers to our own commands keep it.
-Branch `fix/coarse-step-outside-change`, 5 new test cases, 3 fail without the fix.
+value early. The kept part is now forgotten as soon as the entity stands elsewhere,
+unless a command sent within the last 3 s (`_RESYNC_AFTER`) still has answers on the
+way; a shorter window made a turn on a slow target run ahead. Sourcery's review of the
+first version (PR #109) found three more corner cases, all covered. Branch `fix/coarse-step-outside-change`, 10 new test cases. Limit: an outside
+change between our values within that short window still passes as an answer.
 `hardware_claim: none`.
 
 ## 2027-01-02 — small steps on coarse targets, PRs #71 and #75 compared (Claude Code)

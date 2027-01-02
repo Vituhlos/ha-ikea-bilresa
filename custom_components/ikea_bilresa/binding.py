@@ -974,8 +974,17 @@ class LightBinding:
                 self._last_reported[entity_id] = observed
             self._invalidate_tracking("all_lights_off")
             return
-        self._drop_rest_after_outside_change(event.data.get("old_state"), observed)
         own_echo = self._is_own_echo(new_state, entity_id)
+        answering = (
+            self._last_command_at is not None
+            and now - self._last_command_at < _RESYNC_AFTER
+        )
+        if not (own_echo and answering):
+            # The echo filter also lets a small outside change pass, next to
+            # a value that was only kept or sent long ago. Only a command sent
+            # just now still has answers on the way, and a slow target's come
+            # when the turn is already past them.
+            self._drop_rest_unless_at_base(observed)
         settling = self._multi and self._is_settling(observed, entity_id)
         # Recorded after the decision, so the next report is judged against
         # where the target has actually got to.
@@ -1174,43 +1183,21 @@ class LightBinding:
                 recent_commands=[round(value, 2) for value, _span in self._commanded],
             )
         self._tracked = None
-        # What rounding left over belongs to the value it was left over from. A
-        # report of that same value (a thermostat's other readings) keeps it.
-        base, rest = self._step_rest
-        if reported is None or not math.isclose(
-            reported, base, abs_tol=abs(rest) * 1e-2
-        ):
-            self._step_rest = (0.0, 0.0)
+        self._drop_rest_unless_at_base(reported)
         # The command history is deliberately kept. It describes where the
         # target is still travelling to, and that stays true after we give up
         # our calculated value — clearing it made the very next report look
         # unrecognizable too, turning one rebase into a cascade.
 
-    def _drop_rest_after_outside_change(
-        self, old_state: State | None, observed: float | None
-    ) -> None:
-        """Forget the kept part of a turn once the entity has left its value.
+    def _drop_rest_unless_at_base(self, reported: float | None) -> None:
+        """Forget what rounding left over once the entity stands elsewhere.
 
-        During a turn the echo filter lets small changes pass as our own, also
-        next to a value that was only kept and never sent. The entity may then
-        leave that value and return, and the next notch would still count the
-        part kept before. Leaving it for a value we calculated is different:
-        that is a late answer to an earlier command.
+        It belongs to the value it was left over from. A report of that same
+        value (a thermostat's other readings) keeps it.
         """
         base, rest = self._step_rest
-        if not rest or observed is None or old_state is None:
-            return
-        previous = self._observed_value(old_state)
-        if previous is None:
-            return
-        tolerance = abs(rest) * 1e-2
-        if (
-            math.isclose(previous, base, abs_tol=tolerance)
-            and not math.isclose(observed, base, abs_tol=tolerance)
-            and not any(
-                math.isclose(observed, value, abs_tol=tolerance)
-                for value, _span in self._commanded
-            )
+        if reported is None or not math.isclose(
+            reported, base, rel_tol=0.0, abs_tol=abs(rest) * 1e-2
         ):
             self._step_rest = (0.0, 0.0)
 
