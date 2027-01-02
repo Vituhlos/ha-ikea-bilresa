@@ -5,6 +5,27 @@ The dated log up to the first handoff, and the entries `main` wrote on 2026-10-2
 (PR #16, Issue #9 / PRs #14 and #15, PR #13, the 0.6.1 language release), are in
 [docs/archive/PROJECT_STATUS_HISTORY_2026-10-25.md](docs/archive/PROJECT_STATUS_HISTORY_2026-10-25.md).
 
+## 2027-01-02 — panel improvements after 0.7.0, package 2 (Claude Code)
+
+Branch `feat/panel-0.7.1-package-2` from `main` at `170b47a`, worktree
+`ha-ikea-bilresa-panel`. Owner's decisions: directions are "left / right" everywhere in
+the panel (right is `up`, checked on a real wheel, `docs/HARDWARE_TEST.md`), and a channel
+without a binding offers "Add binding". The automation triggers keep "rotated up / down".
+
+- Live test: each recent gesture shows its result and state; a note says that the panel
+  knows what was sent, not what the device did.
+- "Handled outside this panel" is smaller; on a phone actions line up under the gesture.
+- "Technical details" and "Test configured actions" have an arrow.
+- Rotation trace: with a kept recording "Download" is the main button and a new start asks
+  first (two presses more than 0.5 s apart, the question expires after 4 s).
+
+Seen in the local lab (HA 2026.12.0, Czech, English, German, light and dark, 400 and
+1440 px). Not checked: HA 2026.8 and 2027.1 in a browser, VoiceOver, a real phone, a
+physical wheel.
+
+**Next action:** checks and review of the pull request, then the owner decides on the merge.
+Package 3 is not approved.
+
 ## 2027-01-02 — panel fixes after 0.7.0, package 1 (Claude Code)
 
 **Approved by the owner (2027-01-02):** package 1 of the panel review: A1, A2, A3
@@ -27,7 +48,7 @@ is Home Assistant's to fix (report not sent).
 
 The first review of PR #110 found lost focus after Back, a Back pressed during a save that
 went nowhere, and a skipped turn replaced by its release; fixed with tests.
-**Next action:** merge PR #110 once its checks and review are clean.
+Merged on 2 January 2027 (`170b47a`).
 
 ## 2027-01-02 — a short outside change during a turn (Claude Code)
 

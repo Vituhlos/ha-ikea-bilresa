@@ -2,9 +2,9 @@
 
 [README](../../README.md) · [All guides](../README.md) · **English** · [Čeština](../cs/panel.md)
 
-This guide describes the panel of the 0.7 pre-releases. The stable v0.6.1 has an
-older layout; for example, a channel with no binding yet offers **Add a control
-binding** there instead of **Edit binding**.
+This guide describes the current panel. Version 0.7.0 differs in small things;
+for example, a channel with no binding yet offers **Edit binding** there instead of
+**Add binding**.
 
 Home Assistant adds an **IKEA BILRESA** entry to the sidebar by default
 (administrators only). You can turn the sidebar entry off under **Settings →
@@ -18,15 +18,19 @@ panel. It is where you see and set up everything without YAML.
   entity that no longer exists.
 - **A device's page** has three tabs. *Channels* (a dual button has *Buttons*)
   lists each channel with what every gesture does and on what, and an **Edit
-  binding** button; a switch on the channel turns it off, and a channel that is
+  binding** button (**Add binding** while it has none); a switch on the channel turns it off, and a channel that is
   off does nothing until you turn it back on. *Live test* shows each gesture as
   it is recognised and the action it sent to its target, but only while the tab
-  is open. *Diagnostics* is a read-only view of availability, the Matter
+  is open. The list of recent gestures gives the result of each. "Home Assistant
+  accepted the action" means that it was sent, not that the device carried it
+  out. Turning right is the "rotated up" event of the automation triggers,
+  turning left is "rotated down". *Diagnostics* is a read-only view of availability, the Matter
   connection, the event source in use and the device link; private Matter
   identifiers are not shown. Wheel diagnostics also offer **Rotation trace**.
   Start recording, reproduce the problem, stop and download the JSON. The
   shared recorder stops accepting rows after five minutes, even if you leave
-  the panel; a new recording replaces the old one. It records activity across
+  the panel; a new recording replaces the old one, so
+  while there is one the button asks first. It records activity across
   configured bindings, not only the selected wheel. Stop before changing
   settings; use separate files for different settings. The download replaces
   entity and node identifiers with aliases, but review it before sharing. No
