@@ -6121,6 +6121,68 @@ def test_a_range_that_shrinks_never_turns_a_value_against_the_turn(
     assert all((value < 50) is up for value in sent)
 
 
+def _report_during_a_turn(target, *values: float) -> None:
+    """Let the entity report these values while the wheel still turns."""
+    states = target.binding.hass.states
+    for value in values:
+        old_state = states.get.return_value
+        target.binding._last_scroll_seen = target.now[0]
+        target.set(value)
+        target.binding._handle_target_state_change(
+            SimpleNamespace(
+                data={
+                    "entity_id": target.binding._target,
+                    "old_state": old_state,
+                    "new_state": states.get.return_value,
+                }
+            )
+        )
+
+
+@pytest.mark.parametrize(
+    ("mode", "value", "low", "high", "grid", "elsewhere"),
+    [
+        ("number", 50, 0, 100, 5, 51),
+        ("number", 50, 0, 100, 5, 49),
+        ("temperature", 20, 5, 35, 1, 20.2),
+    ],
+)
+def test_a_short_change_from_elsewhere_during_a_turn_drops_the_saved_part(
+    monkeypatch, mode, value, low, high, grid, elsewhere
+) -> None:
+    """It is small enough to pass for an echo, but nothing had been sent."""
+    target = _SteppedTarget(monkeypatch, mode, value, low, high, grid)
+    target.binding._step = 1
+    fresh = 2 if mode == "number" else 1  # notches that are still too small
+    assert target.turn(fresh) == []
+
+    _report_during_a_turn(target, elsewhere, value)
+
+    assert target.turn(fresh) == []
+    assert target.turn(1) == [value + grid]
+
+
+@pytest.mark.parametrize(
+    "reports",
+    [
+        (50,),  # the same value again
+        (55, 50),  # late answers to both commands of a turn there and back
+    ],
+)
+def test_a_late_answer_during_a_turn_keeps_the_saved_part(monkeypatch, reports) -> None:
+    target = _SteppedTarget(monkeypatch, "number", 50, 0, 100, 5)
+    target.binding._step = 1
+    assert target.turn(3) == [55]
+    assert target.turn(1, False) == [50]
+    base, rest = target.binding._step_rest
+    assert (base, rest) == (50, pytest.approx(2))
+
+    _report_during_a_turn(target, *reports)
+
+    assert target.binding._step_rest == (base, rest)
+    assert target.turn(1) == [55]
+
+
 def test_a_trace_tells_a_kept_notch_from_a_sent_one(monkeypatch) -> None:
     target = _SteppedTarget(monkeypatch, "number", 50, 0, 100, 5)
     target.binding._step = 1

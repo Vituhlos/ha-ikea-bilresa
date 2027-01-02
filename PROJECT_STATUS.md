@@ -5,6 +5,16 @@ The dated log up to the first handoff, and the entries `main` wrote on 2026-10-2
 (PR #16, Issue #9 / PRs #14 and #15, PR #13, the 0.6.1 language release), are in
 [docs/archive/PROJECT_STATUS_HISTORY_2026-10-25.md](docs/archive/PROJECT_STATUS_HISTORY_2026-10-25.md).
 
+## 2027-01-02 — a short outside change during a turn (Claude Code)
+
+PR #108 is merged (`02a812e`), not released. CodeRabbit's last finding on it was real:
+a value that was only kept, not sent, made a small outside change (50, 51, 50 with
+step 5) look like our own echo, so the kept part survived and the next notch moved the
+value early. `_drop_rest_after_outside_change` forgets it once the entity leaves that
+value for one we never calculated. Late answers to our own commands keep it.
+Branch `fix/coarse-step-outside-change`, 5 new test cases, 3 fail without the fix.
+`hardware_claim: none`.
+
 ## 2027-01-02 — small steps on coarse targets, PRs #71 and #75 compared (Claude Code)
 
 **Done (PR #108, `hardware_claim: none`):** `_stepped_target` in `binding.py`

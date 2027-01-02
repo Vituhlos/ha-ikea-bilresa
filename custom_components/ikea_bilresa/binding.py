@@ -974,6 +974,7 @@ class LightBinding:
                 self._last_reported[entity_id] = observed
             self._invalidate_tracking("all_lights_off")
             return
+        self._drop_rest_after_outside_change(event.data.get("old_state"), observed)
         own_echo = self._is_own_echo(new_state, entity_id)
         settling = self._multi and self._is_settling(observed, entity_id)
         # Recorded after the decision, so the next report is judged against
@@ -1184,6 +1185,34 @@ class LightBinding:
         # target is still travelling to, and that stays true after we give up
         # our calculated value — clearing it made the very next report look
         # unrecognizable too, turning one rebase into a cascade.
+
+    def _drop_rest_after_outside_change(
+        self, old_state: State | None, observed: float | None
+    ) -> None:
+        """Forget the kept part of a turn once the entity has left its value.
+
+        During a turn the echo filter lets small changes pass as our own, also
+        next to a value that was only kept and never sent. The entity may then
+        leave that value and return, and the next notch would still count the
+        part kept before. Leaving it for a value we calculated is different:
+        that is a late answer to an earlier command.
+        """
+        base, rest = self._step_rest
+        if not rest or observed is None or old_state is None:
+            return
+        previous = self._observed_value(old_state)
+        if previous is None:
+            return
+        tolerance = abs(rest) * 1e-2
+        if (
+            math.isclose(previous, base, abs_tol=tolerance)
+            and not math.isclose(observed, base, abs_tol=tolerance)
+            and not any(
+                math.isclose(observed, value, abs_tol=tolerance)
+                for value, _span in self._commanded
+            )
+        ):
+            self._step_rest = (0.0, 0.0)
 
     @callback
     def _handle_latency_target_state_change(self, event) -> None:
