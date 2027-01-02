@@ -5269,6 +5269,14 @@ class IkeaBilresaPanel extends HTMLElement {
     return wrap;
   }
 
+  _rotateText(channel, direction, delta) {
+    return this._t(delta === 1 ? "gesture_rotate_one" : "gesture_rotate", {
+      channel,
+      direction,
+      delta,
+    });
+  }
+
   _gestureLabel(activity) {
     const button = activity.button;
     if (button !== null && button !== undefined) {
@@ -5292,11 +5300,7 @@ class IkeaBilresaPanel extends HTMLElement {
       const direction = this._t(
         activity.direction === "down" ? "direction_down" : "direction_up",
       );
-      return this._t("gesture_rotate", {
-        channel,
-        direction,
-        delta: activity.notches ?? 0,
-      });
+      return this._rotateText(channel, direction, activity.notches ?? 0);
     }
     if (activity.gesture === "press") {
       const key =
@@ -5664,11 +5668,7 @@ class IkeaBilresaPanel extends HTMLElement {
     const strip = el("div", "detent-strip");
     strip.setAttribute(
       "aria-label",
-      this._t("gesture_rotate", {
-        channel: "",
-        direction: "",
-        delta: active,
-      }).trim(),
+      this._rotateText("", "", active).trim(),
     );
     for (let index = 0; index < total; index += 1) {
       const detent = el("span", "detent");

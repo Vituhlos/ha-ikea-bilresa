@@ -3488,6 +3488,19 @@ test("a skipped gesture says why, and a missing action is not a fault", () => {
   ]);
 });
 
+test("one notch is singular", () => {
+  const panel = newPanel();
+  panel._panel = { config: { labels: {
+    gesture_rotate: "{delta} notches",
+    gesture_rotate_one: "{delta} notch",
+  } } };
+  const label = (notches) => panel._gestureLabel({ ...turn, notches });
+
+  assert.deepEqual([1, 2, 5, 0].map(label), [
+    "1 notch", "2 notches", "5 notches", "0 notches",
+  ]);
+});
+
 // -- leaving the editor -----------------------------------------------------
 
 const editing = (view = "channels") => {

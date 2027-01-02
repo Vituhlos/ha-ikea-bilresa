@@ -602,7 +602,8 @@ STRINGS: dict[str, dict[str, str]] = {
         "test_no_button_bindings": "Configure a button to enable panel tests.",
         "direction_up": "up",
         "direction_down": "down",
-        "gesture_rotate": "Channel {channel} · rotate {direction} · {delta} steps",
+        "gesture_rotate": "Channel {channel} · rotate {direction} · {delta} notches",
+        "gesture_rotate_one": "Channel {channel} · rotate {direction} · {delta} notch",
         "gesture_press_single": "Channel {channel} · single press",
         "gesture_press_double": "Channel {channel} · double press",
         "gesture_press_triple": "Channel {channel} · triple press",
@@ -1250,6 +1251,9 @@ STRINGS: dict[str, dict[str, str]] = {
         "direction_up": "nahoru",
         "direction_down": "dolů",
         "gesture_rotate": ("Kanál {channel} · otočení {direction} · {delta} cvaknutí"),
+        "gesture_rotate_one": (
+            "Kanál {channel} · otočení {direction} · {delta} cvaknutí"
+        ),
         "gesture_press_single": "Kanál {channel} · jednoduchý stisk",
         "gesture_press_double": "Kanál {channel} · dvojitý stisk",
         "gesture_press_triple": "Kanál {channel} · trojitý stisk",
@@ -1645,10 +1649,10 @@ STRINGS: dict[str, dict[str, str]] = {
         "ramp_direction_down": "Immer abwärts (dunkler oder schließen)",
         "button_response_instant": "Beim ersten Drücken ausführen",
         "button_response_fast": "Nach dem ersten kurzen Loslassen ausführen",
-        "button_response_multi_press": "Auf Einfach-/Doppel-/Dreifachdruck warten",
+        "button_response_multi_press": "Auf weiteres Drücken warten",
         "dual_button_response_instant": "Beim ersten Drücken ausführen",
         "dual_button_response_fast": "Nach dem ersten kurzen Loslassen ausführen",
-        "dual_button_response_multi_press": "Auf Einfach- oder Doppeldruck warten",
+        "dual_button_response_multi_press": "Auf weiteres Drücken warten",
         "save_binding": "Zuweisung speichern",
         "delete_binding": "Zuweisung löschen",
         "keep_binding": "Zuweisung behalten",
@@ -1937,7 +1941,12 @@ STRINGS: dict[str, dict[str, str]] = {
         ),
         "direction_up": "hoch",
         "direction_down": "runter",
-        "gesture_rotate": "Kanal {channel} · {direction} drehen · {delta} Schritte",
+        "gesture_rotate": (
+            "Kanal {channel} · {direction} drehen · {delta} Rasterstufen"
+        ),
+        "gesture_rotate_one": (
+            "Kanal {channel} · {direction} drehen · {delta} Rasterstufe"
+        ),
         "gesture_press_single": "Kanal {channel} · Einfachdruck",
         "gesture_press_double": "Kanal {channel} · Doppeldruck",
         "gesture_press_triple": "Kanal {channel} · Dreifachdruck",
