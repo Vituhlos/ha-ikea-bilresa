@@ -6047,6 +6047,80 @@ def test_a_hold_keeps_going_while_its_steps_add_up(monkeypatch) -> None:
     assert not target.binding._rotate_by(1, True)
 
 
+@pytest.mark.parametrize(
+    ("value", "first_up", "back", "hold_up", "expected"),
+    [
+        (95, True, 0, True, [95, 90]),  # rounding has just reached the limit
+        (5, False, 0, False, [5, 10]),
+        (100, True, 2, True, [95]),  # a small turn back does not show yet
+        (0, False, 2, False, [5]),
+    ],
+)
+def test_an_alternating_hold_turns_around_at_a_limit_reached_by_rounding(
+    monkeypatch, value, first_up, back, hold_up, expected
+) -> None:
+    """The target stands at its limit, whatever part of a turn is kept."""
+    target = _SteppedTarget(monkeypatch, "number", value, 0, 100, 5)
+    binding = target.binding
+    binding._step = 1
+    target.turn(3, first_up)
+    target.turn(back, not first_up)
+    binding._ramp_active = True
+    binding._ramp_alternates = True
+    binding._ramp_moved = False
+    binding._ramp_up = hold_up
+    binding._ramp_notches = 3
+    sent = []
+    for _ in range(3):
+        target.now[0] += 0.3
+        count = binding.hass.services.async_call.call_count
+        assert binding._ramp_step()
+        if binding.hass.services.async_call.call_count > count:
+            sent.append(binding.hass.services.async_call.call_args.args[2]["value"])
+            target.set(sent[-1])
+
+    assert binding._ramp_up is not hold_up
+    assert sent[: len(expected)] == expected
+
+
+@pytest.mark.parametrize(("up", "limit", "inside"), [(True, 100, 95), (False, 0, 5)])
+def test_a_slow_turn_away_from_a_limit_adds_up(monkeypatch, up, limit, inside) -> None:
+    """The first notches back still round to the limit, and must be kept."""
+    target = _SteppedTarget(monkeypatch, "number", limit, 0, 100, 5)
+    target.binding._step = 1
+
+    assert target.turn(2, not up) == []
+    assert target.turn(1, not up) == [inside]
+
+
+def test_turning_on_past_a_limit_reached_by_rounding_saves_nothing(monkeypatch) -> None:
+    target = _SteppedTarget(monkeypatch, "number", 95, 0, 98, 5)
+    target.binding._step = 3
+
+    assert target.turn(1) == [98]  # 97.94 rounds past the limit
+    assert not target.binding._rotate_by(1, True)
+
+
+@pytest.mark.parametrize(
+    ("reported", "expected"),
+    [
+        (20, []),  # changed elsewhere and set back before the next notch
+        (None, []),  # the value can no longer be trusted
+        (50, [55]),  # a thermostat reports again with the same value
+    ],
+)
+def test_the_saved_part_of_a_turn_lasts_as_long_as_its_value(
+    monkeypatch, reported, expected
+) -> None:
+    target = _SteppedTarget(monkeypatch, "number", 50, 0, 100, 5)
+    target.binding._step = 1
+    assert target.turn(2) == []
+
+    target.binding._forget_target("test", reported)
+
+    assert target.turn(1) == expected
+
+
 @pytest.mark.parametrize("mode", ["number", "temperature"])
 @pytest.mark.parametrize("rotate_again", [True, False])
 def test_a_queued_value_is_dropped_when_the_range_becomes_invalid(

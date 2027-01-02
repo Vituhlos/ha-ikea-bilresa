@@ -1171,6 +1171,13 @@ class LightBinding:
                 recent_commands=[round(value, 2) for value, _span in self._commanded],
             )
         self._tracked = None
+        # What rounding left over belongs to the value it was left over from. A
+        # report of that same value (a thermostat's other readings) keeps it.
+        base, rest = self._step_rest
+        if reported is None or not math.isclose(
+            reported, base, abs_tol=abs(rest) * 1e-2
+        ):
+            self._step_rest = (0.0, 0.0)
         # The command history is deliberately kept. It describes where the
         # target is still travelling to, and that stays true after we give up
         # our calculated value — clearing it made the very next report look
@@ -2431,7 +2438,9 @@ class LightBinding:
         would then return to the same value forever, so what rounding left out
         is kept and added to the next turn. It belongs to the value it was left
         over from: once the entity stands somewhere else, it no longer counts.
-        "Moved" includes a turn too small to send; only a limit stops it.
+        "Moved" includes a turn too small to send; only a limit stops it. That
+        is the limit as the entity shows it: once rounding has reached the limit
+        the turn goes towards, nothing is left over and turning on is no move.
         """
         low, high = limits
         base, rest = self._step_rest
@@ -2447,6 +2456,9 @@ class LightBinding:
             if low <= tracked <= high and (target - tracked) * delta < 0:
                 # A value between two steps must not move against the turn.
                 target = tracked
+        if target == (high if delta > 0 else low):
+            self._step_rest = (target, 0.0)
+            return target, target != tracked
         self._step_rest = (target, exact - target)
         return target, exact != start
 

@@ -7,11 +7,17 @@ The dated log up to the first handoff, and the entries `main` wrote on 2026-10-2
 
 ## 2027-01-02 — small steps on coarse targets, PRs #71 and #75 compared (Claude Code)
 
-**Done (local, not pushed, `hardware_claim: none`):** `_stepped_target` in `binding.py`
+**Done (PR #108, `hardware_claim: none`):** `_stepped_target` in `binding.py`
 keeps the part of a turn that rounding to the entity's step leaves out, for numbers and
 thermostats. It is stored with the value it belongs to, so a value changed elsewhere drops
 it without a reset. A rotation too small to send returns "moved", or a hold would stop as
 if at a limit. 14 new test cases in `tests/test_binding.py` fail on `v0.7.0` and pass now.
+
+**After the review of PR #108:** three findings, all confirmed and
+fixed. An alternating hold did not turn around at a limit reached by rounding; a remainder
+was kept at such a limit; and it outlived a value changed elsewhere and set back. The
+remainder is cleared only for a turn *towards* the limit: cleared always, a slow turn away
+from it would never start. 10 more test cases, 7 of them fail without the fix.
 
 **Compared with 0.7.0:** PR #75 is taken in completely. Of PR #71 the fix is in (its 16
 tests pass on `v0.7.0`), the sub-step part is this change, and its hardware run is now in
